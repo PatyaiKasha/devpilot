@@ -12,6 +12,7 @@ describe('loadConfig', () => {
       port: 4000,
       logLevel: 'info',
       corsOrigins: [],
+      auth: { devActorId: null },
     });
     expect(Object.isFrozen(config)).toBe(true);
   });
@@ -34,6 +35,11 @@ describe('loadConfig', () => {
     });
   });
 
+  it('reads DEV_AUTH_ACTOR_ID', () => {
+    const id = '00000000-0000-4000-8000-000000000001';
+    expect(loadConfig({ DEV_AUTH_ACTOR_ID: id }).auth).toEqual({ devActorId: id });
+  });
+
   it('ignores variables the API does not own', () => {
     expect(() => loadConfig({ DATABASE_URL: 'x', SOMETHING_ELSE: 'y' })).not.toThrow();
   });
@@ -48,6 +54,8 @@ describe('loadConfig', () => {
     ['WEB_ORIGIN', 'https://app.example.com/path'],
     ['WEB_ORIGIN', 'ftp://files.example.com'],
     ['WEB_ORIGIN', '*'],
+    ['DEV_AUTH_ACTOR_ID', 'not-a-uuid'],
+    ['DEV_AUTH_ACTOR_ID', '00000000000040008000000000000001'],
   ])('fails fast on invalid %s=%s, naming the variable but not the value', (key, value) => {
     let error;
     try {

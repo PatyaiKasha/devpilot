@@ -21,6 +21,7 @@ pnpm --filter @devpilot/api test    # Vitest: app.inject tests plus a real proce
 | `API_PORT` | `4000` | `0` picks a free port |
 | `LOG_LEVEL` | `info` | pino levels, or `silent` |
 | `WEB_ORIGIN` | empty | CORS allowlist: comma-separated origins (`https://host[:port]`, no path). Empty allows no cross-origin access. |
+| `DEV_AUTH_ACTOR_ID` | none | UUID of the fixed actor of the development auth adapter. Required in `development` and `test`. |
 
 ## Behaviour
 
@@ -34,7 +35,11 @@ pnpm --filter @devpilot/api test    # Vitest: app.inject tests plus a real proce
   - Malformed JSON, unsupported content type, oversized body: `400 VALIDATION_ERROR`, no input echoed.
   - Unknown route: `404 RESOURCE_NOT_FOUND`.
   - Anything else: `500 INTERNAL_ERROR` with a generic message.
+- **Authentication** (contract §11, ROADMAP §3). Everything under `/api/v1` is authenticated, including unknown paths. The adapter turns a request into an actor (`request.actor`, read with `getActor(request)`); no actor → `401 UNAUTHORIZED` before any handler runs. Handlers pass the actor to services, which scope records by `actor.id` (`owner_id`).
+  - Until DG-5 the only adapter is the **development adapter** (`src/auth/dev-auth-adapter.js`): every request is the actor from `DEV_AUTH_ACTOR_ID`, whatever its headers.
+  - It runs only when `NODE_ENV` is `development` or `test`. With `NODE_ENV=production` the API **refuses to start** (exit code 1). The real adapter (S8) replaces it in `src/auth/auth-adapter.js` without changing routes or services.
+- **IDs** (ADR-001). Before a query, path and reference IDs go through `src/common/ids.js`: `requireResourceId(id)` gives `404 RESOURCE_NOT_FOUND`; `requireReferenceId(id, notFound)` throws the field's own unknown-reference error (`PROJECT_NOT_FOUND`, `INVALID_REFERENCE`, …). A malformed ID never yields 400 and never reaches PostgreSQL.
 - **Health.** `GET /health/live` and `GET /health/ready` answer `{ "status": "ok" }`. Readiness runs the checks passed to `buildApp({ readinessChecks })` and answers `503 { "status": "unavailable" }` without details when one fails. They are operational endpoints, not part of the business API, so they use no envelope and need no auth.
 - **CORS.** `@fastify/cors` with the `WEB_ORIGIN` allowlist; `X-Request-Id` is an allowed and exposed header.
 
-Actor context and the dev auth adapter (issue #11) and Zod route validation with OpenAPI (issue #12) build on this skeleton.
+Zod route validation with OpenAPI (issue #12) builds on this skeleton.
