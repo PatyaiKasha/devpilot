@@ -4,3 +4,7 @@ packages:
 allowBuilds:
   '@prisma/engines': true
   prisma: true
+# Security override: @prisma/config 7.10.1 pins effect 3.20.0 (ReDoS, fixed in
+# 3.22.1). Remove once Prisma ships a patched pin. See packages/database/README.md.
+overrides:
+  effect: '>=3.22.1 <4'
