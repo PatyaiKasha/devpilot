@@ -8,6 +8,12 @@ identifiers follow [ADR-001](../../docs/adr/ADR-001-identifiers.md).
 Prisma 7 (`prisma-client-js` generator, `pg` driver adapter). The client is
 generated into `generated/client/` (gitignored) on `pnpm install`.
 
+**Override: `effect`.** `@prisma/config` 7.10.1 pins `effect` to exactly
+3.20.0, which has a ReDoS advisory (fixed in 3.22.1). `pnpm-workspace.yaml`
+overrides it to `>=3.22.1 <4` (issue #81). Remove the override once the Prisma
+version in use pins a patched `effect`; `pnpm why -r effect` shows the version
+in use.
+
 ```js
 import { createDbClient } from '@devpilot/database';
 
