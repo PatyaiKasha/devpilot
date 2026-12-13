@@ -8,6 +8,7 @@ The DevPilot HTTP API: Fastify, JavaScript ESM. The contract is [`docs/04-API_CO
 pnpm --filter @devpilot/api dev     # node --watch, reads the root .env
 pnpm --filter @devpilot/api start
 pnpm --filter @devpilot/api test    # Vitest: app.inject tests plus a real process start/stop
+pnpm --filter @devpilot/api openapi [file]  # write the OpenAPI document (default openapi.json)
 ```
 
 ## Configuration
@@ -26,12 +27,19 @@ pnpm --filter @devpilot/api test    # Vitest: app.inject tests plus a real proce
 ## Behaviour
 
 - **Layout.** `src/app.js` builds the app without listening (`buildApp({ config })`); `src/server.js` validates config, listens, and shuts down gracefully on `SIGINT`/`SIGTERM` (10 s limit).
-- **Routes.** The business API is registered under `/api/v1` (`src/routes/index.js`). Health endpoints are outside it.
+- **Routes.** The business API is registered under `/api/v1` (`src/routes/index.js`): each slice adds its route module to `API_MODULES`. Health endpoints are outside it.
+- **Schemas** (contract §13). Route schemas are the shared Zod schemas from `@devpilot/contracts`; no DTO is written twice (`src/plugins/zod-plugin.js`).
+  - `body`, `params`, `querystring` and `headers` are parsed with `safeParse`; the handler gets the parsed value (defaults applied, query strings converted to numbers and booleans). Failure: `400 VALIDATION_ERROR`. Strict objects reject unknown fields and parameters; a repeated query parameter arrives as an array and is rejected.
+  - Every response is parsed against the schema declared for its status code before it is sent. A response that does not match (a missing field, a field the schema does not know, such as a leaked `owner_id`) is never sent: it is logged and becomes `500 INTERNAL_ERROR`.
+  - The app refuses to start when a route uses a hand-written JSON Schema, or when a route under `/api/v1` has no `schema.response`.
+- **OpenAPI.** `@fastify/swagger` builds an OpenAPI 3.1 document from the same Zod schemas (`z.toJSONSchema`; request parts as input, responses as output) in `src/plugins/openapi-plugin.js`. It covers `/api/v1` only. Route `summary`, `description` and `tags` go into it as written.
+  - Served at `GET /openapi.json` when `NODE_ENV` is not `production` (outside `/api/v1`, no auth).
+  - `pnpm openapi [file]` writes it without starting a server; CI uploads it as the `openapi` artifact of every run.
 - **Request IDs.** A well-formed caller `X-Request-Id` (`[A-Za-z0-9_.:-]`, 1–128 chars) is reused; anything else is replaced by `req_<uuid>`. The effective ID is in the `X-Request-Id` response header, in every error body and in every log line (`requestId`).
 - **Logs.** JSON (pino) with `service: devpilot-api`. `Authorization`, `Cookie` and `Set-Cookie` headers are redacted. Unexpected errors are logged with their stack; expected rejections at `info` with their `errorCode`.
 - **Errors.** One handler sends the contract envelope `{ error: { code, message, details?, requestId } }` for every non-2xx response:
   - `ApiError(code, message, { details })` (`src/common/errors/api-error.js`): the status comes from the contract's code table.
-  - Zod and Fastify schema validation errors: `400 VALIDATION_ERROR` with `details[]` (`field` is the dotted path).
+  - Zod validation errors (route schemas or a `.parse` in a handler): `400 VALIDATION_ERROR` with `details[]` (`field` is the dotted path, `code` the Zod issue code).
   - Malformed JSON, unsupported content type, oversized body: `400 VALIDATION_ERROR`, no input echoed.
   - Unknown route: `404 RESOURCE_NOT_FOUND`.
   - Anything else: `500 INTERNAL_ERROR` with a generic message.
@@ -41,5 +49,3 @@ pnpm --filter @devpilot/api test    # Vitest: app.inject tests plus a real proce
 - **IDs** (ADR-001). Before a query, path and reference IDs go through `src/common/ids.js`: `requireResourceId(id)` gives `404 RESOURCE_NOT_FOUND`; `requireReferenceId(id, notFound)` throws the field's own unknown-reference error (`PROJECT_NOT_FOUND`, `INVALID_REFERENCE`, …). A malformed ID never yields 400 and never reaches PostgreSQL.
 - **Health.** `GET /health/live` and `GET /health/ready` answer `{ "status": "ok" }`. Readiness runs the checks passed to `buildApp({ readinessChecks })` and answers `503 { "status": "unavailable" }` without details when one fails. They are operational endpoints, not part of the business API, so they use no envelope and need no auth.
 - **CORS.** `@fastify/cors` with the `WEB_ORIGIN` allowlist; `X-Request-Id` is an allowed and exposed header.
-
-Zod route validation with OpenAPI (issue #12) builds on this skeleton.

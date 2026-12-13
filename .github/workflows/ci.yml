@@ -58,6 +58,13 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
+      - name: Export OpenAPI document
+        run: pnpm openapi "$RUNNER_TEMP/openapi.json"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: openapi
+          path: ${{ runner.temp }}/openapi.json
+          if-no-files-found: error
 
   # E2E (Playwright) job is added by issue #17 (S0 test baseline):
   # it builds web + api, starts them against the Postgres service,
