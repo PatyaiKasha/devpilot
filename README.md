@@ -71,6 +71,7 @@ Workspaces are added by their S0 issues. A folder appears when its issue is impl
 | [`DECISIONS_AND_OPEN_QUESTIONS.md`](DECISIONS_AND_OPEN_QUESTIONS.md) | Decision log, open questions |
 | [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md) | Product summary and MVP non-goals |
 | [`AGENT_HANDOFF.md`](AGENT_HANDOFF.md) | Instructions for AI agents joining the project |
+| [`CLAUDE.md`](CLAUDE.md) | Claude Code project instructions; shared settings and hooks in `.claude/` |
 
 ### Source-of-truth hierarchy
 
