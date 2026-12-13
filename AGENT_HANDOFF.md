@@ -1,0 +1,28 @@
+# Instructions for the Next AI Agent
+
+You are continuing the DevPilot project from a planning handoff package.
+
+## Mandatory context
+
+- Begin with `README.md`, `PROJECT_CONTEXT.md` and `DECISIONS_AND_OPEN_QUESTIONS.md`.
+- `docs/04-API_CONTRACTS.md` is the authoritative API specification. The user explicitly confirmed this.
+- Preserve the MVP boundary. Do not implement real agent execution, workflows or provider inference as if they are available MVP features.
+- The user has explicitly requested no implementation in the current handoff step.
+- The package contains source documents as snapshots. Reconcile known drift before coding.
+
+## Do not assume
+
+- Do not assume the included early contracts package matches the latest API contract.
+- Do not assume package manager, Node version, ESM/CJS, workspace tooling or dependency versions.
+- Do not assume authentication, hosting or deployment choices are final.
+- Do not convert proposed defaults into confirmed decisions without review.
+
+## First task when implementation is authorized
+
+Inspect the target repository and manifests. Then create a specification-alignment change:
+1. update backend architecture to match the API contract;
+2. update MVP plan only where it conflicts;
+3. record unresolved decisions;
+4. present a concise change summary for approval if changes materially affect scope.
+
+Only then implement the contracts package and test it.

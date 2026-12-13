@@ -1,0 +1,136 @@
+# Decisions, Assumptions & Open Questions
+
+This document distinguishes explicit user decisions from proposed defaults. Do not silently promote assumptions into product requirements.
+
+**Last updated:** 13 December 2026 (Phase 0: specification alignment)
+
+## 1. Confirmed decisions
+
+| ID | Decision | Consequence |
+|---|---|---|
+| D-001 | `API_CONTRACTS.md` is the authoritative API source of truth. | Backend architecture, shared schemas, frontend DTO usage and OpenAPI must align to it. |
+| D-002 | No implementation during the handoff step; organize existing work for handoff to other agents. | Superseded by D-006 for Phase 0 documentation work. |
+| D-003 | The product is an AI-first development workspace/control plane, not an IDE replacement. | Integrations complement existing IDEs and agents. |
+| D-004 | MVP must be useful without live agent orchestration. | Keep agent profiles and AI catalogs as configuration/reference features only. |
+| D-005 | **Identifiers:** API IDs are opaque non-empty strings; storage uses server-generated UUIDs; no prefixes. See `docs/adr/ADR-001-identifiers.md`. | `idSchema = z.string().trim().min(1)`. A malformed ID gets the same 404/reference error as an unknown one. Prisma uses `@db.Uuid`. |
+| D-006 | Phase 0 (specification alignment) is authorized and was performed on 13 December 2026. | Architecture and MVP plan now conform to the contract (§8). Code implementation still needs separate authorization. |
+| D-007 | **Tooling (13 December 2026):** pnpm workspaces (`apps/web`, `apps/api`, `packages/contracts`, `packages/database`); Node.js 22 LTS; ESM; Vitest for unit/contract/API tests; Playwright for E2E. | Closes ROADMAP gates DG-1…DG-3 and questions 8–9 below. S0 may start once implementation is authorized. |
+
+## 2. Technical constraints/preferences
+
+These are captured from the user's established development preferences and should be respected when proposing implementation:
+- JavaScript only; do not introduce TypeScript or TSX.
+- React functional components and hooks.
+- Next.js Pages Router context; do not mix in App Router-only APIs.
+- CSS Modules only; no styled-components.
+- Use kebab-case for new file/folder names.
+- Preserve existing ESLint and Stylelint configuration.
+- Do not add Prettier unless the target repository already uses it.
+
+No target repository exists yet: as of 13 December 2026 the working folder contains only this handoff package. Package manager, module format, Node version and scripts must be chosen when the repository is created (see §6).
+
+## 3. API contract baseline
+
+Use `docs/04-API_CONTRACTS.md` for exact definitions. Key enum values include:
+
+- Project status: `active`, `archived`
+- Task status: `todo`, `in_progress`, `in_review`, `done`, `cancelled`
+- Task priority: `low`, `medium`, `high`, `urgent`
+
+The contract uses a single error vocabulary and `page`/`pageSize` search pagination. API payloads use camelCase; database naming uses snake_case, with explicit mapping (`03-BACKEND_ARCHITECTURE.md` §8.5).
+
+## 4. Document drift: findings and resolution
+
+The original handoff drift table had two errors. It attributed the old conventions to the architecture document, but most of them came from the **old v0 API contract inside `docs/archive/contracts-package-early-draft.zip`**. Its ID column was also inverted: the current contract says *opaque string IDs*, not UUID. The corrected picture:
+
+| Topic | Authoritative contract (v1.0.1) | Where drift was | Resolution |
+|---|---|---|---|
+| IDs | Opaque string | v0 contract, draft package (`uuid()`), architecture and MVP plan (UUID PKs) | D-005 / ADR-001: opaque in API, UUID in storage |
+| Task status | `todo`, `in_progress`, `in_review`, `done`, `cancelled` | v0 contract and draft package (`backlog`, `in-progress`, `in-review`); architecture DB (`blocked`); MVP plan and Blueprint (`backlog`) | Architecture §8 and MVP plan §6 updated; Blueprint annotated |
+| Task priority | `low`, `medium`, `high`, `urgent` | v0 contract, draft package, MVP plan, Blueprint (`none`) | Same as above |
+| Project status | `active`, `archived` + `archivedAt` | Architecture (`on-hold`, `completed`, `is_archived`); MVP plan (`planning`, `paused`, ...); draft package | Architecture §6.1 and §8 updated; MVP plan §6 updated |
+| Error codes | `UNAUTHORIZED`, `FORBIDDEN`, ... | v0 contract (`AUTHENTICATION_REQUIRED`, `ACCESS_DENIED`); architecture detail code `REQUIRED`, extra `503` | Architecture §7.5 now references contract §10 |
+| Search pagination | `page`, `pageSize`; types `projects`, `tasks`, ... (plural) | v0 contract and draft package (`limit`, singular types, `description`) | Applies to the draft package only (Phase 2 rewrite) |
+| Query search param | `q` | Architecture and draft package (`search`, `includeArchived`) | Architecture §7.3 updated |
+| Endpoint inventory | 35 routes incl. restore, task status, providers, duplicate, knowledge archive | Architecture §7.2 was missing 9 of them | Architecture §7.2 updated |
+| AI Providers | Separate catalog + `providerId` FK | Architecture (`provider` free text, no table) | Architecture §6.4, §8 updated |
+| Agent Profile shape | `role` required, `preferredToolId`, `capabilities`, `projectIds`, `knowledgeDocumentIds`, `isEnabled` | Architecture (`configuration`, `is_archived`); draft package | Architecture §6.5, §8 updated (join tables) |
+| Knowledge shape | `category` enum, `tags`, `content`, `archivedAt` | Architecture (no category/tags); draft package (`contentMarkdown`, `isArchived`) | Architecture §6.6, §8 updated |
+| Hard delete | None in v1 (archive only) | Blueprint and MVP plan ("delete") | MVP plan updated; Blueprint annotated |
+
+**Early contracts package draft:** it diverges from the contract in almost every schema, so it is **superseded**. Rewrite `packages/contracts` from `04-API_CONTRACTS.md` in Phase 2 instead of patching it. Only its folder layout and `type: module` are reusable.
+
+## 5. Proposed defaults — not yet user-confirmed
+
+The documents now use these contract defaults as **working assumptions**. They are still not confirmed product decisions:
+- archive/restore rather than hard delete for selected resources;
+- AI Providers as a separate catalog;
+- Agent Profile associations to projects and knowledge documents (implemented as join tables);
+- support for global tasks (`projectId = null`);
+- one preferred model association;
+- permissive task status transitions;
+- every record scoped by `owner_id` (actor/workspace);
+- no project-name uniqueness;
+- selected authentication approach/provider;
+- database host and deployment platform;
+- knowledge document version history (currently: none);
+- first external provider/integration.
+
+## 6. Questions to settle before implementation
+
+1. Is the first deployment strictly single-user, or should the data model support multiple accounts from day one? (The schema includes `owner_id` either way.)
+2. Which authentication approach will be used?
+3. Where will PostgreSQL be hosted?
+4. Where will frontend and backend be deployed?
+5. Are global tasks required in the first MVP?
+6. Is knowledge document version history required in the MVP?
+7. Which first external integration, if any, is in MVP scope?
+8. ~~Package manager and workspace strategy~~: resolved by D-007 (pnpm workspaces).
+9. ~~Node.js version and module format~~: resolved by D-007 (Node 22 LTS, ESM).
+
+Questions 8–9 block Phase 1/2. Questions 1–2 block the auth plugin and `owner_id` semantics, but they do not block the contracts package.
+
+## 6a. Contract gaps to close before Phase 2 (contracts package)
+
+These are not contradictions. The contract is silent on them, so the Zod schemas cannot be written without a choice. Each item has a **proposed default**. Once a default is accepted, add it to `04-API_CONTRACTS.md` as an additive clarification (v1.0.x).
+
+| ID | Gap | Proposed default |
+|---|---|---|
+| G-01 | Item shape of `recentProjects`, `recentTasks`, `myFocusTasks` in Overview | Full Project / Task DTOs (no new summary DTO) |
+| G-02 | `myFocusTasks` deterministic criteria and size | Non-archived tasks with status `todo`/`in_progress`/`in_review`, sorted: overdue first, then priority (`urgent`→`low`), then `dueDate` asc (nulls last), then `updatedAt` desc; size = `recentTasksLimit` |
+| G-03 | Default `sortBy`/`sortOrder` per list endpoint | `updatedAt` / `desc` everywhere |
+| G-04 | Array limits (`techStack`, `labels`, `tags`, `capabilities`) | Items trimmed, 1–50 chars, unique, max 20 items |
+| G-05 | Limits on reference arrays (`projectIds`, `knowledgeDocumentIds`) | Unique, max 50 items |
+| G-06 | Archived tasks/knowledge cannot be listed (no filter) and cannot be restored | v1 accepts it: GET by ID still works. Add an `archived` filter and restore endpoints later as an additive change |
+| G-07 | PATCH on an archived resource | Rejected with `409 ALREADY_ARCHIVED`; a project must be restored before editing |
+| G-08 | Agent profile referencing an archived project/document | New references to archived records → `422 INVALID_REFERENCE`; existing references are kept and returned |
+| G-09 | Encoding of `projectId=null` in query strings | Literal string `null` |
+| G-10 | `dueBefore`/`dueAfter` semantics | `YYYY-MM-DD`, inclusive |
+| G-11 | Boolean query params (`isEnabled`, `isPreferred`) | Only `true`/`false`; anything else → `400 VALIDATION_ERROR` |
+| G-12 | `position` assignment on task create | Append: max position in the same scope + 1000 |
+| G-13 | `tasksByStatus` with zero counts | Always all 5 statuses, in enum order |
+| G-14 | Search result ordering | Relevance, then `updatedAt` desc |
+| G-15 | `currency` format | Exactly 3 uppercase letters (`/^[A-Z]{3}$/`); no full ISO 4217 table |
+
+## 7. Decision protocol
+
+When a new agent discovers a contradiction:
+1. classify it as product scope, API contract, architecture, implementation detail or open decision;
+2. for API shapes/semantics, defer to `04-API_CONTRACTS.md`;
+3. do not silently change a confirmed decision;
+4. propose a minimal change and list affected documents/schemas/tests;
+5. keep unresolved choices visible in this file or an ADR.
+
+## 8. Phase 0 change log (13 December 2026)
+
+| Document | Change |
+|---|---|
+| `docs/adr/ADR-001-identifiers.md` | New. Identifier decision (D-005). |
+| `docs/04-API_CONTRACTS.md` | v1.0 → v1.0.1. Clarification only: ID handling notes in §3 and §5; revision history §19. No semantic change. |
+| `docs/03-BACKEND_ARCHITECTURE.md` | v1.0 → v1.1. §2.1 scope; §3 testing; §4 module names (`ai-providers` catalog vs post-MVP adapters, mappers); §6.1–§6.8 domain rules; §7.2 full route inventory; §7.3 query params; §7.5 error codes; new §7.7 identifiers; §8 data model rewritten (owner_id, archived_at, providers, join tables, CHECK enums, DTO mapping §8.5); §19 phases; §22 pointer here. |
+| `docs/02-MVP_IMPLEMENTATION_PLAN.md` | v1.0 → v1.1. §2.1 scope; §6 data model now points to architecture §8; epics 4/5/6/8/9 and edge cases: archive not delete, `isEnabled`, no pricing source fields, search types. |
+| `docs/01-PRODUCT_BLUEPRINT.md` | Reconciliation note at the top; body unchanged. |
+| `DECISIONS_AND_OPEN_QUESTIONS.md` | Corrected drift table; D-005, D-006; contract gaps §6a. |
+| `ROADMAP.md` | New. Single sequencing document: vertical slices S0–S8, decision gates DG-1…DG-8. Ordering sections of `IMPLEMENTATION_ORDER.md`, architecture §19 and MVP plan §3 point to it. |
+
+**Phase 0 exit status:** no known contradiction remains between the contract and the architecture or the MVP plan for MVP resources and endpoints. The open items are §6 (infrastructure and product questions) and §6a (contract gaps with proposed defaults).
