@@ -27,18 +27,6 @@ function zodIssuesToDetails(issues) {
   });
 }
 
-/** Fastify/Ajv validation errors (`error.validation`) → contract `details[]`. */
-function fastifyValidationToDetails(validation) {
-  return validation.map((item) => {
-    const field = (item.instancePath ?? '').replace(/^\//, '').replaceAll('/', '.');
-    return {
-      ...(field ? { field } : {}),
-      code: item.keyword ?? 'invalid',
-      message: item.message ?? 'Invalid value.',
-    };
-  });
-}
-
 /** Errors Fastify raises for client mistakes (bad JSON, empty body, size, media type…). */
 function clientErrorFromStatus(statusCode) {
   switch (statusCode) {
@@ -80,13 +68,6 @@ export function toErrorBody(error) {
       code: ERROR_CODES.VALIDATION_ERROR,
       message: MESSAGES.validation,
       details: zodIssuesToDetails(error.issues),
-    };
-  }
-  if (Array.isArray(error?.validation)) {
-    return {
-      code: ERROR_CODES.VALIDATION_ERROR,
-      message: MESSAGES.validation,
-      details: fastifyValidationToDetails(error.validation),
     };
   }
   const statusCode = error?.statusCode;

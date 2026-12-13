@@ -39,19 +39,6 @@ function failingRoutes(instance, _options, done) {
   instance.get('/api/v1/test/crash', () => {
     throw new Error('connect ECONNREFUSED 10.0.0.5:5432 password=hunter2');
   });
-  instance.post(
-    '/api/v1/test/json-schema',
-    {
-      schema: {
-        body: {
-          type: 'object',
-          required: ['name'],
-          properties: { name: { type: 'string', minLength: 1 } },
-        },
-      },
-    },
-    () => ({ data: {} }),
-  );
   instance.post('/api/v1/test/echo', (request) => ({ data: request.body }));
   done();
 }
@@ -105,19 +92,6 @@ describe('error envelope', () => {
     expect(error.details.map((detail) => detail.field)).toEqual(['name', 'tags.0']);
     expect(error.details[0].code).toBe('too_small');
     expect(error.details[1].code).toBe('invalid_type');
-  });
-
-  it('maps Fastify schema validation to 400 VALIDATION_ERROR with details', async () => {
-    app = await createTestApp({ extend: failingRoutes });
-    const response = await app.inject({
-      method: 'POST',
-      url: '/api/v1/test/json-schema',
-      payload: { name: '' },
-    });
-    const error = expectErrorEnvelope(response, 400, 'VALIDATION_ERROR');
-    expect(error.details).toEqual([
-      expect.objectContaining({ field: 'name', code: 'minLength' }),
-    ]);
   });
 
   it('maps malformed JSON to 400 VALIDATION_ERROR without echoing the input', async () => {

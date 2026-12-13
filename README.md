@@ -32,6 +32,7 @@ pnpm test         # database tests reset devpilot_test first
 | `pnpm test` | Runs `test` in every workspace that has it, then `test:repo` |
 | `pnpm test:repo` | Repository-level tests in `test/` (Claude Code hooks) |
 | `pnpm lint` | ESLint (JS) and Stylelint (CSS Modules) across the repo |
+| `pnpm openapi [file]` | Write the API's OpenAPI document (default `apps/api/openapi.json`, gitignored) |
 | `pnpm db:up` / `pnpm db:down` | Start / stop local PostgreSQL (docker compose) |
 | `pnpm db:migrate` | `prisma migrate dev` against `DATABASE_URL` |
 | `pnpm db:seed` | Run the repeatable seed runner |

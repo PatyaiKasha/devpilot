@@ -3,7 +3,9 @@ import Fastify, { LogController } from 'fastify';
 import { createAuthAdapter } from './auth/auth-adapter.js';
 import corsPlugin from './plugins/cors-plugin.js';
 import errorHandlerPlugin from './plugins/error-handler-plugin.js';
+import openapiPlugin from './plugins/openapi-plugin.js';
 import requestContextPlugin, { genReqId } from './plugins/request-context-plugin.js';
+import zodPlugin from './plugins/zod-plugin.js';
 import apiV1Routes, { API_PREFIX } from './routes/index.js';
 import healthRoutes from './routes/health.routes.js';
 
@@ -34,12 +36,15 @@ export function loggerOptions(config) {
  * @param {import('./auth/auth-adapter.js').AuthAdapter} [options.authAdapter]
  *   Overrides the adapter chosen from config (tests). Without it,
  *   `createAuthAdapter` throws `ConfigError` when no adapter is allowed.
+ * @param {Array<import('fastify').FastifyPluginAsync>} [options.apiModules]
+ *   Overrides the route modules registered under `/api/v1` (tests).
  */
 export async function buildApp({
   config,
   logger,
   readinessChecks = [],
   authAdapter = createAuthAdapter(config),
+  apiModules,
 }) {
   const app = Fastify({
     logger: logger ?? loggerOptions(config),
@@ -52,9 +57,11 @@ export async function buildApp({
   await app.register(errorHandlerPlugin);
   await app.register(requestContextPlugin);
   await app.register(corsPlugin, { origins: config.corsOrigins });
+  await app.register(zodPlugin);
+  await app.register(openapiPlugin, { prefix: API_PREFIX, expose: !config.isProduction });
 
   await app.register(healthRoutes, { readinessChecks });
-  await app.register(apiV1Routes, { prefix: API_PREFIX, authAdapter });
+  await app.register(apiV1Routes, { prefix: API_PREFIX, authAdapter, modules: apiModules });
 
   return app;
 }

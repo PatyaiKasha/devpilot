@@ -16,6 +16,7 @@
     "lint": "pnpm lint:js && pnpm lint:css",
     "lint:js": "eslint .",
     "lint:css": "stylelint \"**/*.css\" --allow-empty-input",
+    "openapi": "pnpm --filter @devpilot/api openapi",
     "db:up": "docker compose up -d --wait postgres",
     "db:down": "docker compose down",
     "db:migrate": "pnpm --filter @devpilot/database migrate:dev",
