@@ -1,0 +1,60 @@
+# @devpilot/database
+
+Persistence tooling for DevPilot: the Prisma schema, committed migrations, the
+seed runner and the DB client factory. The model is described in
+[`docs/03-BACKEND_ARCHITECTURE.md` §8](../../docs/03-BACKEND_ARCHITECTURE.md);
+identifiers follow [ADR-001](../../docs/adr/ADR-001-identifiers.md).
+
+Prisma 7 (`prisma-client-js` generator, `pg` driver adapter). The client is
+generated into `generated/client/` (gitignored) on `pnpm install`.
+
+```js
+import { createDbClient } from '@devpilot/database';
+
+const db = createDbClient(); // uses DATABASE_URL
+```
+
+## What is here (S0, issue #9)
+
+| Path | Contents |
+|---|---|
+| `prisma/schema.prisma` | Datasource, generator and the conventions every model follows. Tables are added by the slices (S1–S5). |
+| `prisma.config.js` | Prisma CLI config: schema and migrations paths, seed command, `DIRECT_URL` → `DATABASE_URL`. Loads the root `.env` if present. |
+| `src/client.js` | `createDbClient({ connectionString?, log? })` |
+| `src/seed/` | `runSeeds(db, seeds)` and the seed registry (empty until S1) |
+| `src/testing.js` | `@devpilot/database/testing`: `resetTestDatabase()`, `assertTestDatabaseUrl()`, `getTestDatabaseUrl()` |
+| `../../compose.yaml` | PostgreSQL 17 for local development; creates `devpilot` and `devpilot_test` |
+
+## Workflow
+
+```bash
+pnpm db:up                                              # from the repo root
+pnpm --filter @devpilot/database migrate:dev --name add_projects   # change schema → new migration
+pnpm --filter @devpilot/database migrate:deploy         # apply committed migrations (CI, production)
+pnpm --filter @devpilot/database migrate:status
+pnpm --filter @devpilot/database seed                   # repeatable
+pnpm --filter @devpilot/database db:reset:test          # wipe devpilot_test and migrate
+```
+
+The `devpilot_test` database is created by `docker/postgres/init/` only when the
+volume is first initialized. If your volume predates it, run
+`docker compose down -v && pnpm db:up` (this deletes local data).
+
+## Rules
+
+- Every schema change is a committed migration; never change a schema by hand.
+- IDs: `String @id @default(uuid()) @db.Uuid`. Tables and columns are snake_case (`@@map`/`@map`).
+- Enum-like columns are `VARCHAR` with `CHECK` constraints written in the migration SQL, listing exactly the values from `@devpilot/contracts`. No Prisma enums.
+- Relations toward user content use `onDelete: Restrict`.
+- Prisma records never leave the persistence layer: mappers produce contract DTOs (§8.5). `@devpilot/contracts` never depends on this package (checked by `test/boundaries.test.js`).
+- Seeds are `{ name, run(db) }` modules in `src/seed/`: repeatable (upsert by fixed UUIDs), starter/reference records only, never real secrets.
+- Test resets refuse any database whose name does not end in `_test`.
+
+## Tests
+
+```bash
+pnpm --filter @devpilot/database test
+```
+
+Integration tests use `TEST_DATABASE_URL`, else `DATABASE_URL`. Without either
+they are skipped locally; in CI a missing URL fails the run.

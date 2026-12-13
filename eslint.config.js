@@ -14,6 +14,7 @@ export default [
       '**/playwright-report/**',
       '**/test-results/**',
       'handoff/**',
+      '**/generated/**',
     ],
   },
   js.configs.recommended,
