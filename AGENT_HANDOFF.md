@@ -7,7 +7,7 @@ You are continuing the DevPilot project from a planning handoff package.
 - Begin with `README.md`, `PROJECT_CONTEXT.md` and `DECISIONS_AND_OPEN_QUESTIONS.md`.
 - `docs/04-API_CONTRACTS.md` is the authoritative API specification. The user explicitly confirmed this.
 - Preserve the MVP boundary. Do not implement real agent execution, workflows or provider inference as if they are available MVP features.
-- The user has explicitly requested no implementation in the current handoff step.
+- Implementation is authorized as of 13 December 2026 and follows `ROADMAP.md` slice by slice. Work is tracked in GitHub issues (one per slice layer, epics #60–#68) and in the GitHub Project “DevPilot MVP”. One branch and one PR per issue, with `Closes #N`.
 - The package contains source documents as snapshots. Reconcile known drift before coding.
 
 ## Do not assume
@@ -17,7 +17,7 @@ You are continuing the DevPilot project from a planning handoff package.
 - Do not assume authentication, hosting or deployment choices are final.
 - Do not convert proposed defaults into confirmed decisions without review.
 
-## First task when implementation is authorized
+## First task when implementation is authorized (done: Phase 0, 13 December 2026)
 
 Inspect the target repository and manifests. Then create a specification-alignment change:
 1. update backend architecture to match the API contract;

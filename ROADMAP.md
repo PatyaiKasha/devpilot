@@ -64,7 +64,7 @@ A gate must be closed (decided and recorded in `DECISIONS_AND_OPEN_QUESTIONS.md`
 | Gate | Decision | Proposed default | Needed by | Status |
 |---|---|---|---|---|
 | DG-1 | Package manager and workspace layout | pnpm workspaces: `apps/web`, `apps/api`, `packages/contracts`, `packages/database` | S0 | **Accepted 2026-12-13** (D-007) |
-| DG-2 | Node.js version and module format | Node 22 LTS, ESM | S0 | **Accepted 2026-12-13** (D-007) |
+| DG-2 | Node.js version and module format | Node 26 LTS, ESM (was Node 22; revised 2026-12-13) | S0 | **Accepted 2026-12-13** (D-007) |
 | DG-3 | Test tooling | Vitest (unit, contract, API integration); Playwright (E2E) | S0 | **Accepted 2026-12-13** (D-007) |
 | DG-4 | Contract gaps G-01…G-15 | Defaults in DECISIONS §6a | Per slice (see §2) | **Accepted 2026-12-13** (D-008) |
 | DG-5 | Authentication adapter | Supabase Auth, verified on the server | S8 (S0 uses a dev adapter) | Open |

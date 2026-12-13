@@ -20,3 +20,7 @@ test-results/
 *.swp
 .idea/
 .vscode/
+
+# pnpm / logs
+.pnpm-store/
+*.log
