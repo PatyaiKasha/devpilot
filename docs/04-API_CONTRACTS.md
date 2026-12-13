@@ -1,6 +1,6 @@
 # DevPilot — API Contracts
 
-**Version:** 1.0.1  
+**Version:** 1.0.2  
 **Status:** Proposed MVP contract baseline (authoritative)  
 **Date:** 13 December 2026  
 **Related documents:** `BACKEND_ARCHITECTURE.md`, `MVP_IMPLEMENTATION_PLAN.md`
@@ -134,6 +134,8 @@ Every non-2xx response uses:
 Where resource existence must not be disclosed, return `404` for inaccessible IDs.
 
 ## 4. Query conventions
+
+Accepted clarifications for defaults, array limits, query encoding and similar details are listed in §19 (G-01…G-15) and are part of this contract.
 
 ### Pagination
 
@@ -745,9 +747,32 @@ Ready for implementation when:
 
 **Implementation rule:** frontend and backend implement this contract; neither side independently redefines it.
 
-## 19. Revision history
+## 19. Accepted clarifications (v1.0.2)
+
+Accepted by the project owner on 13 December 2026 (GitHub issue #1). Each item closes a gap where the v1.0 contract was silent. They are additive: no field, enum or envelope changes.
+
+| ID | Topic | Rule |
+|---|---|---|
+| G-01 | Overview item shapes | `recentProjects` items are full Project DTOs (§7.1). `recentTasks` and `myFocusTasks` items are full Task DTOs (§7.2). |
+| G-02 | `myFocusTasks` | Non-archived tasks with status `todo`, `in_progress` or `in_review`, ordered by: overdue first (`dueDate` before today, UTC), then priority `urgent` → `low`, then `dueDate` ascending with nulls last, then `updatedAt` descending. Length is at most `recentTasksLimit`. |
+| G-03 | Default sort | Every list endpoint defaults to `sortBy=updatedAt`, `sortOrder=desc` (Knowledge, Projects, Tasks, AI Tools, AI Providers, AI Models, Agent Profiles). |
+| G-04 | String arrays | `techStack`, `labels`, `tags`, `capabilities`: each item is trimmed, 1–50 chars; values are unique after trimming; at most 20 items. |
+| G-05 | Reference arrays | `projectIds`, `knowledgeDocumentIds`: unique values, at most 50 items. |
+| G-06 | Archived tasks and documents | v1 lists never include archived tasks or knowledge documents, and there is no restore for them. `GET /tasks/:taskId` and `GET /knowledge/:documentId` still return archived records. An archived filter and restore endpoints may be added later as additive changes. |
+| G-07 | PATCH on archived records | `PATCH` on an archived project, task or knowledge document returns `409 ALREADY_ARCHIVED`. A project must be restored before it can be edited. `PATCH /tasks/:taskId/status` on an archived task also returns `409 ALREADY_ARCHIVED`. |
+| G-08 | Archived references | Adding a reference to an archived project or knowledge document (in a create or PATCH payload) returns `422 INVALID_REFERENCE`. Existing references stay stored and are returned unchanged. |
+| G-09 | `projectId=null` in queries | The literal query value `null` selects global records. Any other value is treated as an ID. |
+| G-10 | `dueBefore` / `dueAfter` | Date-only `YYYY-MM-DD`; both bounds are inclusive. |
+| G-11 | Boolean query parameters | `isEnabled`, `isPreferred` accept only `true` or `false`; any other value returns `400 VALIDATION_ERROR`. |
+| G-12 | Task `position` on create | The new task is appended: the maximum `position` among non-archived tasks in the same scope (same `projectId`, or global) plus 1000; 1000 when the scope is empty. |
+| G-13 | `tasksByStatus` | Always contains all five statuses, in the enum order of §6, including zero counts. |
+| G-14 | Search ordering | Results are ordered by relevance, then `updatedAt` descending. |
+| G-15 | `currency` | Exactly three uppercase letters (`/^[A-Z]{3}$/`). No validation against the full ISO 4217 list. |
+
+## 20. Revision history
 
 | Version | Date | Change |
 |---|---|---|
 | 1.0 | 2026-12-13 | Initial MVP contract baseline. |
 | 1.0.1 | 2026-12-13 | Clarification only, no semantic change: ID handling per ADR-001 (§3, §5). |
+| 1.0.2 | 2026-12-13 | Additive clarifications G-01…G-15 (§19), accepted in issue #1. |

@@ -15,6 +15,8 @@ This document distinguishes explicit user decisions from proposed defaults. Do n
 | D-005 | **Identifiers:** API IDs are opaque non-empty strings; storage uses server-generated UUIDs; no prefixes. See `docs/adr/ADR-001-identifiers.md`. | `idSchema = z.string().trim().min(1)`. A malformed ID gets the same 404/reference error as an unknown one. Prisma uses `@db.Uuid`. |
 | D-006 | Phase 0 (specification alignment) is authorized and was performed on 13 December 2026. | Architecture and MVP plan now conform to the contract (§8). Code implementation still needs separate authorization. |
 | D-007 | **Tooling (13 December 2026):** pnpm workspaces (`apps/web`, `apps/api`, `packages/contracts`, `packages/database`); Node.js 22 LTS; ESM; Vitest for unit/contract/API tests; Playwright for E2E. | Closes ROADMAP gates DG-1…DG-3 and questions 8–9 below. S0 may start once implementation is authorized. |
+| D-008 | **Contract gaps (13 December 2026):** G-01…G-15 accepted with the proposed defaults (issue #1). | Added to `04-API_CONTRACTS.md` v1.0.2 §19. Closes ROADMAP gate DG-4. |
+| D-009 | **Design reference (13 December 2026):** Product Blueprint §5 is the design baseline (Linear-inspired, neutral, compact, light and dark themes); `DESIGN_SPEC.md` is not required (issue #2). | Closes ROADMAP gate DG-8; unblocks #13 (web design tokens). |
 
 ## 2. Technical constraints/preferences
 
@@ -91,6 +93,8 @@ The documents now use these contract defaults as **working assumptions**. They a
 Questions 8–9 block Phase 1/2. Questions 1–2 block the auth plugin and `owner_id` semantics, but they do not block the contracts package.
 
 ## 6a. Contract gaps to close before Phase 2 (contracts package)
+
+> **Resolved (D-008):** all defaults below were accepted and are now `04-API_CONTRACTS.md` v1.0.2 §19. The table is kept for history.
 
 These are not contradictions. The contract is silent on them, so the Zod schemas cannot be written without a choice. Each item has a **proposed default**. Once a default is accepted, add it to `04-API_CONTRACTS.md` as an additive clarification (v1.0.x).
 
