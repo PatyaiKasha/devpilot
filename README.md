@@ -1,35 +1,78 @@
-# DevPilot — Project Handoff Package
+# DevPilot
 
-**Purpose:** единый handoff-пакет для продолжения разработки DevPilot в других AI-агентах.  
-**Snapshot date:** 13 December 2026  
-**Current phase:** Phase 0 (specification alignment) completed on 13 December 2026. Code implementation has not been approved or started.
+**Your Personal AI Development Workspace**: a project-centric control plane around AI-assisted software development. It does not replace your IDE: it keeps projects, tasks, AI tool/model registries, agent profiles (configuration only) and project knowledge in one place.
 
-## Start here
+**Status:** MVP in development. Plan: [`ROADMAP.md`](ROADMAP.md) (vertical slices S0–S8). Progress: [GitHub Project “DevPilot MVP”](https://github.com/users/PatyaiKasha/projects/1).
 
-0. Read `ROADMAP.md` — **the single plan**: vertical slices S0–S8, decision gates, Definition of Done.
-1. Read `PROJECT_CONTEXT.md` — что такое DevPilot, для кого он создаётся и какую проблему решает.
-2. Read `DECISIONS_AND_OPEN_QUESTIONS.md` — принятые решения, рабочие допущения и вопросы без ответа.
-3. Read `IMPLEMENTATION_ORDER.md` — рекомендуемая последовательность дальнейшей работы.
-4. Read `docs/01-PRODUCT_BLUEPRINT.md` — исходный продуктовый документ.
-5. Read `docs/02-MVP_IMPLEMENTATION_PLAN.md` — объём MVP и план поставки.
-6. Read `docs/03-BACKEND_ARCHITECTURE.md` — backend architecture baseline.
-7. Read `docs/04-API_CONTRACTS.md` — **главный источник истины для HTTP API и DTO**.
-8. Read `docs/adr/` — architecture decision records (ADR-001: identifiers).
+## Requirements
 
-## Source-of-truth hierarchy
+- **Node.js 26 LTS**: pinned in `.nvmrc` and `engines` (installs fail on other majors)
+- **pnpm 12**: pinned in `packageManager` (enable with `corepack enable`, or install pnpm 12)
+- **Docker** with Compose: local PostgreSQL (added in S0, issue #9)
 
-После явного решения пользователя от 13 December 2026:
+## Setup
 
-- `docs/04-API_CONTRACTS.md` is the authoritative API contract.
-- `packages/contracts` is intended to become the machine-readable implementation of that contract.
-- Backend architecture, frontend implementation, database mappings and OpenAPI must conform to the API contract.
-- Product scope and MVP priorities are described by the Product Blueprint and MVP Implementation Plan.
-- If documents disagree, do not silently choose a conflicting definition: follow the API contract for API-level details and record/update the conflicting document.
+```bash
+git clone https://github.com/PatyaiKasha/devpilot.git
+cd devpilot
+cp .env.example .env
+pnpm install
+pnpm lint
+pnpm test
+```
 
-## Status
+## Scripts (repository root)
 
-Phase 0 reconciled the architecture (v1.1) and the MVP plan (v1.1) with the API contract (v1.0.1). The Product Blueprint carries a reconciliation note. The change log and the remaining open items are in `DECISIONS_AND_OPEN_QUESTIONS.md` §6, §6a and §8. The unmodified originals remain in `DEVPILOT_HANDOFF_PACKAGE.zip`.
+| Script | What it does |
+|---|---|
+| `pnpm dev` | Runs `dev` in every workspace that has it, in parallel |
+| `pnpm build` | Runs `build` in every workspace that has it |
+| `pnpm test` | Runs `test` in every workspace that has it |
+| `pnpm lint` | ESLint (JS) and Stylelint (CSS Modules) across the repo |
 
-The early `docs/archive/contracts-package-early-draft.zip` is **superseded**: rewrite `packages/contracts` from the contract instead of patching it.
+## Repository layout
 
-No backend or frontend implementation was performed as part of this handoff. This package organizes existing work and captures the decisions/reasoning needed by the next agent.
+```text
+apps/
+  web/          Next.js Pages Router frontend (JavaScript, CSS Modules)
+  api/          Fastify HTTP API under /api/v1
+packages/
+  contracts/    Shared Zod schemas: the machine-readable API contract
+  database/     Prisma schema, migrations, seed
+docs/           Product, MVP, architecture and API contract documents; ADRs
+```
+
+Workspaces are added by their S0 issues. A folder appears when its issue is implemented; no empty placeholder packages are created.
+
+## Conventions
+
+- JavaScript only (ESM), no TypeScript or TSX.
+- React function components and hooks; Next.js **Pages Router** only, with no App Router APIs.
+- CSS Modules only; no styled-components.
+- kebab-case file and folder names (enforced by ESLint; Next.js `_app.js` and `[param].js` excepted).
+- ESLint and Stylelint, no Prettier.
+
+## Documentation map
+
+| Document | Role |
+|---|---|
+| [`ROADMAP.md`](ROADMAP.md) | **The single plan**: slices, decision gates, Definition of Done |
+| [`docs/04-API_CONTRACTS.md`](docs/04-API_CONTRACTS.md) | **Authoritative** HTTP API contract and DTOs |
+| [`docs/03-BACKEND_ARCHITECTURE.md`](docs/03-BACKEND_ARCHITECTURE.md) | Backend architecture, data model, DTO mapping |
+| [`docs/02-MVP_IMPLEMENTATION_PLAN.md`](docs/02-MVP_IMPLEMENTATION_PLAN.md) | MVP scope, epics, screen checklists, QA plan |
+| [`docs/01-PRODUCT_BLUEPRINT.md`](docs/01-PRODUCT_BLUEPRINT.md) | Product vision and UX direction |
+| [`docs/adr/`](docs/adr/) | Architecture decision records |
+| [`DECISIONS_AND_OPEN_QUESTIONS.md`](DECISIONS_AND_OPEN_QUESTIONS.md) | Decision log, open questions |
+| [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md) | Product summary and MVP non-goals |
+| [`AGENT_HANDOFF.md`](AGENT_HANDOFF.md) | Instructions for AI agents joining the project |
+
+### Source-of-truth hierarchy
+
+- `docs/04-API_CONTRACTS.md` is the authoritative API contract (owner decision, 13 December 2026).
+- `packages/contracts` is its machine-readable implementation; backend, frontend, database mapping and OpenAPI conform to it.
+- Product scope and MVP priorities come from the Product Blueprint and the MVP Implementation Plan.
+- If documents disagree, follow the API contract for API-level details and update the conflicting document. Never choose a conflicting definition silently.
+
+## MVP boundary
+
+Not in the MVP, and never shown as working: AI provider calls, agent execution, workflow engine, execution sessions, IDE control or telemetry, GitHub sync, live pricing, Worker/Redis/BullMQ, SSE/WebSockets, multi-user collaboration. An enabled agent profile is saved configuration, not a running agent.

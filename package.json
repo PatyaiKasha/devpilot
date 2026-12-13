@@ -1,0 +1,26 @@
+{
+  "name": "devpilot",
+  "private": true,
+  "type": "module",
+  "description": "DevPilot — Personal AI Development Workspace (monorepo)",
+  "packageManager": "pnpm@12.24.0",
+  "engines": {
+    "node": ">=26 <27"
+  },
+  "scripts": {
+    "dev": "pnpm -r --parallel --if-present dev",
+    "build": "pnpm -r --if-present build",
+    "test": "pnpm -r --if-present test",
+    "lint": "pnpm lint:js && pnpm lint:css",
+    "lint:js": "eslint .",
+    "lint:css": "stylelint \"**/*.css\" --allow-empty-input"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "eslint-plugin-unicorn": "^80.0.0",
+    "globals": "^17.15.0",
+    "stylelint": "^18.2.0",
+    "stylelint-config-standard": "^41.1.0"
+  }
+}

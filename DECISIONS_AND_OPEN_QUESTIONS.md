@@ -14,7 +14,7 @@ This document distinguishes explicit user decisions from proposed defaults. Do n
 | D-004 | MVP must be useful without live agent orchestration. | Keep agent profiles and AI catalogs as configuration/reference features only. |
 | D-005 | **Identifiers:** API IDs are opaque non-empty strings; storage uses server-generated UUIDs; no prefixes. See `docs/adr/ADR-001-identifiers.md`. | `idSchema = z.string().trim().min(1)`. A malformed ID gets the same 404/reference error as an unknown one. Prisma uses `@db.Uuid`. |
 | D-006 | Phase 0 (specification alignment) is authorized and was performed on 13 December 2026. | Architecture and MVP plan now conform to the contract (§8). Code implementation still needs separate authorization. |
-| D-007 | **Tooling (13 December 2026):** pnpm workspaces (`apps/web`, `apps/api`, `packages/contracts`, `packages/database`); Node.js 22 LTS; ESM; Vitest for unit/contract/API tests; Playwright for E2E. | Closes ROADMAP gates DG-1…DG-3 and questions 8–9 below. S0 may start once implementation is authorized. |
+| D-007 | **Tooling (13 December 2026):** pnpm workspaces (`apps/web`, `apps/api`, `packages/contracts`, `packages/database`); Node.js **26 LTS** (revised 13 December 2026 from 22, which reaches end-of-life in April 2027); ESM; Vitest for unit/contract/API tests; Playwright for E2E. | Closes ROADMAP gates DG-1…DG-3 and questions 8–9 below. S0 may start once implementation is authorized. |
 | D-008 | **Contract gaps (13 December 2026):** G-01…G-15 accepted with the proposed defaults (issue #1). | Added to `04-API_CONTRACTS.md` v1.0.2 §19. Closes ROADMAP gate DG-4. |
 | D-009 | **Design reference (13 December 2026):** Product Blueprint §5 is the design baseline (Linear-inspired, neutral, compact, light and dark themes); `DESIGN_SPEC.md` is not required (issue #2). | Closes ROADMAP gate DG-8; unblocks #13 (web design tokens). |
 
@@ -88,7 +88,7 @@ The documents now use these contract defaults as **working assumptions**. They a
 6. Is knowledge document version history required in the MVP?
 7. Which first external integration, if any, is in MVP scope?
 8. ~~Package manager and workspace strategy~~: resolved by D-007 (pnpm workspaces).
-9. ~~Node.js version and module format~~: resolved by D-007 (Node 22 LTS, ESM).
+9. ~~Node.js version and module format~~: resolved by D-007 (Node 26 LTS, ESM).
 
 Questions 8–9 block Phase 1/2. Questions 1–2 block the auth plugin and `owner_id` semantics, but they do not block the contracts package.
 
