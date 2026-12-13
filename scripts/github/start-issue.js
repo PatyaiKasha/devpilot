@@ -4,6 +4,12 @@
 // Usage: node scripts/github/start-issue.js <N> [--branch <name>] [--dry-run]
 import { PROJECT, branchName, gh, git, repoSlug, sliceOf } from './lib.js';
 
+// Short errors (gh's first line) instead of a stack trace.
+process.on('uncaughtException', (error) => {
+  console.error(`✗ ${error.message}`);
+  process.exit(1);
+});
+
 const number = Number(process.argv[2]);
 const dryRun = process.argv.includes('--dry-run');
 const branchArg = process.argv[process.argv.indexOf('--branch') + 1];

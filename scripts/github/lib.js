@@ -6,7 +6,16 @@ import { execFileSync } from 'node:child_process';
 export const PROJECT = { owner: 'PatyaiKasha', number: '1' };
 
 export function gh(args, { json = false } = {}) {
-  const out = execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20 });
+  let out;
+  try {
+    out = execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20 });
+  } catch (error) {
+    // Keep the first line of gh's message, not the whole usage text and stack.
+    const reason = String(error.stderr || error.message).trim().split('\n')[0];
+    const wrapped = new Error(`gh ${args.slice(0, 3).join(' ')}: ${reason}`);
+    wrapped.status = error.status;
+    throw wrapped;
+  }
   return json ? JSON.parse(out) : out;
 }
 

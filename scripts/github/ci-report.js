@@ -4,11 +4,18 @@
 // open code-scanning alerts. Exit code 1 if anything failed or no tests ran.
 // Usage: node scripts/github/ci-report.js [pr-number]   (default: this branch's PR)
 import { execFileSync } from 'node:child_process';
-import { gh, parseTestCounts, repoSlug } from './lib.js';
+import { gh, git, parseTestCounts, repoSlug } from './lib.js';
+
+// Short errors (gh's first line) instead of a stack trace.
+process.on('uncaughtException', (error) => {
+  console.error(`✗ ${error.message}`);
+  process.exit(1);
+});
 
 const repo = repoSlug();
-const prArgs = process.argv[2] ? [process.argv[2]] : [];
-const pr = gh(['pr', 'view', ...prArgs, '-R', repo, '--json', 'number,headRefOid'], { json: true });
+// `gh pr view -R` needs an explicit PR: default to the current branch name.
+const target = process.argv[2] ?? git('branch', '--show-current');
+const pr = gh(['pr', 'view', target, '-R', repo, '--json', 'number,headRefOid'], { json: true });
 const sha = pr.headRefOid;
 const short = sha.slice(0, 7);
 
