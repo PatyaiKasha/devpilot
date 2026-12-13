@@ -1,0 +1,51 @@
+import Fastify, { LogController } from 'fastify';
+
+import corsPlugin from './plugins/cors-plugin.js';
+import errorHandlerPlugin from './plugins/error-handler-plugin.js';
+import requestContextPlugin, { genReqId } from './plugins/request-context-plugin.js';
+import apiV1Routes, { API_PREFIX } from './routes/index.js';
+import healthRoutes from './routes/health.routes.js';
+
+/** Log paths that must never be written (architecture §15.1). */
+const REDACTED_PATHS = [
+  'req.headers.authorization',
+  'req.headers.cookie',
+  'headers.authorization',
+  'headers.cookie',
+  'res.headers["set-cookie"]',
+];
+
+export function loggerOptions(config) {
+  return {
+    level: config.logLevel,
+    base: { service: 'devpilot-api' },
+    redact: { paths: REDACTED_PATHS, censor: '[redacted]' },
+  };
+}
+
+/**
+ * Builds the Fastify app without listening (tests use `app.inject`).
+ *
+ * @param {object} options
+ * @param {ReturnType<import('./config/env.js').loadConfig>} options.config
+ * @param {object|boolean} [options.logger] Overrides the logger built from config.
+ * @param {Array<() => Promise<unknown>>} [options.readinessChecks]
+ */
+export async function buildApp({ config, logger, readinessChecks = [] }) {
+  const app = Fastify({
+    logger: logger ?? loggerOptions(config),
+    genReqId,
+    requestIdHeader: false,
+    logController: new LogController({ requestIdLogLabel: 'requestId' }),
+    return503OnClosing: true,
+  });
+
+  await app.register(errorHandlerPlugin);
+  await app.register(requestContextPlugin);
+  await app.register(corsPlugin, { origins: config.corsOrigins });
+
+  await app.register(healthRoutes, { readinessChecks });
+  await app.register(apiV1Routes, { prefix: API_PREFIX });
+
+  return app;
+}

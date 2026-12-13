@@ -1,0 +1,26 @@
+{
+  "name": "@devpilot/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "DevPilot HTTP API (Fastify) under /api/v1",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./src/app.js"
+  },
+  "scripts": {
+    "dev": "node --watch --env-file-if-exists=../../.env src/server.js",
+    "start": "node --env-file-if-exists=../../.env src/server.js",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@devpilot/contracts": "workspace:*",
+    "@fastify/cors": "^11.4.3",
+    "fastify": "^5.12.9",
+    "fastify-plugin": "^6.0.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.2"
+  }
+}
