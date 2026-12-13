@@ -38,7 +38,7 @@ Database tests need PostgreSQL with a `devpilot_test` database (`DATABASE_URL` i
 ## Workflow
 
 - One GitHub issue → one branch (`feat/<N>-…`, `chore/<N>-…`, `ci/<N>-…`) → one PR. Commit and PR carry `Closes #N`. Conventional commit subjects (`feat(scope): …`).
-- Work is tracked in the GitHub Project "DevPilot MVP": set the issue to In Progress when starting.
+- Start an issue with `/start-issue <N>` (Project status and slice, epic link, branch from an up-to-date `main`); hand it over with `/handoff-pr` (mutation check, PR from the template, CI report). Skills live in `.claude/skills/`, their scripts in `scripts/github/`.
 - **Never merge a PR**; the owner merges. Never push to `main` or force-push (the `main` ruleset requires CI).
 - Commits use the GitHub noreply email that is configured as the local `user.email`; a hook blocks commits otherwise.
 - Fill in `.github/pull_request_template.md` (Definition of Done, Verification, Not verified).
@@ -50,6 +50,9 @@ Database tests need PostgreSQL with a `devpilot_test` database (`DATABASE_URL` i
 `.claude/settings.json` holds shared permissions and hooks (`.claude/hooks/`):
 
 - `guard-bash.js` (PreToolUse, Bash): blocks `gh pr merge`, force-push, pushing to `main`, and commits whose author email is not a GitHub noreply address.
+- `guard-bash.js` checks only executable text: quoted strings and heredoc bodies are ignored unless the command runs a shell or interpreter. Put long texts (PR bodies, comments) in files and pass them with `--body-file`.
+- `protect-files.js` (PreToolUse, Edit/Write): blocks hand edits to Prisma migrations already on `main`, `pnpm-lock.yaml` and the generated Prisma Client. Change the schema and add a new migration instead.
 - `lint-edited.js` (PostToolUse, Edit/Write): runs `eslint --fix` on the edited JS file and reports remaining errors.
+- `session-context.js` (SessionStart): prints the branch, linked issue, PR and checks status, and uncommitted changes.
 
-The hooks are covered by `test/hooks/`; change them together. Personal overrides go in `.claude/settings.local.json` (gitignored).
+The hooks are covered by `test/hooks/` and the scripts by `test/github-scripts.test.js`; change them together. Personal overrides go in `.claude/settings.local.json` (gitignored).

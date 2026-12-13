@@ -131,3 +131,24 @@ describe('guard-bash: commit author email', () => {
 it('guard-bash: tolerates empty input', () => {
   expect(runHook('guard-bash.js', {}).code).toBe(0);
 });
+
+describe('guard-bash: text that only mentions a forbidden command', () => {
+  it.each([
+    'git commit -m "docs: explain why the agent never runs gh pr merge"',
+    "gh issue comment 1 --body 'please gh pr merge when green'",
+    "cat > /tmp/body.md <<'EOF'\nThe owner runs gh pr merge.\nAlso: git push --force is blocked.\nEOF",
+    `git commit -m "$(cat <<'EOF'\nchore: x\n\nNo gh pr merge here.\nEOF\n)"`,
+  ])('allows %j', (command) => {
+    expect(guard(command).code).toBe(0);
+  });
+
+  it.each([
+    'bash -c "gh pr merge 1"',
+    "echo 'gh pr merge 1' | sh",
+    'git commit -m "$(gh pr merge 1)"',
+    "bash <<'EOF'\ngh pr merge 1\nEOF",
+    "sh -c 'git push --force'",
+  ])('still blocks it when it is executed: %j', (command) => {
+    expect(guard(command).code).toBe(2);
+  });
+});
