@@ -1,8 +1,15 @@
 import { buildApp } from '../src/app.js';
 import { loadConfig } from '../src/config/env.js';
 
+export const TEST_ACTOR_ID = '00000000-0000-4000-8000-000000000001';
+
 export function testConfig(overrides = {}) {
-  return loadConfig({ NODE_ENV: 'test', LOG_LEVEL: 'silent', ...overrides });
+  return loadConfig({
+    NODE_ENV: 'test',
+    LOG_LEVEL: 'silent',
+    DEV_AUTH_ACTOR_ID: TEST_ACTOR_ID,
+    ...overrides,
+  });
 }
 
 /** Builds the app with logging off; `extend(app)` may add test-only routes. */

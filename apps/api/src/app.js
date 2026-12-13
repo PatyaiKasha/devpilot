@@ -1,5 +1,6 @@
 import Fastify, { LogController } from 'fastify';
 
+import { createAuthAdapter } from './auth/auth-adapter.js';
 import corsPlugin from './plugins/cors-plugin.js';
 import errorHandlerPlugin from './plugins/error-handler-plugin.js';
 import requestContextPlugin, { genReqId } from './plugins/request-context-plugin.js';
@@ -30,8 +31,16 @@ export function loggerOptions(config) {
  * @param {ReturnType<import('./config/env.js').loadConfig>} options.config
  * @param {object|boolean} [options.logger] Overrides the logger built from config.
  * @param {Array<() => Promise<unknown>>} [options.readinessChecks]
+ * @param {import('./auth/auth-adapter.js').AuthAdapter} [options.authAdapter]
+ *   Overrides the adapter chosen from config (tests). Without it,
+ *   `createAuthAdapter` throws `ConfigError` when no adapter is allowed.
  */
-export async function buildApp({ config, logger, readinessChecks = [] }) {
+export async function buildApp({
+  config,
+  logger,
+  readinessChecks = [],
+  authAdapter = createAuthAdapter(config),
+}) {
   const app = Fastify({
     logger: logger ?? loggerOptions(config),
     genReqId,
@@ -45,7 +54,7 @@ export async function buildApp({ config, logger, readinessChecks = [] }) {
   await app.register(corsPlugin, { origins: config.corsOrigins });
 
   await app.register(healthRoutes, { readinessChecks });
-  await app.register(apiV1Routes, { prefix: API_PREFIX });
+  await app.register(apiV1Routes, { prefix: API_PREFIX, authAdapter });
 
   return app;
 }

@@ -20,7 +20,7 @@ export function genReqId(request) {
 /**
  * Request context: echoes the effective request ID in the `X-Request-Id`
  * response header on every response, errors included.
- * The actor context is added here by the auth work (issue #11).
+ * The actor is attached by `auth-plugin.js` in the `/api/v1` scope.
  */
 function requestContextPlugin(app, _options, done) {
   app.addHook('onRequest', (request, reply, next) => {

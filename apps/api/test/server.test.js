@@ -34,9 +34,27 @@ describe('server process', () => {
     expect(output.stderr).not.toContain('not-a-port');
   });
 
+  it('refuses to start in production: the dev auth adapter is disabled there', async () => {
+    const { output, exited } = startServer({
+      NODE_ENV: 'production',
+      DEV_AUTH_ACTOR_ID: '00000000-0000-4000-8000-000000000001',
+      API_PORT: '0',
+    });
+    expect(await exited).toBe(1);
+    expect(output.stderr).toContain('no authentication adapter is available in production');
+    expect(output.stdout).not.toContain('Server listening');
+  });
+
+  it('refuses to start without DEV_AUTH_ACTOR_ID in development', async () => {
+    const { output, exited } = startServer({ NODE_ENV: 'development', API_PORT: '0' });
+    expect(await exited).toBe(1);
+    expect(output.stderr).toContain('DEV_AUTH_ACTOR_ID');
+  });
+
   it('listens, serves health, and shuts down gracefully on SIGTERM', async () => {
     const { child, output, exited } = startServer({
       NODE_ENV: 'test',
+      DEV_AUTH_ACTOR_ID: '00000000-0000-4000-8000-000000000001',
       API_HOST: '127.0.0.1',
       API_PORT: '0',
       LOG_LEVEL: 'info',

@@ -6,18 +6,18 @@ const SHUTDOWN_TIMEOUT_MS = 10_000;
 /** Process entry point: validated config, listen, graceful shutdown. */
 async function main() {
   let config;
+  let app;
   try {
     config = loadConfig();
+    app = await buildApp({ config });
   } catch (error) {
     if (error instanceof ConfigError) {
-      // Fail fast before anything starts; the message lists names, never values.
+      // Fail fast before anything listens; the message lists names, never values.
       console.error(error.message);
       process.exit(1);
     }
     throw error;
   }
-
-  const app = await buildApp({ config });
 
   let shuttingDown = false;
   async function shutdown(signal) {
