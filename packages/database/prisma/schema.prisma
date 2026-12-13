@@ -1,0 +1,22 @@
+// DevPilot database schema (docs/03-BACKEND_ARCHITECTURE.md §8, ADR-001).
+//
+// Conventions for every model added by the slices (S1–S7):
+// - Primary and foreign keys: `String @id @default(uuid()) @db.Uuid`
+//   (server-generated UUIDs; the API exposes them as opaque strings).
+// - Tables and columns are snake_case via @@map / @map; fields are camelCase.
+// - Mutable tables have createdAt/updatedAt as @db.Timestamptz(3);
+//   lifecycle is `archivedAt DateTime? @db.Timestamptz(3)`, not a flag.
+// - Every business table has `ownerId`.
+// - Enum-like columns are VARCHAR + CHECK constraints (added in the
+//   migration SQL), never Prisma enums. Values come from @devpilot/contracts.
+// - String arrays are `String[] @default([])` (TEXT[]).
+// - Relations toward user content use onDelete: Restrict.
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/client"
+}
+
+datasource db {
+  provider = "postgresql"
+}

@@ -8,7 +8,7 @@
 
 - **Node.js 26 LTS**: pinned in `.nvmrc` and `engines` (installs fail on other majors)
 - **pnpm 12**: pinned in `packageManager` (enable with `corepack enable`, or install pnpm 12)
-- **Docker** with Compose: local PostgreSQL (added in S0, issue #9)
+- **Docker** with Compose: local PostgreSQL 17 (`compose.yaml`)
 
 ## Setup
 
@@ -16,9 +16,11 @@
 git clone https://github.com/PatyaiKasha/devpilot.git
 cd devpilot
 cp .env.example .env
-pnpm install
+pnpm install      # also generates the Prisma Client
+pnpm db:up        # PostgreSQL 17 on localhost:5432 (databases devpilot and devpilot_test)
+pnpm db:migrate   # apply migrations to the development database
 pnpm lint
-pnpm test
+pnpm test         # database tests reset devpilot_test first
 ```
 
 ## Scripts (repository root)
@@ -29,6 +31,10 @@ pnpm test
 | `pnpm build` | Runs `build` in every workspace that has it |
 | `pnpm test` | Runs `test` in every workspace that has it |
 | `pnpm lint` | ESLint (JS) and Stylelint (CSS Modules) across the repo |
+| `pnpm db:up` / `pnpm db:down` | Start / stop local PostgreSQL (docker compose) |
+| `pnpm db:migrate` | `prisma migrate dev` against `DATABASE_URL` |
+| `pnpm db:seed` | Run the repeatable seed runner |
+| `pnpm db:reset:test` | Wipe the `_test` database and apply all migrations |
 
 ## Repository layout
 

@@ -14,7 +14,12 @@
     "test": "pnpm -r --if-present test",
     "lint": "pnpm lint:js && pnpm lint:css",
     "lint:js": "eslint .",
-    "lint:css": "stylelint \"**/*.css\" --allow-empty-input"
+    "lint:css": "stylelint \"**/*.css\" --allow-empty-input",
+    "db:up": "docker compose up -d --wait postgres",
+    "db:down": "docker compose down",
+    "db:migrate": "pnpm --filter @devpilot/database migrate:dev",
+    "db:seed": "pnpm --filter @devpilot/database seed",
+    "db:reset:test": "pnpm --filter @devpilot/database db:reset:test"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
