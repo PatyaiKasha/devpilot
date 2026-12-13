@@ -11,7 +11,8 @@
   "scripts": {
     "dev": "pnpm -r --parallel --if-present dev",
     "build": "pnpm -r --if-present build",
-    "test": "pnpm -r --if-present test",
+    "test": "pnpm -r --if-present test && pnpm test:repo",
+    "test:repo": "vitest run",
     "lint": "pnpm lint:js && pnpm lint:css",
     "lint:js": "eslint .",
     "lint:css": "stylelint \"**/*.css\" --allow-empty-input",
@@ -27,6 +28,7 @@
     "eslint-plugin-unicorn": "^80.0.0",
     "globals": "^17.15.0",
     "stylelint": "^18.2.0",
-    "stylelint-config-standard": "^41.1.0"
+    "stylelint-config-standard": "^41.1.0",
+    "vitest": "^5.1.2"
   }
 }

@@ -17,7 +17,8 @@ DevPilot is a personal AI development workspace. This repository is a pnpm monor
 ```bash
 pnpm install                    # also runs prisma generate
 pnpm lint                       # ESLint + Stylelint, must pass in CI ("Lint")
-pnpm test                       # every workspace; must pass in CI ("Unit, contract and API tests")
+pnpm test                       # every workspace + test:repo; must pass in CI ("Unit, contract and API tests")
+pnpm test:repo                  # repository-level tests in test/ (the hooks)
 pnpm --filter @devpilot/<pkg> test
 pnpm db:up / db:down            # local PostgreSQL 17 (compose.yaml)
 pnpm db:migrate / db:seed / db:reset:test
@@ -40,6 +41,7 @@ Database tests need PostgreSQL with a `devpilot_test` database (`DATABASE_URL` i
 - Work is tracked in the GitHub Project "DevPilot MVP": set the issue to In Progress when starting.
 - **Never merge a PR**; the owner merges. Never push to `main` or force-push (the `main` ruleset requires CI).
 - Commits use the GitHub noreply email that is configured as the local `user.email`; a hook blocks commits otherwise.
+- Fill in `.github/pull_request_template.md` (Definition of Done, Verification, Not verified).
 - Before handing over a PR: CI is green, the CI log shows the tests actually ran, and the PR body records the CI result and anything not verified. If new tests pass on the first run, check that they can fail (break the code, see the test fail, restore).
 - Recommend one option rather than listing many; ask the owner when a choice changes an accepted decision.
 
@@ -50,4 +52,4 @@ Database tests need PostgreSQL with a `devpilot_test` database (`DATABASE_URL` i
 - `guard-bash.js` (PreToolUse, Bash): blocks `gh pr merge`, force-push, pushing to `main`, and commits whose author email is not a GitHub noreply address.
 - `lint-edited.js` (PostToolUse, Edit/Write): runs `eslint --fix` on the edited JS file and reports remaining errors.
 
-Personal overrides go in `.claude/settings.local.json` (gitignored).
+The hooks are covered by `test/hooks/`; change them together. Personal overrides go in `.claude/settings.local.json` (gitignored).
