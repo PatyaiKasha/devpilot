@@ -1,0 +1,32 @@
+# Dependency updates. Dependabot does not offer pre-releases (such as the
+# Prisma 8 release candidate) unless the current version is itself one.
+version: 2
+updates:
+  - package-ecosystem: npm # pnpm workspace (pnpm-lock.yaml)
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    labels: [area:repo]
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      # Prisma CLI, client and adapter must move together.
+      prisma:
+        patterns: ['prisma', '@prisma/*']
+      minor-and-patch:
+        update-types: [minor, patch]
+      # Major updates stay one per PR so each can be reviewed on its own.
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    labels: [area:repo]
+    commit-message:
+      prefix: ci(deps)
+    groups:
+      actions:
+        patterns: ['*']

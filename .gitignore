@@ -27,3 +27,6 @@ test-results/
 # pnpm / logs
 .pnpm-store/
 *.log
+
+# Scratch files of the hook tests (removed after each run)
+test/hooks/tmp/
