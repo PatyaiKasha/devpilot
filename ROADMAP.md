@@ -66,11 +66,11 @@ A gate must be closed (decided and recorded in `DECISIONS_AND_OPEN_QUESTIONS.md`
 | DG-1 | Package manager and workspace layout | pnpm workspaces: `apps/web`, `apps/api`, `packages/contracts`, `packages/database` | S0 | **Accepted 2026-12-13** (D-007) |
 | DG-2 | Node.js version and module format | Node 22 LTS, ESM | S0 | **Accepted 2026-12-13** (D-007) |
 | DG-3 | Test tooling | Vitest (unit, contract, API integration); Playwright (E2E) | S0 | **Accepted 2026-12-13** (D-007) |
-| DG-4 | Contract gaps G-01…G-15 | Defaults in DECISIONS §6a | Per slice (see §2) | Open |
+| DG-4 | Contract gaps G-01…G-15 | Defaults in DECISIONS §6a | Per slice (see §2) | **Accepted 2026-12-13** (D-008) |
 | DG-5 | Authentication adapter | Supabase Auth, verified on the server | S8 (S0 uses a dev adapter) | Open |
 | DG-6 | DB hosting, web/API deployment | Supabase Postgres; hosting TBD | S8 (local Postgres before that) | Open |
 | DG-7 | Single-user vs multi-account at launch | Single user; `owner_id` already in schema | S8 | Open |
-| DG-8 | Design reference (`DESIGN_SPEC.md` is missing) | Blueprint §5 (Linear-inspired, neutral, compact, light + dark) | S0 (web shell) | Open |
+| DG-8 | Design reference (`DESIGN_SPEC.md` is missing) | Blueprint §5 (Linear-inspired, neutral, compact, light + dark) | S0 (web shell) | **Accepted 2026-12-13** (D-009) |
 
 **Auth strategy until DG-5:** S0 builds the actor/request-context abstraction and a **development auth adapter**. It is enabled only when `NODE_ENV=development`/`test`, uses a fixed actor from env, and refuses to start in production. Every slice uses the actor from the first endpoint, so real auth in S8 is an adapter swap, not a rewrite. No environment is publicly reachable before S8.
 
