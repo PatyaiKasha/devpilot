@@ -76,3 +76,7 @@ Workspaces are added by their S0 issues. A folder appears when its issue is impl
 ## MVP boundary
 
 Not in the MVP, and never shown as working: AI provider calls, agent execution, workflow engine, execution sessions, IDE control or telemetry, GitHub sync, live pricing, Worker/Redis/BullMQ, SSE/WebSockets, multi-user collaboration. An enabled agent profile is saved configuration, not a running agent.
+
+## License
+
+Licensed under the [Apache License 2.0](LICENSE).

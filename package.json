@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "description": "DevPilot — Personal AI Development Workspace (monorepo)",
+  "license": "Apache-2.0",
   "packageManager": "pnpm@12.24.0",
   "engines": {
     "node": ">=26 <27"
