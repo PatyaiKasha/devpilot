@@ -38,7 +38,13 @@ export function notVerifiedText(body) {
   if (!body || typeof body !== 'string') return null;
   const match = body.match(/^\s*\*\*Not verified:\*\*(.*)$/im);
   if (!match) return null;
-  return match[1].replaceAll(/<!--[\s\S]*?-->/g, '').trim();
+  let text = match[1];
+  let prev;
+  do {
+    prev = text;
+    text = text.replaceAll(/<!--[\s\S]*?-->/g, '');
+  } while (text !== prev);
+  return text.trim();
 }
 
 export function decide({ owner, author, draft, labels = [], body, files = [], dependabotUpdateType = '' }) {

@@ -48,6 +48,7 @@ describe('notVerifiedText', () => {
   it('strips HTML comments and trims the remainder', () => {
     expect(notVerifiedText('**Not verified:** <!-- comment --> nothing ')).toBe('nothing');
     expect(notVerifiedText('**Not verified:** <!-- what was not checked -->')).toBe('');
+    expect(notVerifiedText('**Not verified:** <!<!-- inner -->-- --> nothing')).toBe('nothing');
   });
 });
 
