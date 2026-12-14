@@ -1,14 +1,20 @@
 // Shared helpers for the GitHub workflow scripts (used by the Claude Code
-// skills /start-issue and /handoff-pr). Pure functions are exported for tests;
-// everything that talks to GitHub goes through the `gh` CLI.
+// skills /start-issue and /handoff-pr, and by the PR automation workflows).
+// Pure functions are exported for tests; everything that talks to GitHub goes
+// through the `gh` CLI.
 import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 export const PROJECT = { owner: 'PatyaiKasha', number: '1' };
 
-export function gh(args, { json = false } = {}) {
+export function gh(args, { json = false, env } = {}) {
   let out;
+  const options = { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20 };
+  if (env) options.env = { ...process.env, ...env };
   try {
-    out = execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20 });
+    out = execFileSync('gh', args, options);
   } catch (error) {
     // Keep the first line of gh's message, not the whole usage text and stack.
     const reason = String(error.stderr || error.message).trim().split('\n')[0];
@@ -17,6 +23,26 @@ export function gh(args, { json = false } = {}) {
     throw wrapped;
   }
   return json ? JSON.parse(out) : out;
+}
+
+export function upsertComment(repo, number, marker, body) {
+  const pages = gh(['api', `repos/${repo}/issues/${number}/comments?per_page=100`, '--paginate', '--slurp'], {
+    json: true,
+  });
+  const comments = pages.flat();
+  const existing = comments.find((c) => c.user?.login === 'github-actions[bot]' && c.body?.includes(marker));
+  const dir = mkdtempSync(join(tmpdir(), 'devpilot-comment-'));
+  const payloadFile = join(dir, 'payload.json');
+  try {
+    writeFileSync(payloadFile, JSON.stringify({ body }));
+    if (existing) {
+      gh(['api', '-X', 'PATCH', `repos/${repo}/issues/comments/${existing.id}`, '--input', payloadFile]);
+    } else {
+      gh(['api', '-X', 'POST', `repos/${repo}/issues/${number}/comments`, '--input', payloadFile]);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 export function git(...args) {

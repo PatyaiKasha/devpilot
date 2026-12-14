@@ -1,0 +1,83 @@
+name: AI review
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: ai-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  ai-review:
+    # Job name becomes the required status check name in the main ruleset.
+    # Skipped runs count as success for required checks; draft and Dependabot PRs
+    # are still gated by the Auto-merge policy workflow.
+    name: AI review
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    if: >-
+      github.event.pull_request.draft == false &&
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    steps:
+      - name: Check AI review secret
+        env:
+          HAS_KEY: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN || secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -z "$HAS_KEY" ]; then
+            echo "::error::Add the CLAUDE_CODE_OAUTH_TOKEN (claude setup-token) or ANTHROPIC_API_KEY secret"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Run AI review
+        id: review
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          prompt: |
+            You are the automated reviewer for PR #${{ github.event.pull_request.number }} in ${{ github.repository }}, and your verdict gates auto-merge.
+            Read CLAUDE.md first, then run `gh pr view ${{ github.event.pull_request.number }} -R ${{ github.repository }}` and `gh pr diff ${{ github.event.pull_request.number }} -R ${{ github.repository }}`.
+            Consult ROADMAP.md §5, docs/04-API_CONTRACTS.md (for API/contract changes), DECISIONS_AND_OPEN_QUESTIONS.md, and docs/adr/ as needed.
+
+            Block (`verdict: "block"`) only for:
+            - bugs or regressions;
+            - behaviour changes without tests, or tests that can't fail;
+            - violations of the CLAUDE.md code rules or the MVP boundary;
+            - API behaviour that contradicts the contract, or a contract change that doesn't follow §15;
+            - a silent change to an accepted decision;
+            - secrets, personal data or local paths (the repository is public);
+            - security problems;
+            - a PR body that misstates what was verified, or a missing `Closes #N`.
+
+            Everything else goes into `suggestions`.
+            Do not edit files, commit, or push. Return the structured result.
+          claude_args: |
+            --max-turns 40
+            --allowedTools "Read,Grep,Glob,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(git log:*),Bash(git diff:*),Bash(git show:*)"
+            --json-schema '{"type":"object","properties":{"verdict":{"type":"string","enum":["pass","block"]},"summary":{"type":"string"},"blocking":{"type":"array","items":{"type":"object","properties":{"file":{"type":"string"},"line":{"type":"integer"},"problem":{"type":"string"}},"required":["file","problem"],"additionalProperties":false}},"suggestions":{"type":"array","items":{"type":"string"}}},"required":["verdict","summary","blocking","suggestions"],"additionalProperties":false}'
+
+      - uses: actions/setup-node@v7
+        if: always() && steps.review.conclusion != 'skipped'
+        with:
+          node-version-file: .nvmrc
+
+      - name: Publish AI review
+        if: always() && steps.review.conclusion != 'skipped'
+        env:
+          REVIEW_JSON: ${{ steps.review.outputs.structured_output }}
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: node scripts/github/ai-review-report.js
