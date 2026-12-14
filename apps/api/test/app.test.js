@@ -143,7 +143,7 @@ describe('error envelope', () => {
 
 describe('health', () => {
   it('serves liveness and readiness outside /api/v1', async () => {
-    app = await createTestApp();
+    app = await createTestApp({ readinessChecks: [] });
     for (const url of ['/health/live', '/health/ready']) {
       const response = await app.inject({ method: 'GET', url });
       expect(response.statusCode).toBe(200);

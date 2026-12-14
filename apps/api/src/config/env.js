@@ -36,6 +36,16 @@ const envSchema = z
     API_PORT: z.coerce.number().int().min(0).max(65_535).default(4000),
     LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
     WEB_ORIGIN: originListSchema,
+    DATABASE_URL: z
+      .string()
+      .trim()
+      .refine((value) => {
+        try {
+          return ['postgres:', 'postgresql:'].includes(new URL(value).protocol);
+        } catch {
+          return false;
+        }
+      }, 'must be a postgresql:// connection URL'),
     DEV_AUTH_ACTOR_ID: z
       .string()
       .trim()
@@ -49,10 +59,11 @@ const envSchema = z
     port: env.API_PORT,
     logLevel: env.LOG_LEVEL,
     corsOrigins: env.WEB_ORIGIN,
+    databaseUrl: env.DATABASE_URL,
     auth: Object.freeze({ devActorId: env.DEV_AUTH_ACTOR_ID ?? null }),
   }));
 
-const ENV_KEYS = ['NODE_ENV', 'API_HOST', 'API_PORT', 'LOG_LEVEL', 'WEB_ORIGIN', 'DEV_AUTH_ACTOR_ID'];
+const ENV_KEYS = ['NODE_ENV', 'API_HOST', 'API_PORT', 'LOG_LEVEL', 'WEB_ORIGIN', 'DATABASE_URL', 'DEV_AUTH_ACTOR_ID'];
 
 export class ConfigError extends Error {
   constructor(issues) {

@@ -70,8 +70,23 @@ jobs:
     name: E2E (Playwright)
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # No database yet: the API does not read one until S1. The first slice
-    # whose API uses PostgreSQL adds the service and `pnpm db:reset:test` here.
+    # The API needs PostgreSQL from S1 on (readiness checks it).
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: devpilot
+          POSTGRES_PASSWORD: devpilot
+          POSTGRES_DB: devpilot_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U devpilot"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://devpilot:devpilot@localhost:5432/devpilot_test
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -82,6 +97,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Install Chromium
         run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm db:reset:test
       # playwright.config.js builds and starts the API and the web app.
       - run: pnpm test:e2e
       - uses: actions/upload-artifact@v7

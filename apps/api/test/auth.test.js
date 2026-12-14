@@ -121,7 +121,7 @@ describe('/api/v1 protection', () => {
   });
 
   it('leaves health endpoints public', async () => {
-    app = await createTestApp({ authAdapter: anonymousAdapter });
+    app = await createTestApp({ authAdapter: anonymousAdapter, readinessChecks: [] });
     expect((await app.inject({ method: 'GET', url: '/health/live' })).statusCode).toBe(200);
     expect((await app.inject({ method: 'GET', url: '/health/ready' })).statusCode).toBe(200);
   });

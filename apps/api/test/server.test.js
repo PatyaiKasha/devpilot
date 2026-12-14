@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 const SERVER = fileURLToPath(new URL('../src/server.js', import.meta.url));
+// Never queried: the tests below stop at config or only call /health/live.
+const DATABASE_URL = 'postgresql://no-database.invalid/devpilot_test';
 
 /** Starts `src/server.js` with only the given env (no `.env` file is read). */
 function startServer(env) {
@@ -37,6 +39,7 @@ describe('server process', () => {
   it('refuses to start in production: the dev auth adapter is disabled there', async () => {
     const { output, exited } = startServer({
       NODE_ENV: 'production',
+      DATABASE_URL,
       DEV_AUTH_ACTOR_ID: '00000000-0000-4000-8000-000000000001',
       API_PORT: '0',
     });
@@ -46,7 +49,7 @@ describe('server process', () => {
   });
 
   it('refuses to start without DEV_AUTH_ACTOR_ID in development', async () => {
-    const { output, exited } = startServer({ NODE_ENV: 'development', API_PORT: '0' });
+    const { output, exited } = startServer({ NODE_ENV: 'development', DATABASE_URL, API_PORT: '0' });
     expect(await exited).toBe(1);
     expect(output.stderr).toContain('DEV_AUTH_ACTOR_ID');
   });
@@ -54,6 +57,7 @@ describe('server process', () => {
   it('listens, serves health, and shuts down gracefully on SIGTERM', async () => {
     const { child, output, exited } = startServer({
       NODE_ENV: 'test',
+      DATABASE_URL,
       DEV_AUTH_ACTOR_ID: '00000000-0000-4000-8000-000000000001',
       API_HOST: '127.0.0.1',
       API_PORT: '0',

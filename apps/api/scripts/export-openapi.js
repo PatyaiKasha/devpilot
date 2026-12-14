@@ -11,7 +11,13 @@ import { loadConfig } from '../src/config/env.js';
 
 const output = path.resolve(process.argv[2] ?? 'openapi.json');
 
-const config = loadConfig({ NODE_ENV: 'test', LOG_LEVEL: 'silent' });
+// The database client connects lazily and no request is served, so this URL
+// is never used.
+const config = loadConfig({
+  NODE_ENV: 'test',
+  LOG_LEVEL: 'silent',
+  DATABASE_URL: 'postgresql://openapi-export.invalid/unused',
+});
 const app = await buildApp({
   config,
   logger: false,
