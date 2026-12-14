@@ -61,6 +61,19 @@ jobs:
             - security problems;
             - a PR body that misstates what was verified, or a missing `Closes #N`.
 
+            Your `pass` is the only review a PR on the AI-gated paths gets before it merges: they are listed in
+            `AI_GATED_PATHS` in scripts/github/auto-merge-policy.js. When the diff touches one, also block for:
+            - Prisma migrations: a migration already on `main` is edited; a drop, rename or type change that loses data
+              without an explicit plan in the PR; a NOT NULL column added to an existing table without a default or backfill;
+              CHECK values that differ from the enums in packages/contracts; schema.prisma and the migration out of step.
+            - Root manifests (package.json, pnpm-workspace.yaml, .npmrc, .nvmrc): a new dependency without a clear need;
+              a pre-release or loose range where CLAUDE.md requires an exact pin; a lifecycle script that downloads or
+              runs remote code; a changed Node version or package manager without a matching decision.
+            - docs/04-API_CONTRACTS.md: a change that does not follow §15 (document, schemas, backend, frontend, OpenAPI,
+              tests in one change); a new or changed clarification (G-xx) or field without the owner's acceptance recorded
+              in the issue or the decision log; a breaking change to an existing field, enum or envelope.
+            - ROADMAP.md: a changed slice scope, gate or Definition of Done that no issue or decision asks for.
+
             Everything else goes into `suggestions`.
             Do not edit files, commit, or push. Return the structured result.
           claude_args: |
