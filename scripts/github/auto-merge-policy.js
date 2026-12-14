@@ -44,8 +44,9 @@ export function changedPaths(files) {
 }
 
 // The "Not verified" section: the rest of its line plus every following line up
-// to the next heading, bold label (`**Label:**`) or thematic break (`---`), with
-// HTML comments removed. A footer after `---` is not part of the section.
+// to the next heading or thematic break (`---`), with HTML comments removed.
+// A bold label does not end it, so `**E2E:** not run` below "nothing" is read.
+// A footer after `---` is not part of the section.
 export function notVerifiedText(body) {
   if (!body || typeof body !== 'string') return null;
   const lines = body.split(/\r?\n/);
@@ -53,7 +54,7 @@ export function notVerifiedText(body) {
   if (start === -1) return null;
   const section = [lines[start].replace(/^\s*\*\*Not verified:\*\*/i, '')];
   for (const line of lines.slice(start + 1)) {
-    if (/^\s*#/.test(line) || /^\s*\*\*[^*]+:\*\*/.test(line) || /^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) break;
+    if (/^\s*#/.test(line) || /^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) break;
     section.push(line);
   }
   let text = section.join('\n');

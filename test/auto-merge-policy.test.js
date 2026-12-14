@@ -77,9 +77,9 @@ describe('notVerifiedText', () => {
     expect(notVerifiedText('**Not verified:**\n\n- E2E not run\r\n')).toBe('- E2E not run');
   });
 
-  it('stops at the next heading or bold label', () => {
+  it('stops at the next heading or --- line', () => {
     expect(notVerifiedText('**Not verified:** nothing\n\n## Notes\n\nfree text')).toBe('nothing');
-    expect(notVerifiedText('**Not verified:** nothing\n**Follow-up:** #99')).toBe('nothing');
+    expect(notVerifiedText('**Not verified:** nothing\n**E2E:** not run')).toBe('nothing\n**E2E:** not run');
     expect(notVerifiedText('**Not verified:** nothing\n\n---\n\n🤖 Generated with [Claude Code]')).toBe('nothing');
     expect(notVerifiedText('**Not verified:** nothing\n\n<!-- multi\nline comment -->\n')).toBe('nothing');
   });
