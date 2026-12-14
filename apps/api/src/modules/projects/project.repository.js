@@ -49,10 +49,14 @@ export function createProjectRepository(db) {
     /**
      * Updates the project only while it has `status`; returns the updated
      * record, or null when no project matched (unknown, or another status).
+     * One transaction: the row stays locked from the update to the read, so
+     * the record returned is the one this call wrote.
      */
-    async updateWhereStatus(ownerId, id, status, data) {
-      const { count } = await db.project.updateMany({ where: { id, ownerId, status }, data });
-      return count === 0 ? null : db.project.findFirst({ where: { id, ownerId } });
+    updateWhereStatus(ownerId, id, status, data) {
+      return db.$transaction(async (tx) => {
+        const { count } = await tx.project.updateMany({ where: { id, ownerId, status }, data });
+        return count === 0 ? null : tx.project.findFirst({ where: { id, ownerId } });
+      });
     },
   };
 }
