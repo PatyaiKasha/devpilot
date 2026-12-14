@@ -1,16 +1,11 @@
 // Next.js configuration. Pages Router only (src/pages; no `app/` directory).
-import { existsSync } from 'node:fs';
-
 import { getApiBaseUrl } from './src/config/api-config.js';
+import { loadRootEnv } from './src/config/load-root-env.js';
 
-// The monorepo keeps one .env at the root (see .env.example). Next.js reads
-// .env files from apps/web only, so load the root one here. Variables that are
-// already set (shell, CI) win over the file.
-const rootEnvFile = new URL('../../.env', import.meta.url);
-if (existsSync(rootEnvFile)) process.loadEnvFile(rootEnvFile);
+loadRootEnv();
 
-// Fail fast: `next build` and `next start` stop with a clear message when
-// NEXT_PUBLIC_API_BASE_URL is missing (production) or malformed.
+// Fail fast: `next dev`, `next build` and `next start` stop with a clear
+// message when NEXT_PUBLIC_API_BASE_URL is missing (production) or malformed.
 getApiBaseUrl();
 
 /** @type {import('next').NextConfig} */
