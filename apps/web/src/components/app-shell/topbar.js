@@ -3,8 +3,8 @@ import Link from 'next/link';
 import styles from './topbar.module.css';
 
 /**
- * The bar above the page: breadcrumbs (`[{ label, href }]`, the last one is
- * the current page and is not a link) and global `actions` on the right.
+ * The bar above the page: breadcrumbs (`[{ label, href }]`, `href` as Link
+ * takes it; the last one is the current page and is not a link) and global `actions` on the right.
  */
 export function Topbar({ breadcrumbs = [], actions }) {
   return (
@@ -13,7 +13,7 @@ export function Topbar({ breadcrumbs = [], actions }) {
         <nav aria-label="Breadcrumb" className={styles.breadcrumbs}>
           <ol role="list" className={styles.trail}>
             {breadcrumbs.map(({ label, href }, index) => (
-              <li key={href} className={styles.crumb}>
+              <li key={label} className={styles.crumb}>
                 {index === breadcrumbs.length - 1 ? (
                   <span aria-current="page" className={styles.current}>
                     {label}

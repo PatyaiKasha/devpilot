@@ -70,11 +70,11 @@ describe('breadcrumbsFor', () => {
     for (const route of MVP_ROUTES) expect(breadcrumbsFor(route, { projectId: 'p' }).length, route).toBeGreaterThan(0);
   });
 
-  it('fills route parameters from the query, encoded', () => {
-    expect(breadcrumbsFor('/projects/[projectId]/tasks', { projectId: 'a b/c' })).toEqual([
-      { label: 'Projects', href: '/projects' },
-      { label: 'Project', href: '/projects/a%20b%2Fc' },
-      { label: 'Tasks', href: '/projects/a%20b%2Fc/tasks' },
+  it('passes route parameters as Link query objects, nothing else from the query', () => {
+    expect(breadcrumbsFor('/projects/[projectId]/tasks', { projectId: 'p1', tab: 'x' })).toEqual([
+      { label: 'Projects', href: { pathname: '/projects', query: {} } },
+      { label: 'Project', href: { pathname: '/projects/[projectId]', query: { projectId: 'p1' } } },
+      { label: 'Tasks', href: { pathname: '/projects/[projectId]/tasks', query: { projectId: 'p1' } } },
     ]);
   });
 

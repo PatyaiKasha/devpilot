@@ -75,13 +75,16 @@ const TRAILS = {
 };
 
 /**
- * The breadcrumbs for a page: `[{ label, href }]` with real paths, the last
- * one being the current page. Unknown pages (404) get an empty trail.
+ * The breadcrumbs for a page: `[{ label, href }]`, the last one being the
+ * current page. `href` is a Next.js URL object (`{ pathname, query }`): Link
+ * fills the `[param]` segments from `query`, so no URL is built by hand from
+ * route input. Unknown pages (404) get an empty trail.
  */
 export function breadcrumbsFor(pathname, query = {}) {
   const trail = TRAILS[pathname] ?? [];
-  return trail.map(({ label, href }) => ({
-    label,
-    href: href.replaceAll(/\[(\w+)\]/g, (_, name) => encodeURIComponent(String(query[name] ?? ''))),
-  }));
+  return trail.map(({ label, href }) => {
+    const params = [...href.matchAll(/\[(\w+)\]/g)].map(([, name]) => name);
+    const crumbQuery = Object.fromEntries(params.map((name) => [name, String(query[name] ?? '')]));
+    return { label, href: { pathname: href, query: crumbQuery } };
+  });
 }

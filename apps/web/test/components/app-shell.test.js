@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { RouterContext } from 'next/dist/shared/lib/router-context.shared-runtime.js';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { AppShell } from '../../src/components/app-shell/app-shell.js';
@@ -16,16 +17,37 @@ afterEach(() => {
   root.removeAttribute('data-sidebar');
 });
 
+// Link fills `[param]` segments only with a Pages Router in context, as in
+// the app. A minimal router stands in for it.
+function testRouter(pathname, query) {
+  const noop = () => Promise.resolve(true);
+  return {
+    pathname,
+    query,
+    asPath: pathname,
+    basePath: '',
+    isReady: true,
+    isFallback: false,
+    isLocaleDomain: false,
+    push: noop,
+    replace: noop,
+    prefetch: noop,
+    events: { on() {}, off() {}, emit() {} },
+  };
+}
+
 function renderShell(pathname, query = {}) {
   return render(
-    <AppShell
-      navigation={NAVIGATION}
-      currentPath={pathname}
-      breadcrumbs={breadcrumbsFor(pathname, query)}
-      topbarActions={<button type="button">Action</button>}
-    >
-      <p>Page content</p>
-    </AppShell>,
+    <RouterContext.Provider value={testRouter(pathname, query)}>
+      <AppShell
+        navigation={NAVIGATION}
+        currentPath={pathname}
+        breadcrumbs={breadcrumbsFor(pathname, query)}
+        topbarActions={<button type="button">Action</button>}
+      >
+        <p>Page content</p>
+      </AppShell>
+    </RouterContext.Provider>,
   );
 }
 
@@ -72,6 +94,14 @@ describe('AppShell', () => {
     expect(within(trail).getByRole('link', { name: 'Projects' }).getAttribute('href')).toBe('/projects');
     expect(within(trail).getByRole('link', { name: 'Project' }).getAttribute('href')).toBe('/projects/p1');
     expect(within(trail).getByText('Settings').getAttribute('aria-current')).toBe('page');
+  });
+
+  it('keeps a hostile route parameter inside its path segment', () => {
+    renderShell('/projects/[projectId]/tasks', { projectId: '//evil.example/x?y#z' });
+    const trail = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    const href = within(trail).getByRole('link', { name: 'Project' }).getAttribute('href');
+    expect(href.startsWith('/projects/')).toBe(true);
+    expect(href).toBe(`/projects/${encodeURIComponent('//evil.example/x?y#z')}`);
   });
 
   it('collapses and expands the sidebar and remembers the choice', async () => {
