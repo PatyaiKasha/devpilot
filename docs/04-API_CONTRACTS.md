@@ -1,8 +1,8 @@
 # DevPilot — API Contracts
 
-**Version:** 1.0.2  
+**Version:** 1.0.3  
 **Status:** Proposed MVP contract baseline (authoritative)  
-**Date:** 13 December 2026  
+**Date:** 14 December 2026  
 **Related documents:** `BACKEND_ARCHITECTURE.md`, `MVP_IMPLEMENTATION_PLAN.md`
 
 ## 1. Purpose and source of truth
@@ -135,7 +135,7 @@ Where resource existence must not be disclosed, return `404` for inaccessible ID
 
 ## 4. Query conventions
 
-Accepted clarifications for defaults, array limits, query encoding and similar details are listed in §19 (G-01…G-15) and are part of this contract.
+Accepted clarifications for defaults, array limits, query encoding and similar details are listed in §19 (G-01…G-17) and are part of this contract.
 
 ### Pagination
 
@@ -257,13 +257,13 @@ These are public API representations, not database schemas.
 | `name` | string | Required, trimmed, 1–100 chars |
 | `description` | string/null | Max 2,000 chars |
 | `status` | ProjectStatus | Server-managed |
-| `techStack` | string[] | Defaults `[]` |
-| `repositoryUrl` | string/null | Valid HTTP(S) URL |
-| `instructions` | string/null | Project context |
+| `techStack` | string[] | Defaults `[]`; G-04 |
+| `repositoryUrl` | string/null | Valid HTTP(S) URL, max 2,048 chars (G-17) |
+| `instructions` | string/null | Project context, max 20,000 chars (G-17) |
 | `createdAt`, `updatedAt` | datetime | UTC |
 | `archivedAt` | datetime/null | Null while active |
 
-Create requires `name`; other fields are optional and default to null or an empty array. Update accepts a partial create payload. Status and lifecycle timestamps are read-only.
+Create requires `name`; other fields are optional and default to null or an empty array. An empty or whitespace-only `description`, `repositoryUrl` or `instructions` is stored as null (G-16). Update accepts a partial create payload. Status and lifecycle timestamps are read-only. `archivedAt` is set exactly when `status` is `archived`.
 
 ### 7.2 Task
 
@@ -407,7 +407,7 @@ All paths are relative to `/api/v1`. Unless specified otherwise, success uses `{
 
 | Method and path | Request | Success |
 |---|---|---|
-| `GET /projects` | Query: pagination, `status=active\|archived\|all` (default active), `q`, `sortBy=name\|createdAt\|updatedAt`, `sortOrder` | 200 paginated Project |
+| `GET /projects` | Query: pagination, `status=active\|archived\|all` (default active), `q` (G-17), `sortBy=name\|createdAt\|updatedAt`, `sortOrder` | 200 paginated Project |
 | `POST /projects` | CreateProjectInput | 201 Project |
 | `GET /projects/:projectId` | Path ID | 200 Project |
 | `PATCH /projects/:projectId` | Partial editable Project fields; at least one | 200 Project |
@@ -747,9 +747,9 @@ Ready for implementation when:
 
 **Implementation rule:** frontend and backend implement this contract; neither side independently redefines it.
 
-## 19. Accepted clarifications (v1.0.2)
+## 19. Accepted clarifications (v1.0.2, v1.0.3)
 
-Accepted by the project owner on 13 December 2026 (GitHub issue #1). Each item closes a gap where the v1.0 contract was silent. They are additive: no field, enum or envelope changes.
+G-01…G-15 were accepted by the project owner on 13 December 2026 (GitHub issue #1), G-16 and G-17 on 14 December 2026 (GitHub issue #18). Each item closes a gap where the v1.0 contract was silent. They are additive: no field, enum or envelope changes.
 
 | ID | Topic | Rule |
 |---|---|---|
@@ -768,6 +768,8 @@ Accepted by the project owner on 13 December 2026 (GitHub issue #1). Each item c
 | G-13 | `tasksByStatus` | Always contains all five statuses, in the enum order of §6, including zero counts. |
 | G-14 | Search ordering | Results are ordered by relevance, then `updatedAt` descending. |
 | G-15 | `currency` | Exactly three uppercase letters (`/^[A-Z]{3}$/`). No validation against the full ISO 4217 list. |
+| G-16 | Empty optional text | In create and PATCH payloads, a nullable text or URL field (for example Project `description`, `repositoryUrl`, `instructions`) that is empty or whitespace-only after trimming is stored and returned as `null`. Required strings still reject whitespace-only values (§9). |
+| G-17 | Unspecified lengths | Project `instructions`: at most 20,000 characters. URL fields (`repositoryUrl`): at most 2,048 characters. List `q` filters (Projects and later list endpoints): trimmed, at most 200 characters; an empty `q` is the same as no `q`. Global search `q` keeps its own 2–200 rule (§8.9). |
 
 ## 20. Revision history
 
@@ -776,3 +778,4 @@ Accepted by the project owner on 13 December 2026 (GitHub issue #1). Each item c
 | 1.0 | 2026-12-13 | Initial MVP contract baseline. |
 | 1.0.1 | 2026-12-13 | Clarification only, no semantic change: ID handling per ADR-001 (§3, §5). |
 | 1.0.2 | 2026-12-13 | Additive clarifications G-01…G-15 (§19), accepted in issue #1. |
+| 1.0.3 | 2026-12-14 | Clarifications G-16 (empty optional text → null) and G-17 (lengths for Project `instructions`, URLs, list `q`), accepted by the owner in issue #18. Tightens previously unbounded inputs; no field, enum or envelope change. |

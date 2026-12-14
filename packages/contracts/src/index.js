@@ -7,3 +7,7 @@ export * from './common/pagination.schema.js';
 export * from './common/api-response.schema.js';
 export * from './common/error.schema.js';
 export * from './common/enums.schema.js';
+export * from './common/text.schema.js';
+
+// Resources
+export * from './projects/project.schema.js';
