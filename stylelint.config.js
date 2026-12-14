@@ -8,4 +8,16 @@ export default {
     'property-no-unknown': [true, { ignoreProperties: ['composes'] }],
     'selector-class-pattern': null,
   },
+  overrides: [
+    {
+      // Feature styles use the semantic tokens (apps/web/src/styles/tokens.css),
+      // never raw colors.
+      files: ['apps/web/**/*.module.css'],
+      rules: {
+        'color-no-hex': true,
+        'color-named': 'never',
+        'function-disallowed-list': ['rgb', 'rgba', 'hsl', 'hsla', 'hwb', 'lab', 'lch', 'oklab', 'oklch'],
+      },
+    },
+  ],
 };

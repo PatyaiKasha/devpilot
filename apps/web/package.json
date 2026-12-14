@@ -1,0 +1,22 @@
+{
+  "name": "@devpilot/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "DevPilot web app (Next.js Pages Router, JavaScript, CSS Modules)",
+  "license": "Apache-2.0",
+  "scripts": {
+    "dev": "next dev --port 3000",
+    "build": "next build",
+    "start": "next start --port 3000",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.2"
+  }
+}
