@@ -25,4 +25,4 @@ Closes #
 - Tests actually ran: <!-- counts from the CI log -->
 - New tests can fail: <!-- mutation check: what was broken, which test failed -->
 
-**Not verified:** <!-- what was not checked and why; "nothing" if so -->
+**Not verified:** <!-- what was not checked and why; "nothing" if so. The Auto-merge policy reads everything up to the next heading or `---` line, so put any footer after a `---` line. -->

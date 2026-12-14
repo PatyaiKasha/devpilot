@@ -39,6 +39,10 @@ jobs:
 
       # Labels and comments created with GITHUB_TOKEN do not retrigger workflows,
       # so there is no event loop.
+      # AUTOMERGE_TOKEN is optional. Without it, auto-merge is enabled with
+      # GITHUB_TOKEN, and the merge commit it produces does not trigger
+      # workflows on `main` (push CI, CodeQL). Set it to a fine-grained token
+      # (contents and pull requests: write) to keep those runs.
       - name: Evaluate auto-merge policy
         env:
           GH_TOKEN: ${{ github.token }}
