@@ -177,7 +177,7 @@ describe('apiPath', () => {
 
   it('rejects empty and non-string values', () => {
     expect(() => apiPath`/projects/${''}`).toThrow(TypeError);
-    expect(() => apiPath`/projects/${undefined}`).toThrow(TypeError);
+    expect(() => apiPath(['/projects/', ''], undefined)).toThrow(TypeError);
   });
 });
 
