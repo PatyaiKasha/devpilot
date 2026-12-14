@@ -7,6 +7,7 @@ export { IconButton } from './button/icon-button.js';
 export { ConfirmationDialog } from './dialog/confirmation-dialog.js';
 export { Dialog } from './dialog/dialog.js';
 export { EmptyState } from './empty-state/empty-state.js';
+export { ErrorState } from './error-state/error-state.js';
 export { Input } from './form/input.js';
 export { Select } from './form/select.js';
 export { Textarea } from './form/textarea.js';

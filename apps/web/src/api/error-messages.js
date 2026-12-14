@@ -1,0 +1,42 @@
+// User-facing text for API failures. Chosen by `error.code` (contract §10),
+// never by the server's message text. Every code in ERROR_CODES has an entry;
+// test/api/error-messages.test.js fails when a code is added without one.
+import { ERROR_CODES } from '@devpilot/contracts';
+
+import { ApiError, InvalidResponseError, NetworkError } from './api-errors.js';
+
+export const ERROR_CODE_MESSAGES = Object.freeze({
+  [ERROR_CODES.VALIDATION_ERROR]: 'Some values are not valid. Check them and try again.',
+  [ERROR_CODES.UNAUTHORIZED]: 'You are not signed in, or your session has ended.',
+  [ERROR_CODES.FORBIDDEN]: 'You are not allowed to do this.',
+  [ERROR_CODES.RESOURCE_NOT_FOUND]: 'This item does not exist or is no longer available.',
+  [ERROR_CODES.PROJECT_NOT_FOUND]: 'The project does not exist or is no longer available.',
+  [ERROR_CODES.PROVIDER_NOT_FOUND]: 'The provider does not exist or is no longer available.',
+  [ERROR_CODES.ALREADY_ARCHIVED]: 'This item is already archived.',
+  [ERROR_CODES.NOT_ARCHIVED]: 'This item is not archived.',
+  [ERROR_CODES.CONFLICT]: 'This change conflicts with the current data. Reload and try again.',
+  [ERROR_CODES.PROJECT_NAME_CONFLICT]: 'A project with this name already exists.',
+  [ERROR_CODES.INVALID_REFERENCE]: 'A linked item is not valid or has been archived.',
+  [ERROR_CODES.PROJECT_ARCHIVED]: 'The project is archived. Restore it first.',
+  [ERROR_CODES.INVALID_STATUS_TRANSITION]: 'This status change is not allowed.',
+  [ERROR_CODES.INVALID_MODEL_METADATA]: 'The model details are not consistent. Check them and try again.',
+  [ERROR_CODES.RATE_LIMITED]: 'Too many requests. Wait a moment and try again.',
+  [ERROR_CODES.INTERNAL_ERROR]: 'The server could not complete the request. Try again later.',
+});
+
+const NETWORK_MESSAGE = 'The DevPilot API could not be reached. Check your connection and try again.';
+const INVALID_RESPONSE_MESSAGE = 'The DevPilot API returned an unexpected response. Try again later.';
+const UNKNOWN_MESSAGE = 'Something went wrong. Try again.';
+
+/**
+ * What the error UI shows for a failed request: a message chosen by error
+ * code or error kind, and the request ID (null when there is none).
+ */
+export function describeError(error) {
+  let message = UNKNOWN_MESSAGE;
+  if (error instanceof ApiError) message = ERROR_CODE_MESSAGES[error.code] ?? UNKNOWN_MESSAGE;
+  else if (error instanceof NetworkError) message = NETWORK_MESSAGE;
+  else if (error instanceof InvalidResponseError) message = INVALID_RESPONSE_MESSAGE;
+
+  return { message, requestId: error?.requestId ?? null };
+}

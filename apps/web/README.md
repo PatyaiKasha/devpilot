@@ -8,7 +8,7 @@ The DevPilot web app: Next.js **Pages Router** (`src/pages`, no `app/` directory
 pnpm --filter @devpilot/web dev     # http://localhost:3000
 pnpm --filter @devpilot/web build   # production build; needs NEXT_PUBLIC_API_BASE_URL
 pnpm --filter @devpilot/web start
-pnpm --filter @devpilot/web test    # Vitest: configuration, .env loading, design tokens, contrast, components, navigation, preferences and pages
+pnpm --filter @devpilot/web test    # Vitest: configuration, .env loading, design tokens, contrast, components, navigation, preferences, pages and the API client
 ```
 
 ## Configuration
@@ -50,6 +50,18 @@ Core UI components live in `src/components/<name>/` (one folder per component fa
 | `Sidebar` | Collapsible primary navigation. The current page's item has `aria-current="page"`, the item above a nested page `aria-current="true"`. Collapsed it shows icons only; labels stay the accessible names and become tooltips. |
 | `Topbar` | Breadcrumbs (`[{ label, href }]`, the last is the current page) and actions on the right. |
 | `ThemeSwitcher` | System / Light / Dark as a native radio group (arrow keys work). Controlled: `value`, `onChange`. |
+| `ErrorState` | A failed request in place of its content: message chosen by error code, the request ID for support, optional `onRetry` ("Try again"). Rendered as an alert; `headingLevel` defaults to 2. |
+
+## API client
+
+`src/api/` talks to the API at `NEXT_PUBLIC_API_BASE_URL` (contract §3). Import from `src/api/index.js`.
+
+- **Calls.** `getApiClient()` returns the shared client; `createApiClient({ baseUrl, fetch })` makes one for tests. `get`, `post`, `patch` and `delete(path, { schema, query, body, signal, requestId })` resolve to `data` of the `{ data }` envelope (or `undefined` on 204); `list(path, { itemSchema, … })` resolves to `{ data, meta }`. Pass the response schemas from `@devpilot/contracts`: never define DTOs in the web app. A response that does not match its schema is an error, not a silent pass.
+- **Paths and queries.** Build paths with ``apiPath`/projects/${id}/archive` ``, which encodes each value as one segment. `query` takes strings, numbers, booleans and `null` (sent as the literal `null`, G-09); `undefined` is left out; arrays are rejected (no repeated parameters in v1).
+- **Request ID.** Every request sends `X-Request-Id: req_<uuid>`; the API reuses it in its logs, the response header and the error envelope. Every error carries the effective `requestId`.
+- **Errors.** Failures reject with an `ApiClientError` subclass: `ApiError` (the error envelope: `status`, `code`, `details`, `requestId`), `NetworkError` (no response) or `InvalidResponseError` (not JSON, wrong envelope or data shape, unknown error code). An aborted request rejects with the `AbortError` itself. Branch with `isApiError(error, 'PROJECT_ARCHIVED')`, never on `message`.
+- **Error UI.** `describeError(error)` returns `{ message, requestId }`: the message comes from `ERROR_CODE_MESSAGES` (one per contract code; a test fails when a code has none) or from the error kind. Show it with `ErrorState`, or in a toast with the request ID in the description.
+- **Auth.** Until DG-5 the API's development adapter needs no credentials, so the client sends none.
 
 ## Shell, navigation and preferences
 
