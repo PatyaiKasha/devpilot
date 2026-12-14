@@ -54,7 +54,7 @@ export function notVerifiedText(body) {
   if (start === -1) return null;
   const section = [lines[start].replace(/^\s*\*\*Not verified:\*\*/i, '')];
   for (const line of lines.slice(start + 1)) {
-    if (/^\s*#/.test(line) || /^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) break;
+    if (/^ {0,3}#{1,6}(\s|$)/.test(line) || /^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) break;
     section.push(line);
   }
   let text = section.join('\n');
