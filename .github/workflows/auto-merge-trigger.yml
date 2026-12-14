@@ -1,0 +1,20 @@
+name: Auto-merge trigger
+
+# Marks that a PR changed. The "Auto-merge" workflow runs on this workflow's
+# completion (`workflow_run`), from `main`, with write permissions. This one has
+# no permissions and runs no repository code, so it is safe for fork PRs.
+# GitHub blocks `pull_request_target` on public repositories by default.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review, edited, labeled, unlabeled]
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  trigger:
+    name: Auto-merge trigger
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: echo "PR ${{ github.event.pull_request.number }} ${{ github.event.action }}"
