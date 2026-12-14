@@ -2,7 +2,16 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { changedPaths, decide, main, MARKER, notVerifiedText, riskyFiles } from '../scripts/github/auto-merge-policy.js';
+import {
+  changedPaths,
+  decide,
+  findPullNumber,
+  main,
+  MARKER,
+  notVerifiedText,
+  parseDependabotUpdateType,
+  riskyFiles,
+} from '../scripts/github/auto-merge-policy.js';
 
 const basePr = {
   owner: 'PatyaiKasha',
@@ -253,6 +262,64 @@ describe('decide', () => {
   });
 });
 
+describe('parseDependabotUpdateType', () => {
+  const message = (type) =>
+    `Bump zod from 4.6.7 to 4.7.0\n\n---\nupdated-dependencies:\n- dependency-name: zod\n  dependency-version: 4.7.0\n  dependency-type: direct:production\n  update-type: ${type}\n...\n`;
+
+  it('reads the update type from Dependabot commit metadata', () => {
+    expect(parseDependabotUpdateType([message('version-update:semver-minor')])).toBe('version-update:semver-minor');
+  });
+
+  it('takes the riskiest entry of a grouped update', () => {
+    const grouped = `${message('version-update:semver-patch')}  update-type: version-update:semver-major\n`;
+    expect(parseDependabotUpdateType([grouped])).toBe('version-update:semver-major');
+    expect(
+      parseDependabotUpdateType([message('version-update:semver-patch'), message('version-update:semver-minor')]),
+    ).toBe('version-update:semver-minor');
+    expect(
+      parseDependabotUpdateType([message('version-update:semver-major'), message('version-update:semver-patch')]),
+    ).toBe('version-update:semver-major');
+  });
+
+  it('returns an empty string for missing or unknown types', () => {
+    expect(parseDependabotUpdateType(['Bump zod'])).toBe('');
+    expect(parseDependabotUpdateType([message('security-update:something-new')])).toBe('');
+  });
+});
+
+describe('findPullNumber', () => {
+  it('uses the pull_requests listed in the event, preferring a PR into main', () => {
+    const run = vi.fn();
+    expect(
+      findPullNumber(
+        { pull_requests: [{ number: 3, base: { ref: 'release' } }, { number: 5, base: { ref: 'main' } }] },
+        'o/r',
+        run,
+      ),
+    ).toBe(5);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('looks up a fork PR by head owner, branch and commit', () => {
+    const run = vi.fn(() => [
+      { number: 8, head: { sha: 'old' } },
+      { number: 9, head: { sha: 'abc' } },
+    ]);
+    const workflowRun = {
+      pull_requests: [],
+      head_branch: 'fix-typo',
+      head_sha: 'abc',
+      head_repository: { owner: { login: 'someone' } },
+    };
+    expect(findPullNumber(workflowRun, 'o/r', run)).toBe(9);
+    expect(run).toHaveBeenCalledWith(['api', 'repos/o/r/pulls?state=open&head=someone:fix-typo&per_page=100'], {
+      json: true,
+    });
+    expect(findPullNumber({ ...workflowRun, head_sha: 'zzz' }, 'o/r', run)).toBeNull();
+    expect(findPullNumber({ pull_requests: [] }, 'o/r', run)).toBeNull();
+  });
+});
+
 describe('main', () => {
   let dir;
   afterEach(() => {
@@ -260,85 +327,123 @@ describe('main', () => {
     dir = undefined;
   });
 
-  function setup({ pr, files }) {
-    dir = mkdtempSync(join(tmpdir(), 'auto-merge-policy-'));
-    const eventPath = join(dir, 'event.json');
-    writeFileSync(eventPath, JSON.stringify({ pull_request: pr }));
-    const calls = [];
-    const run = vi.fn((args, options) => {
-      calls.push({ args, options });
-      if (args[0] === 'api') return [files];
-      return '';
-    });
-    const comment = vi.fn();
-    const env = {
-      GITHUB_EVENT_PATH: eventPath,
-      REPO: 'PatyaiKasha/devpilot',
-      OWNER: 'PatyaiKasha',
-      MERGE_TOKEN: 'merge-token',
-      GITHUB_STEP_SUMMARY: join(dir, 'summary.md'),
-    };
-    return { calls, run, comment, env };
-  }
-
-  const pr = {
+  const repo = 'PatyaiKasha/devpilot';
+  const basePull = {
     number: 7,
+    state: 'open',
     draft: false,
+    head: { sha: 'abc123' },
     user: { login: 'PatyaiKasha' },
     labels: [{ name: 'needs-owner' }],
     body: '**Not verified:** nothing',
   };
+  const workflowRun = { event: 'pull_request', head_branch: 'feat/7-x', head_sha: 'abc123', pull_requests: [{ number: 7 }] };
+
+  function setup({ pull = basePull, files = [], commits = [], event = { workflow_run: workflowRun } } = {}) {
+    dir = mkdtempSync(join(tmpdir(), 'auto-merge-policy-'));
+    const eventPath = join(dir, 'event.json');
+    writeFileSync(eventPath, JSON.stringify(event));
+    const calls = [];
+    const run = vi.fn((args, options) => {
+      calls.push({ args, options });
+      if (args[0] !== 'api') return '';
+      if (args[1].endsWith('/files?per_page=100')) return [files];
+      if (args[1].endsWith('/commits?per_page=100')) return commits;
+      if (args[1] === `repos/${repo}/pulls/7`) return pull;
+      throw new Error(`unexpected gh call: ${args.join(' ')}`);
+    });
+    const comment = vi.fn();
+    const env = {
+      GITHUB_EVENT_PATH: eventPath,
+      REPO: repo,
+      OWNER: 'PatyaiKasha',
+      MERGE_TOKEN: 'merge-token',
+      GITHUB_STEP_SUMMARY: join(dir, 'summary.md'),
+    };
+    return { calls, run, comment, env, deps: { env, run, comment } };
+  }
 
   it('enables auto-merge with the merge token and drops needs-owner for a low-risk PR', () => {
-    const t = setup({ pr, files: [{ filename: 'apps/api/src/index.js' }] });
-    const decision = main({ env: t.env, run: t.run, comment: t.comment });
+    const t = setup({ files: [{ filename: 'apps/api/src/index.js' }] });
+    const decision = main(t.deps);
 
     expect(decision.action).toBe('auto');
-    expect(t.calls[0].args).toEqual([
-      'api',
-      'repos/PatyaiKasha/devpilot/pulls/7/files?per_page=100',
-      '--paginate',
-      '--slurp',
+    expect(t.calls.map((c) => c.args[1])).toEqual([
+      `repos/${repo}/pulls/7`,
+      `repos/${repo}/pulls/7/files?per_page=100`,
+      'merge',
+      'edit',
     ]);
-    expect(t.calls[1]).toEqual({
-      args: ['pr', 'merge', '7', '-R', 'PatyaiKasha/devpilot', '--auto', '--merge'],
+    expect(t.calls[2]).toEqual({
+      args: ['pr', 'merge', '7', '-R', repo, '--auto', '--merge'],
       options: { env: { GH_TOKEN: 'merge-token' } },
     });
-    expect(t.calls[2].args).toEqual(['pr', 'edit', '7', '-R', 'PatyaiKasha/devpilot', '--remove-label', 'needs-owner']);
-    expect(t.comment).toHaveBeenCalledWith('PatyaiKasha/devpilot', 7, MARKER, expect.stringContaining('Auto-merge enabled'));
+    expect(t.calls[3].args).toEqual(['pr', 'edit', '7', '-R', repo, '--remove-label', 'needs-owner']);
+    expect(t.comment).toHaveBeenCalledWith(repo, 7, MARKER, expect.stringContaining('Auto-merge enabled'));
     expect(readFileSync(t.env.GITHUB_STEP_SUMMARY, 'utf8')).toContain('Auto-merge enabled');
   });
 
   it('sends a PR that renames a file out of a risky path to the owner', () => {
     const t = setup({
-      pr: { ...pr, labels: [] },
+      pull: { ...basePull, labels: [] },
       files: [{ filename: 'notes/record.md', previous_filename: 'docs/adr/0001-record.md' }],
     });
-    const decision = main({ env: t.env, run: t.run, comment: t.comment });
+    const decision = main(t.deps);
 
     expect(decision).toEqual({ action: 'owner', reasons: ['touches risky path(s): docs/adr/0001-record.md'] });
-    expect(t.calls.map((c) => c.args.slice(0, 2))).toEqual([
-      ['api', 'repos/PatyaiKasha/devpilot/pulls/7/files?per_page=100'],
-      ['pr', 'merge'],
-      ['pr', 'edit'],
-    ]);
-    expect(t.calls[1].args).toContain('--disable-auto');
-    expect(t.calls[2].args).toEqual(['pr', 'edit', '7', '-R', 'PatyaiKasha/devpilot', '--add-label', 'needs-owner']);
-    expect(t.comment).toHaveBeenCalledWith('PatyaiKasha/devpilot', 7, MARKER, expect.stringContaining('needs-owner'));
+    expect(t.calls[2].args).toContain('--disable-auto');
+    expect(t.calls[3].args).toEqual(['pr', 'edit', '7', '-R', repo, '--add-label', 'needs-owner']);
+    expect(t.comment).toHaveBeenCalledWith(repo, 7, MARKER, expect.stringContaining('needs-owner'));
+  });
+
+  it('reads the Dependabot update type from the PR commits', () => {
+    const t = setup({
+      pull: { ...basePull, user: { login: 'dependabot[bot]' }, labels: [] },
+      files: [{ filename: 'package.json' }],
+      commits: [{ commit: { message: 'Bump zod\n\n---\nupdated-dependencies:\n  update-type: version-update:semver-minor\n' } }],
+    });
+    expect(main(t.deps)).toEqual({ action: 'auto', reasons: ['Dependabot version-update:semver-minor'] });
+    expect(t.calls.map((c) => c.args[1])).toContain(`repos/${repo}/pulls/7/commits?per_page=100`);
+  });
+
+  it('does nothing when the PR is closed or its head moved on', () => {
+    for (const pull of [
+      { ...basePull, state: 'closed' },
+      { ...basePull, head: { sha: 'newer' } },
+    ]) {
+      const t = setup({ pull });
+      expect(main(t.deps).action).toBe('none');
+      expect(t.calls).toHaveLength(1);
+      expect(t.comment).not.toHaveBeenCalled();
+      expect(readFileSync(t.env.GITHUB_STEP_SUMMARY, 'utf8')).toContain('nothing to do');
+    }
+  });
+
+  it('does nothing when no open PR matches the run', () => {
+    const t = setup({ event: { workflow_run: { ...workflowRun, pull_requests: [], head_repository: undefined } } });
+    expect(main(t.deps)).toEqual({ action: 'none', reasons: ['no open PR for feat/7-x at abc123'] });
+    expect(t.calls).toHaveLength(0);
   });
 
   it('only disables auto-merge for a draft PR and tolerates gh failing on it', () => {
-    const t = setup({ pr: { ...pr, draft: true, labels: [] }, files: [] });
-    t.run.mockImplementation((args) => {
-      t.calls.push({ args });
-      if (args[0] === 'api') return [[]];
-      throw new Error('auto-merge is not enabled');
+    const t = setup({ pull: { ...basePull, draft: true, labels: [] } });
+    const fallback = t.run.getMockImplementation();
+    t.run.mockImplementation((args, options) => {
+      if (args[0] === 'pr') {
+        t.calls.push({ args });
+        throw new Error('auto-merge is not enabled');
+      }
+      return fallback(args, options);
     });
-    expect(main({ env: t.env, run: t.run, comment: t.comment }).action).toBe('skip');
+    expect(main(t.deps).action).toBe('skip');
     expect(t.calls.at(-1).args).toContain('--disable-auto');
   });
 
-  it('requires the event path, repository and owner', () => {
-    expect(() => main({ env: {}, run: vi.fn(), comment: vi.fn() })).toThrow('GITHUB_EVENT_PATH, REPO and OWNER are required');
+  it('requires the event path, repository, owner and a workflow_run event', () => {
+    expect(() => main({ env: {}, run: vi.fn(), comment: vi.fn() })).toThrow(
+      'GITHUB_EVENT_PATH, REPO and OWNER are required',
+    );
+    const t = setup({ event: { pull_request: { number: 7 } } });
+    expect(() => main(t.deps)).toThrow('expected a workflow_run event');
   });
 });

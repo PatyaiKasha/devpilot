@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Decides whether a PR is eligible for GitHub auto-merge or requires manual
 // owner review, applies auto-merge / the `needs-owner` label, and posts a
-// sticky status comment. Runs on `pull_request_target` from `main`.
+// sticky status comment. Runs from `main` on `workflow_run` after the
+// "Auto-merge trigger" workflow (`pull_request`) completes; it never checks out
+// or runs PR code. GitHub blocks `pull_request_target` on public repositories.
 import { appendFileSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { gh, upsertComment } from './lib.js';
@@ -125,6 +127,37 @@ function formatSummary({ action, reasons }) {
   return `${MARKER}\n### Auto-merge policy: ${title}\n\n${bullets}\n`;
 }
 
+const UPDATE_TYPE_RANK = ['version-update:semver-patch', 'version-update:semver-minor', 'version-update:semver-major'];
+
+// Dependabot writes `update-type: version-update:semver-<level>` into its commit
+// metadata. A grouped update lists several; the riskiest one counts. Returns ''
+// when no known update type is found.
+export function parseDependabotUpdateType(messages) {
+  let rank = -1;
+  for (const message of messages) {
+    for (const [, type] of message.matchAll(/^\s*update-type:\s*(\S+)\s*$/gm)) {
+      const typeRank = UPDATE_TYPE_RANK.indexOf(type);
+      if (typeRank === -1) return '';
+      rank = Math.max(rank, typeRank);
+    }
+  }
+  return rank === -1 ? '' : UPDATE_TYPE_RANK[rank];
+}
+
+// The PR a `workflow_run` event belongs to. `pull_requests` is empty for PRs from
+// forks, so fall back to the open PR whose head is the run's branch and commit.
+export function findPullNumber(workflowRun, repo, run) {
+  const listed = workflowRun.pull_requests ?? [];
+  if (listed.length > 0) {
+    return (listed.find((p) => p.base?.ref === 'main') ?? listed[0]).number;
+  }
+  const headOwner = workflowRun.head_repository?.owner?.login;
+  const branch = workflowRun.head_branch;
+  if (!headOwner || !branch) return null;
+  const open = run(['api', `repos/${repo}/pulls?state=open&head=${headOwner}:${branch}&per_page=100`], { json: true });
+  return open.find((p) => p.head?.sha === workflowRun.head_sha)?.number ?? null;
+}
+
 function disableAutoMerge(run, repo, prNumber) {
   try {
     run(['pr', 'merge', String(prNumber), '-R', repo, '--disable-auto']);
@@ -138,14 +171,34 @@ export function main({ env = process.env, run = gh, comment = upsertComment, rea
   const eventPath = env.GITHUB_EVENT_PATH;
   const repo = env.REPO;
   const owner = env.OWNER;
-  const dependabotUpdateType = env.DEPENDABOT_UPDATE_TYPE ?? '';
   const mergeToken = env.MERGE_TOKEN;
   if (!eventPath || !repo || !owner) {
     throw new Error('GITHUB_EVENT_PATH, REPO and OWNER are required');
   }
 
   const event = JSON.parse(readFile(eventPath, 'utf8'));
-  const pr = event.pull_request;
+  const workflowRun = event.workflow_run;
+  if (!workflowRun) {
+    throw new Error('expected a workflow_run event');
+  }
+  const number = findPullNumber(workflowRun, repo, run);
+  if (!number) {
+    return finish(env, { action: 'none', reasons: [`no open PR for ${workflowRun.head_branch} at ${workflowRun.head_sha}`] });
+  }
+  // Read the PR now rather than trusting the event: labels and body may have changed.
+  const pr = run(['api', `repos/${repo}/pulls/${number}`], { json: true });
+  if (pr.state !== 'open') {
+    return finish(env, { action: 'none', reasons: [`PR #${number} is ${pr.state}`] });
+  }
+  if (pr.head?.sha !== workflowRun.head_sha) {
+    return finish(env, { action: 'none', reasons: [`PR #${number} head moved on; a newer run follows`] });
+  }
+  const author = pr.user?.login ?? '';
+  let dependabotUpdateType = '';
+  if (author === 'dependabot[bot]') {
+    const commits = run(['api', `repos/${repo}/pulls/${number}/commits?per_page=100`], { json: true });
+    dependabotUpdateType = parseDependabotUpdateType(commits.map((c) => c.commit?.message ?? ''));
+  }
   const labelNames = (pr.labels ?? []).map((l) => l.name);
   const pages = run(['api', `repos/${repo}/pulls/${pr.number}/files?per_page=100`, '--paginate', '--slurp'], {
     json: true,
@@ -154,7 +207,7 @@ export function main({ env = process.env, run = gh, comment = upsertComment, rea
 
   const decision = decide({
     owner,
-    author: pr.user?.login ?? '',
+    author,
     draft: Boolean(pr.draft),
     labels: labelNames,
     body: pr.body ?? '',
@@ -181,6 +234,10 @@ export function main({ env = process.env, run = gh, comment = upsertComment, rea
 
   const summary = formatSummary(decision);
   comment(repo, pr.number, MARKER, summary);
+  return finish(env, decision, summary);
+}
+
+function finish(env, decision, summary = `### Auto-merge policy: nothing to do\n\n- ${decision.reasons.join('\n- ')}\n`) {
   if (env.GITHUB_STEP_SUMMARY) {
     appendFileSync(env.GITHUB_STEP_SUMMARY, summary);
   }

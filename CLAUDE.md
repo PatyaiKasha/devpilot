@@ -40,7 +40,7 @@ Database tests need PostgreSQL with a `devpilot_test` database (`DATABASE_URL` i
 - One GitHub issue → one branch (`feat/<N>-…`, `chore/<N>-…`, `ci/<N>-…`) → one PR. Commit and PR carry `Closes #N`. Conventional commit subjects (`feat(scope): …`).
 - Start an issue with `/start-issue <N>` (Project status and slice, epic link, branch from an up-to-date `main`); hand it over with `/handoff-pr` (mutation check, PR from the template, CI report). Skills live in `.claude/skills/`, their scripts in `scripts/github/`.
 - **Never merge a PR** and never enable or disable auto-merge. Never push to `main` or force-push (the `main` ruleset requires CI).
-- The **Auto-merge** workflow (`scripts/github/auto-merge-policy.js`) enables auto-merge when the PR is low-risk and the "Not verified" line says "nothing". GitHub merges once the required checks pass, including **AI review** and CodeQL.
+- The **Auto-merge** workflow (`scripts/github/auto-merge-policy.js`) enables auto-merge when the PR is low-risk and the "Not verified" section says "nothing". It runs from `main` on `workflow_run` after the **Auto-merge trigger** workflow (`pull_request`); GitHub blocks `pull_request_target` on public repositories. GitHub merges once the required checks pass, including **AI review** and CodeQL.
 - PRs touching risky paths, or with something not verified, get `needs-owner` and the owner merges them.
 - To stop auto-merge, add the label `hold`. Never remove `needs-owner` or `hold`, and never word "Not verified" to dodge review.
 - Commits use the GitHub noreply email that is configured as the local `user.email`; a hook blocks commits otherwise.

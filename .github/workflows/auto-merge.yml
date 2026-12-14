@@ -1,11 +1,11 @@
 name: Auto-merge
 
 on:
-  # Must run from the base branch (`main`) so a PR cannot weaken the policy.
-  # Never check out or execute PR head code in this workflow.
-  pull_request_target:
-    types: [opened, reopened, synchronize, ready_for_review, edited, labeled, unlabeled]
-    branches: [main]
+  # Runs from `main` after "Auto-merge trigger" completes, so a PR cannot weaken
+  # the policy. Never check out or execute PR head code in this workflow.
+  workflow_run:
+    workflows: [Auto-merge trigger]
+    types: [completed]
 
 permissions:
   contents: write
@@ -13,25 +13,18 @@ permissions:
   issues: write
 
 concurrency:
-  group: auto-merge-${{ github.event.pull_request.number }}
+  group: auto-merge-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
   cancel-in-progress: true
 
 jobs:
   auto-merge-policy:
     name: Auto-merge policy
+    if: github.event.workflow_run.event == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      # pull_request_target checks out `main` by default; do not check out PR head.
+      # workflow_run checks out the default branch (`main`); do not check out PR head.
       - uses: actions/checkout@v7
-
-      - name: Fetch Dependabot metadata
-        id: meta
-        if: github.event.pull_request.user.login == 'dependabot[bot]'
-        continue-on-error: true
-        uses: dependabot/fetch-metadata@v3
-        with:
-          github-token: ${{ github.token }}
 
       - uses: actions/setup-node@v7
         with:
@@ -49,5 +42,4 @@ jobs:
           MERGE_TOKEN: ${{ secrets.AUTOMERGE_TOKEN || github.token }}
           REPO: ${{ github.repository }}
           OWNER: ${{ github.repository_owner }}
-          DEPENDABOT_UPDATE_TYPE: ${{ steps.meta.outputs.update-type }}
         run: node scripts/github/auto-merge-policy.js
