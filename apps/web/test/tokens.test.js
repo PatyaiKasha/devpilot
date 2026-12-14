@@ -14,6 +14,30 @@ function rootTokens() {
 
 const tokens = rootTokens();
 
+/** The hex value of a color token in one theme. */
+function themeColor(name, theme) {
+  const value = tokens.get(name);
+  const pair = value.match(/^light-dark\((#[\da-f]{3,6}),\s*(#[\da-f]{3,6})\)$/i);
+  if (pair) return theme === 'light' ? pair[1] : pair[2];
+  if (/^#[\da-f]{3,6}$/i.test(value)) return value;
+  throw new Error(`${name} is not a hex color or a light-dark() pair of hex colors`);
+}
+
+/** WCAG relative-luminance contrast ratio of two hex colors. */
+function contrast(first, second) {
+  const luminance = (hex) => {
+    let digits = hex.slice(1);
+    if (digits.length === 3) digits = [...digits].map((digit) => digit + digit).join('');
+    const [red, green, blue] = [0, 2, 4].map((index) => {
+      const channel = Number.parseInt(digits.slice(index, index + 2), 16) / 255;
+      return channel <= 0.039_28 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+  };
+  const [lighter, darker] = [luminance(first), luminance(second)].sort((a, b) => b - a);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
 // Blueprint §5.3: color roles, typography, spacing, radii, shadows, focus,
 // transitions and z-index layers.
 const REQUIRED = [
@@ -24,6 +48,7 @@ const REQUIRED = [
   '--color-text-primary',
   '--color-text-secondary',
   '--color-accent',
+  '--color-accent-text',
   '--color-success',
   '--color-warning',
   '--color-danger',
@@ -52,6 +77,30 @@ describe('design tokens', () => {
     expect(colors.length).toBeGreaterThan(10);
     for (const [name, value] of colors) {
       expect(value, name).toMatch(/^light-dark\(/);
+    }
+  });
+
+  // WCAG 2.2 AA: 4.5:1 for text, 3:1 for large/secondary UI text and the focus ring.
+  it.each([
+    ['--color-text-primary', '--color-bg', 4.5],
+    ['--color-text-primary', '--color-surface-elevated', 4.5],
+    ['--color-text-secondary', '--color-bg', 4.5],
+    ['--color-text-secondary', '--color-surface', 4.5],
+    ['--color-text-tertiary', '--color-surface', 3],
+    ['--color-text-on-accent', '--color-accent', 4.5],
+    ['--color-text-on-accent', '--color-accent-hover', 4.5],
+    ['--color-accent-text', '--color-bg', 4.5],
+    ['--color-accent-text', '--color-surface', 4.5],
+    ['--color-success', '--color-success-subtle', 4.5],
+    ['--color-warning', '--color-warning-subtle', 4.5],
+    ['--color-danger', '--color-danger-subtle', 4.5],
+    ['--color-info', '--color-info-subtle', 4.5],
+    ['--color-focus-ring', '--color-bg', 3],
+    ['--color-focus-ring', '--color-surface', 3],
+  ])('%s on %s has at least %s:1 contrast in both themes', (foreground, background, minimum) => {
+    for (const theme of ['light', 'dark']) {
+      const ratio = contrast(themeColor(foreground, theme), themeColor(background, theme));
+      expect(ratio, `${theme}: ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(minimum);
     }
   });
 

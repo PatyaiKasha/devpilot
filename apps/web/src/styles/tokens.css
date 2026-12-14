@@ -29,19 +29,21 @@
   --color-text-tertiary: light-dark(#8a8c94, #6f717a);
   --color-text-on-accent: #fff;
 
-  /* Color: accent */
-  --color-accent: light-dark(#5e6ad2, #7c85e3);
-  --color-accent-hover: light-dark(#4f5bc4, #8f97ea);
+  /* Color: accent. `accent` is a fill (buttons, with text-on-accent);
+     `accent-text` is accent-colored text and links on surfaces. */
+  --color-accent: light-dark(#5e6ad2, #5e6ad2);
+  --color-accent-hover: light-dark(#4f5bc4, #5560cc);
   --color-accent-subtle: light-dark(#eef0fc, #23264a);
+  --color-accent-text: light-dark(#4f5bc4, #8f97ea);
 
-  /* Color: status (text color / subtle background) */
-  --color-success: light-dark(#1f8a4c, #4cc38a);
+  /* Color: status (text color on its subtle background, WCAG AA) */
+  --color-success: light-dark(#18794a, #4cc38a);
   --color-success-subtle: light-dark(#e7f6ee, #15301f);
-  --color-warning: light-dark(#a86400, #f0b45a);
+  --color-warning: light-dark(#8f5400, #f0b45a);
   --color-warning-subtle: light-dark(#fdf3e2, #33270f);
   --color-danger: light-dark(#c93434, #f2777a);
   --color-danger-subtle: light-dark(#fdecec, #3a1a1b);
-  --color-info: light-dark(#2f6fd0, #6ea8f5);
+  --color-info: light-dark(#2563c4, #6ea8f5);
   --color-info-subtle: light-dark(#e9f1fd, #172840);
 
   /* Focus */
