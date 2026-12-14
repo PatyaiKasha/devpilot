@@ -1,7 +1,8 @@
-// Root ESLint flat config. App/package-specific rules (React, Next.js) are
-// added by the workspaces that need them (see issues #13, #10).
+// Root ESLint flat config. React and Next.js rules apply to apps/web only.
 import js from '@eslint/js';
+import nextPlugin from '@next/eslint-plugin-next';
 import globals from 'globals';
+import reactHooks from 'eslint-plugin-react-hooks';
 import unicorn from 'eslint-plugin-unicorn';
 
 export default [
@@ -34,6 +35,21 @@ export default [
         { case: 'kebabCase', ignore: [/^_/, /^\[.+\]\.jsx?$/] },
       ],
       'no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
+    },
+  },
+  // Web app: browser code with JSX, React hooks rules, Next.js rules.
+  {
+    files: ['apps/web/**/*.{js,jsx}'],
+    languageOptions: {
+      parserOptions: { ecmaFeatures: { jsx: true } },
+      globals: { ...globals.browser },
+    },
+    settings: { next: { rootDir: 'apps/web/' } },
+    plugins: { 'react-hooks': reactHooks, '@next/next': nextPlugin },
+    rules: {
+      ...reactHooks.configs.flat.recommended.rules,
+      ...nextPlugin.configs.recommended.rules,
+      ...nextPlugin.configs['core-web-vitals'].rules,
     },
   },
 ];

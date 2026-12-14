@@ -1,0 +1,131 @@
+/*
+ * DevPilot design tokens (Product Blueprint §5.3, decision D-009).
+ * Semantic roles only: feature styles use these variables, never raw colors
+ * (Stylelint rejects hex and named colors in *.module.css).
+ *
+ * Themes: every color is `light-dark(<light>, <dark>)`. The active scheme
+ * follows the OS by default; `data-theme="light"` or `data-theme="dark"` on
+ * <html> forces one (the theme switcher sets it).
+ */
+
+:root {
+  color-scheme: light dark;
+
+  /* Color: surfaces */
+  --color-bg: light-dark(#fbfbfc, #0f1012);
+  --color-surface: light-dark(#fff, #16171a);
+  --color-surface-elevated: light-dark(#fff, #1d1e22);
+  --color-surface-hover: light-dark(#f2f2f4, #222327);
+  --color-surface-active: light-dark(#ebebee, #2a2b30);
+  --color-overlay: light-dark(rgb(15 16 18 / 40%), rgb(0 0 0 / 60%));
+
+  /* Color: borders */
+  --color-border: light-dark(#e4e4e8, #2a2b30);
+  --color-border-strong: light-dark(#d1d1d7, #3a3b41);
+
+  /* Color: text */
+  --color-text-primary: light-dark(#18191b, #ededf0);
+  --color-text-secondary: light-dark(#5c5e66, #a0a2aa);
+  --color-text-tertiary: light-dark(#8a8c94, #6f717a);
+  --color-text-on-accent: #fff;
+
+  /* Color: accent */
+  --color-accent: light-dark(#5e6ad2, #7c85e3);
+  --color-accent-hover: light-dark(#4f5bc4, #8f97ea);
+  --color-accent-subtle: light-dark(#eef0fc, #23264a);
+
+  /* Color: status (text color / subtle background) */
+  --color-success: light-dark(#1f8a4c, #4cc38a);
+  --color-success-subtle: light-dark(#e7f6ee, #15301f);
+  --color-warning: light-dark(#a86400, #f0b45a);
+  --color-warning-subtle: light-dark(#fdf3e2, #33270f);
+  --color-danger: light-dark(#c93434, #f2777a);
+  --color-danger-subtle: light-dark(#fdecec, #3a1a1b);
+  --color-info: light-dark(#2f6fd0, #6ea8f5);
+  --color-info-subtle: light-dark(#e9f1fd, #172840);
+
+  /* Focus */
+  --color-focus-ring: light-dark(#5e6ad2, #8f97ea);
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 2px;
+  --focus-ring: var(--focus-ring-width) solid var(--color-focus-ring);
+
+  /* Typography */
+  --font-family-sans:
+    inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', roboto, 'Helvetica Neue', arial,
+    sans-serif;
+  --font-family-mono:
+    'JetBrains Mono', ui-monospace, sfmono-regular, menlo, consolas, 'Liberation Mono', monospace;
+  --font-size-xs: 0.6875rem; /* 11px */
+  --font-size-sm: 0.75rem; /* 12px */
+  --font-size-md: 0.8125rem; /* 13px: default UI text */
+  --font-size-lg: 0.9375rem; /* 15px */
+  --font-size-xl: 1.125rem; /* 18px */
+  --font-size-2xl: 1.5rem; /* 24px: page titles */
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --line-height-tight: 1.25;
+  --line-height-normal: 1.5;
+
+  /* Spacing (4px grid) */
+  --space-0: 0;
+  --space-1: 0.25rem; /* 4px */
+  --space-2: 0.5rem; /* 8px */
+  --space-3: 0.75rem; /* 12px */
+  --space-4: 1rem; /* 16px */
+  --space-5: 1.25rem; /* 20px */
+  --space-6: 1.5rem; /* 24px */
+  --space-8: 2rem; /* 32px */
+  --space-10: 2.5rem; /* 40px */
+  --space-12: 3rem; /* 48px */
+
+  /* Radius */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-full: 9999px;
+
+  /* Shadows */
+  --shadow-sm: 0 1px 2px light-dark(rgb(15 16 18 / 6%), rgb(0 0 0 / 40%));
+  --shadow-md: 0 4px 12px light-dark(rgb(15 16 18 / 8%), rgb(0 0 0 / 50%));
+  --shadow-lg: 0 12px 32px light-dark(rgb(15 16 18 / 12%), rgb(0 0 0 / 60%));
+
+  /* Motion */
+  --duration-fast: 100ms;
+  --duration-normal: 160ms;
+  --duration-slow: 240ms;
+  --easing-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Layout (Blueprint §5.2) */
+  --layout-sidebar-width: 232px;
+  --layout-topbar-height: 56px;
+  --layout-content-padding: var(--space-6);
+  --layout-inspector-width: 340px;
+
+  /* Z-index layers */
+  --z-base: 0;
+  --z-sticky: 100;
+  --z-dropdown: 200;
+  --z-overlay: 300;
+  --z-dialog: 400;
+  --z-toast: 500;
+  --z-tooltip: 600;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-normal: 0ms;
+    --duration-slow: 0ms;
+  }
+}
