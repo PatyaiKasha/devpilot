@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { runSeeds, seeds } from '../src/index.js';
 
-const silent = { log: () => {} };
+const OWNER_ID = '00000000-0000-4000-8000-0000000000aa';
+const silent = { log: () => {}, ownerId: OWNER_ID };
 
 describe('runSeeds', () => {
   it('runs seeds in order with the given client and returns their names', async () => {
@@ -38,5 +39,25 @@ describe('runSeeds', () => {
 describe('seed registry', () => {
   it('is a valid seed list', async () => {
     await expect(runSeeds({}, seeds.map((s) => ({ ...s, run: async () => {} })), silent)).resolves.toHaveLength(seeds.length);
+  });
+});
+
+describe('runSeeds owner', () => {
+  it('passes the owner to every seed', async () => {
+    const seen = [];
+    const list = [{ name: 'a', run: async (_db, context) => seen.push(context) }];
+    await runSeeds({}, list, silent);
+    expect(seen).toEqual([{ ownerId: OWNER_ID }]);
+  });
+
+  it.each([undefined, '', 'not-a-uuid'])('refuses to run seeds with ownerId %j', async (ownerId) => {
+    const ran = [];
+    const list = [{ name: 'a', run: async () => ran.push('a') }];
+    await expect(runSeeds({}, list, { ...silent, ownerId })).rejects.toThrow(/ownerId must be a UUID/);
+    expect(ran).toEqual([]);
+  });
+
+  it('needs no owner when there is nothing to seed', async () => {
+    await expect(runSeeds({}, [], { log: () => {} })).resolves.toEqual([]);
   });
 });

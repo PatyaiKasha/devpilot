@@ -1,5 +1,6 @@
 /**
- * A seed module: `{ name, run(db) }`.
+ * A seed module: `{ name, run(db, context) }`. `context.ownerId` is the
+ * `owner_id` (a UUID) every seeded business record belongs to.
  *
  * Rules (docs/03-BACKEND_ARCHITECTURE.md §8.4):
  * - `run` must be repeatable: upsert by fixed UUIDs, never blind inserts.
@@ -13,17 +14,22 @@ export function assertSeed(seed) {
   return seed;
 }
 
+const UUID_PATTERN = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
+
 /** Runs seeds in order, one at a time. Returns the names that ran. */
-export async function runSeeds(db, seeds, { log = console.log } = {}) {
+export async function runSeeds(db, seeds, { log = console.log, ownerId } = {}) {
   const names = new Set();
   for (const seed of seeds) {
     assertSeed(seed);
     if (names.has(seed.name)) throw new Error(`Duplicate seed name: ${seed.name}`);
     names.add(seed.name);
   }
+  if (seeds.length > 0 && !UUID_PATTERN.test(ownerId ?? '')) {
+    throw new TypeError('runSeeds: ownerId must be a UUID (the owner of the seeded records)');
+  }
   for (const seed of seeds) {
     log(`seed: ${seed.name}`);
-    await seed.run(db);
+    await seed.run(db, { ownerId });
   }
   return [...names];
 }

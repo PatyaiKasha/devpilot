@@ -27,6 +27,7 @@
     "prisma": "7.10.1"
   },
   "devDependencies": {
+    "@devpilot/contracts": "workspace:*",
     "vitest": "^5.1.2"
   }
 }
