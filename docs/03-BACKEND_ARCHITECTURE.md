@@ -821,8 +821,8 @@ details are implementation tasks.
   description      TEXT           Nullable, max 2,000 (validated)
   status           VARCHAR(16)    `active` \| `archived`; default `active`
   tech_stack       TEXT[]         Default `{}`
-  repository_url   TEXT           Nullable, HTTP(S)
-  instructions     TEXT           Nullable
+  repository_url   TEXT           Nullable, HTTP(S), max 2,048 (validated)
+  instructions     TEXT           Nullable, max 20,000 (validated)
   created_at       TIMESTAMPTZ    Required
   updated_at       TIMESTAMPTZ    Required
   archived_at      TIMESTAMPTZ    Nullable; set together with `status`

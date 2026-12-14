@@ -113,7 +113,7 @@ Goal: an empty but real system. The shell is navigable, the API answers with doc
 
 ### S1 — Projects (M2)
 
-- **C** [ ] Project DTO, create/update inputs, list query (`status=active|archived|all`, `q`, sort), response schemas, tests.
+- **C** [ ] Project DTO, create/update inputs, list query (`status=active|archived|all`, `q`, sort), response schemas, tests (G-16, G-17, issue #18).
 - **DB** [ ] `projects` table and constraints (architecture §8.1), indexes, seed.
 - **API** [ ] Repository, mapper, service (archive/restore rules, `ALREADY_ARCHIVED`/`NOT_ARCHIVED`, G-07). Six endpoints (contract §8.1).
 - **WEB** [ ] Projects list (search, status filter, sort), create/edit form, project detail route, settings, archive/restore with confirmation. Empty, loading and error states.

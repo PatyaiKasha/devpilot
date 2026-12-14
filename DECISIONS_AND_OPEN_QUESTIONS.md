@@ -17,6 +17,7 @@ This document distinguishes explicit user decisions from proposed defaults. Do n
 | D-007 | **Tooling (13 December 2026):** pnpm workspaces (`apps/web`, `apps/api`, `packages/contracts`, `packages/database`); Node.js **26 LTS** (revised 13 December 2026 from 22, which reaches end-of-life in April 2027); ESM; Vitest for unit/contract/API tests; Playwright for E2E. | Closes ROADMAP gates DG-1…DG-3 and questions 8–9 below. S0 may start once implementation is authorized. |
 | D-008 | **Contract gaps (13 December 2026):** G-01…G-15 accepted with the proposed defaults (issue #1). | Added to `04-API_CONTRACTS.md` v1.0.2 §19. Closes ROADMAP gate DG-4. |
 | D-009 | **Design reference (13 December 2026):** Product Blueprint §5 is the design baseline (Linear-inspired, neutral, compact, light and dark themes); `DESIGN_SPEC.md` is not required (issue #2). | Closes ROADMAP gate DG-8; unblocks #13 (web design tokens). |
+| D-010 | **Contract gaps found in S1 (14 December 2026):** G-16 (empty or blank nullable text → `null`) and G-17 (Project `instructions` ≤ 20,000, URLs ≤ 2,048, list `q` trimmed ≤ 200, empty `q` = absent) accepted by the owner (issue #18). | Added to `04-API_CONTRACTS.md` v1.0.3 §19; implemented in `packages/contracts`. |
 
 ## 2. Technical constraints/preferences
 

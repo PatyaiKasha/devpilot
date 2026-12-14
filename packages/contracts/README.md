@@ -17,8 +17,15 @@ import { idSchema, paginationQuerySchema, listResponseSchema, ERROR_CODES, TASK_
 | `common/api-response.schema.js` | `successResponseSchema(data)`, `listResponseSchema(item)` |
 | `common/error.schema.js` | `ERROR_CODES`, `ERROR_HTTP_STATUS`, `errorCodeSchema`, `errorResponseSchema` |
 | `common/enums.schema.js` | Domain enums as frozen constants + Zod enums; `deriveKnowledgeScope()` |
+| `common/text.schema.js` | Request text primitives: `requiredTextInputSchema(max)`, `nullableTextInputSchema(max)` (empty → `null`, G-16), `nullableHttpUrlInputSchema` / `httpUrlSchema` (≤ 2,048, G-17), `stringArrayInputSchema` / `stringArraySchema` (G-04), `querySearchTextSchema` (list `q`, G-17) |
 
-Resource schemas (projects, tasks, ...) are added by their slices (S1–S7).
+## Resources
+
+| Module | Contents |
+|---|---|
+| `projects/project.schema.js` (S1, #18) | `projectSchema` (DTO), `createProjectInputSchema`, `updateProjectInputSchema`, `listProjectsQuerySchema`, `projectIdParamsSchema`, `projectResponseSchema`, `projectListResponseSchema`, `PROJECT_LIMITS`, `PROJECT_SORT_FIELDS`, `PROJECT_STATUS_FILTERS` |
+
+Request schemas trim and normalize (the parsed value is what the service stores); response schemas only check the stored shape, so they convert cleanly to OpenAPI. Other resources are added by their slices (S2–S7).
 
 ## Rules
 
