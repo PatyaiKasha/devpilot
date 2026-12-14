@@ -48,9 +48,10 @@ node scripts/github/ci-report.js [pr-number]
 It waits for every workflow run on the head commit, including the AI review. It prints a Markdown block with the job results, the per-suite test counts from the CI log ("tests actually ran") and any open code-scanning alerts. It exits with 1 if anything failed or a test job had no test summary.
 
 - If CI or tests fail, read the failing log (`gh run view <id> --log-failed`), fix the problem, push again and repeat step 5.
-- If the AI review fails, read its comment (`gh pr view <N> --comments`), fix the problem and push. If you think a blocking item is wrong, explain why in a PR comment (`--body-file`) and add the `hold` label.
+- If the AI review blocks, that is a request for rework: read its comment (`gh pr view <N> --comments`), fix every blocking item, run the local checks again, push and repeat step 5. Do not ask the owner first.
+- Stop the loop and hand over to the owner when the AI review has blocked three times in a row, or when you think a blocking item is wrong: explain in a PR comment (`--body-file`) what was blocked and why you stopped, then add the `hold` label.
 - If everything passes, put its output into Verification in the body file and run `gh pr edit <N> --body-file <file>`.
 
 ## 6. Report to the owner
 
-Give the PR link, the CI result with the test counts, what was not verified, and the auto-merge decision (the "Auto-merge policy" comment, or the `needs-owner` label). After the merge (whether automatic or by the owner): `git switch main && git pull --ff-only`, delete the local branch, and start the next issue with `/start-issue`.
+Give the PR link, the CI result with the test counts, what was not verified, the AI review rounds, and the auto-merge decision (the "Auto-merge policy" comment, or the `needs-owner` label). A PR on AI-gated paths only (migrations, root manifests, the contract, the roadmap) is merged by GitHub once the AI review passes; only owner-only paths, `hold` or something not verified need the owner. After the merge (whether automatic or by the owner): `git switch main && git pull --ff-only`, delete the local branch, and start the next issue with `/start-issue`.

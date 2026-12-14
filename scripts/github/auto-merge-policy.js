@@ -11,18 +11,28 @@ import { gh, upsertComment } from './lib.js';
 export const MARKER = '<!-- auto-merge-policy -->';
 
 // Trailing `/` denotes a path prefix; all other entries are exact paths.
+//
+// Owner-only paths: a PR touching one always gets `needs-owner`. They control
+// the review gate itself (workflows, hooks, this script, agent instructions)
+// or record accepted decisions, so the AI review must not approve them.
 export const RISKY_PATHS = [
-  'packages/database/prisma/migrations/',
-  'docs/04-API_CONTRACTS.md',
-  'docs/adr/',
   'DECISIONS_AND_OPEN_QUESTIONS.md',
-  'ROADMAP.md',
+  'docs/adr/',
   'CLAUDE.md',
   'AGENT_HANDOFF.md',
   'LICENSE',
   '.github/',
   '.claude/',
   'scripts/github/',
+];
+
+// AI-gated paths (issue #98): sensitive, but routine in slice work. A PR
+// touching them still gets auto-merge; GitHub merges only after the required
+// checks pass, and the AI review applies extra checks to these paths.
+export const AI_GATED_PATHS = [
+  'packages/database/prisma/migrations/',
+  'docs/04-API_CONTRACTS.md',
+  'ROADMAP.md',
   'package.json',
   'pnpm-workspace.yaml',
   '.npmrc',
@@ -35,8 +45,16 @@ const DEPENDABOT_AUTO_TYPES = new Set(['version-update:semver-patch', 'version-u
 // with repository secrets, and the AI review is skipped for Dependabot PRs.
 const DEPENDABOT_OWNER_PATHS = ['.github/'];
 
+const matches = (rules) => (file) => rules.some((rule) => (rule.endsWith('/') ? file.startsWith(rule) : file === rule));
+
+/** Files on owner-only paths. */
 export function riskyFiles(files) {
-  return files.filter((file) => RISKY_PATHS.some((rule) => (rule.endsWith('/') ? file.startsWith(rule) : file === rule)));
+  return files.filter(matches(RISKY_PATHS));
+}
+
+/** Files on AI-gated paths. */
+export function aiGatedFiles(files) {
+  return files.filter(matches(AI_GATED_PATHS));
 }
 
 // Paths a PR touches, from the PR files API: renamed files count under both
@@ -101,7 +119,7 @@ export function decide({ owner, author, draft, labels = [], body, files = [], de
   }
   const risky = riskyFiles(files);
   if (risky.length > 0) {
-    reasons.push(`touches risky path(s): ${risky.join(', ')}`);
+    reasons.push(`touches owner-only path(s): ${risky.join(', ')}`);
   }
   const notVerified = notVerifiedText(body);
   if (notVerified === null) {
@@ -112,6 +130,13 @@ export function decide({ owner, author, draft, labels = [], body, files = [], de
 
   if (reasons.length > 0) {
     return { action: 'owner', reasons };
+  }
+  const gated = aiGatedFiles(files);
+  if (gated.length > 0) {
+    return {
+      action: 'auto',
+      reasons: [`PR by owner with everything verified; AI review gates the merge of: ${gated.join(', ')}`],
+    };
   }
   return { action: 'auto', reasons: ['low-risk PR by owner with everything verified'] };
 }

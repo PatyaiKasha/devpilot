@@ -10,6 +10,7 @@ import {
   MARKER,
   notVerifiedText,
   parseDependabotUpdateType,
+  aiGatedFiles,
   riskyFiles,
 } from '../scripts/github/auto-merge-policy.js';
 
@@ -23,31 +24,48 @@ const basePr = {
   dependabotUpdateType: '',
 };
 
-describe('riskyFiles', () => {
-  it('flags risky prefixes and exact root files while ignoring non-root files', () => {
-    expect(
-      riskyFiles([
-        'apps/api/src/index.js',
-        'apps/api/package.json',
-        'packages/database/prisma/migrations/20261214_init/migration.sql',
-        '.github/workflows/ci.yml',
-        '.claude/hooks/guard-bash.js',
-        'scripts/github/lib.js',
-        'docs/adr/0001-record.md',
-        'docs/04-API_CONTRACTS.md',
-        'package.json',
-        'pnpm-workspace.yaml',
-      ]),
-    ).toEqual([
-      'packages/database/prisma/migrations/20261214_init/migration.sql',
+const tierSample = [
+  'apps/api/src/index.js',
+  'apps/api/package.json',
+  'packages/database/prisma/migrations/20261214_init/migration.sql',
+  '.github/workflows/ci.yml',
+  '.claude/hooks/guard-bash.js',
+  'scripts/github/lib.js',
+  'docs/adr/0001-record.md',
+  'DECISIONS_AND_OPEN_QUESTIONS.md',
+  'CLAUDE.md',
+  'docs/04-API_CONTRACTS.md',
+  'ROADMAP.md',
+  'package.json',
+  'pnpm-workspace.yaml',
+];
+
+describe('riskyFiles (owner-only paths)', () => {
+  it('flags the review gate and decision records, not routine slice paths', () => {
+    expect(riskyFiles(tierSample)).toEqual([
       '.github/workflows/ci.yml',
       '.claude/hooks/guard-bash.js',
       'scripts/github/lib.js',
       'docs/adr/0001-record.md',
+      'DECISIONS_AND_OPEN_QUESTIONS.md',
+      'CLAUDE.md',
+    ]);
+  });
+});
+
+describe('aiGatedFiles', () => {
+  it('flags migrations, root manifests, the contract and the roadmap, ignoring non-root files', () => {
+    expect(aiGatedFiles(tierSample)).toEqual([
+      'packages/database/prisma/migrations/20261214_init/migration.sql',
       'docs/04-API_CONTRACTS.md',
+      'ROADMAP.md',
       'package.json',
       'pnpm-workspace.yaml',
     ]);
+  });
+
+  it('never overlaps the owner-only paths', () => {
+    expect(riskyFiles(aiGatedFiles(tierSample))).toEqual([]);
   });
 });
 
@@ -206,19 +224,43 @@ describe('decide', () => {
     });
   });
 
-  it('requires owner review for risky paths (migrations, workflows, scripts/github)', () => {
+  it('requires owner review for owner-only paths (workflows, scripts/github, ADRs)', () => {
     const res = decide({
       ...basePr,
-      files: [
-        'packages/database/prisma/migrations/001_init/migration.sql',
-        '.github/workflows/ci.yml',
-        'scripts/github/lib.js',
+      files: ['.github/workflows/ci.yml', 'scripts/github/lib.js', 'docs/adr/0002-x.md'],
+    });
+    expect(res).toEqual({
+      action: 'owner',
+      reasons: ['touches owner-only path(s): .github/workflows/ci.yml, scripts/github/lib.js, docs/adr/0002-x.md'],
+    });
+  });
+
+  it('lets the AI review gate migrations, manifests and the contract', () => {
+    const files = [
+      'packages/database/prisma/migrations/001_init/migration.sql',
+      'package.json',
+      'docs/04-API_CONTRACTS.md',
+      'apps/api/src/index.js',
+    ];
+    expect(decide({ ...basePr, files })).toEqual({
+      action: 'auto',
+      reasons: [
+        'PR by owner with everything verified; AI review gates the merge of: ' +
+          'packages/database/prisma/migrations/001_init/migration.sql, package.json, docs/04-API_CONTRACTS.md',
       ],
     });
-    expect(res.action).toBe('owner');
-    expect(res.reasons[0]).toContain('packages/database/prisma/migrations/001_init/migration.sql');
-    expect(res.reasons[0]).toContain('.github/workflows/ci.yml');
-    expect(res.reasons[0]).toContain('scripts/github/lib.js');
+  });
+
+  it('still requires the owner when an AI-gated PR also touches an owner-only path', () => {
+    const res = decide({ ...basePr, files: ['package.json', 'CLAUDE.md'] });
+    expect(res).toEqual({ action: 'owner', reasons: ['touches owner-only path(s): CLAUDE.md'] });
+  });
+
+  it('still requires the owner for an AI-gated PR with something not verified or on hold', () => {
+    const files = ['packages/database/prisma/migrations/001_init/migration.sql'];
+    expect(decide({ ...basePr, files, body: '**Not verified:** seed on staging' }).action).toBe('owner');
+    expect(decide({ ...basePr, files, labels: ['hold'] }).action).toBe('owner');
+    expect(decide({ ...basePr, files, author: 'someone-else' }).action).toBe('owner');
   });
 
   it('requires owner review when Not verified is missing, comment-only, or non-empty', () => {
@@ -256,7 +298,7 @@ describe('decide', () => {
       'author is not the repository owner',
       'PR has label hold',
       'PR has label type:decision',
-      'touches risky path(s): .github/workflows/ci.yml',
+      'touches owner-only path(s): .github/workflows/ci.yml',
       'PR body has no Not verified line',
     ]);
   });
@@ -390,7 +432,7 @@ describe('main', () => {
     });
     const decision = main(t.deps);
 
-    expect(decision).toEqual({ action: 'owner', reasons: ['touches risky path(s): docs/adr/0001-record.md'] });
+    expect(decision).toEqual({ action: 'owner', reasons: ['touches owner-only path(s): docs/adr/0001-record.md'] });
     expect(t.calls[2].args).toContain('--disable-auto');
     expect(t.calls[3].args).toEqual(['pr', 'edit', '7', '-R', repo, '--add-label', 'needs-owner']);
     expect(t.comment).toHaveBeenCalledWith(repo, 7, MARKER, expect.stringContaining('needs-owner'));

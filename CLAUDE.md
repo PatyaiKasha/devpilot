@@ -41,7 +41,9 @@ Database tests need PostgreSQL with a `devpilot_test` database (`DATABASE_URL` i
 - Start an issue with `/start-issue <N>` (Project status and slice, epic link, branch from an up-to-date `main`); hand it over with `/handoff-pr` (mutation check, PR from the template, CI report). Skills live in `.claude/skills/`, their scripts in `scripts/github/`.
 - **Never merge a PR** and never enable or disable auto-merge. Never push to `main` or force-push (the `main` ruleset requires CI).
 - The **Auto-merge** workflow (`scripts/github/auto-merge-policy.js`) enables auto-merge when the PR is low-risk and the "Not verified" section says "nothing". It runs from `main` on `workflow_run` after the **Auto-merge trigger** workflow (`pull_request`); GitHub blocks `pull_request_target` on public repositories. GitHub merges once the required checks pass, including **AI review** and CodeQL.
-- PRs touching risky paths, or with something not verified, get `needs-owner` and the owner merges them.
+- The **AI review** (required check) is the reviewer: `pass` lets GitHub merge, `block` sends the PR back for rework. Paths are in two tiers in `auto-merge-policy.js`: **AI-gated** (`AI_GATED_PATHS`: Prisma migrations, root manifests, the API contract, the roadmap) still auto-merge, with extra review checks; **owner-only** (`RISKY_PATHS`: `.github/`, `.claude/`, `scripts/github/`, `CLAUDE.md`, `AGENT_HANDOFF.md`, `LICENSE`, the decision log and ADRs) get `needs-owner`.
+- PRs touching owner-only paths, with something not verified, or on `hold` get `needs-owner` and the owner merges them.
+- On `block`: fix, push and wait for the next review. After three blocked rounds in a row, or when a blocking item looks wrong, add `hold`, explain in a PR comment and ask the owner.
 - To stop auto-merge, add the label `hold`. Never remove `needs-owner` or `hold`, and never word "Not verified" to dodge review.
 - Commits use the GitHub noreply email that is configured as the local `user.email`; a hook blocks commits otherwise.
 - Fill in `.github/pull_request_template.md` (Definition of Done, Verification, Not verified).
