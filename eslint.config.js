@@ -29,10 +29,12 @@ export default [
     plugins: { unicorn },
     rules: {
       // Project convention: kebab-case file names. Next.js special files
-      // (_app.js, _document.js) and dynamic routes ([projectId].js) are allowed.
+      // (_app.js, _document.js) and dynamic route files and folders
+      // ([projectId].js, [projectId]/) are allowed: Next.js takes the route
+      // parameter name from them.
       'unicorn/filename-case': [
         'error',
-        { case: 'kebabCase', ignore: [/^_/, /^\[.+\]\.jsx?$/] },
+        { case: 'kebabCase', ignore: [/^_/, /^\[\w+\](\.jsx?)?$/] },
       ],
       'no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
     },

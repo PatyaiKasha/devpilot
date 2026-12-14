@@ -1,0 +1,87 @@
+import {
+  AgentsIcon,
+  KnowledgeIcon,
+  ModelsIcon,
+  OverviewIcon,
+  ProjectsIcon,
+  TasksIcon,
+  ToolsIcon,
+} from '../components/icons/shell-icons.js';
+
+/**
+ * Primary navigation: MVP routes only (MVP plan §7), grouped as in Product
+ * Blueprint §4. Later modules (Sessions, Workflows, Integrations, Analytics)
+ * are not listed until they exist.
+ */
+export const NAVIGATION = [
+  {
+    label: 'Workspace',
+    items: [
+      { href: '/', label: 'Overview', icon: OverviewIcon },
+      { href: '/projects', label: 'Projects', icon: ProjectsIcon },
+      { href: '/tasks', label: 'Tasks', icon: TasksIcon },
+    ],
+  },
+  {
+    label: 'AI Development',
+    items: [
+      { href: '/agents', label: 'Agents', icon: AgentsIcon },
+      { href: '/models', label: 'AI Models', icon: ModelsIcon },
+      { href: '/tools', label: 'AI Tools', icon: ToolsIcon },
+    ],
+  },
+  {
+    label: 'Resources',
+    items: [{ href: '/knowledge', label: 'Knowledge Hub', icon: KnowledgeIcon }],
+  },
+];
+
+/**
+ * How a navigation item relates to the current route (`router.pathname`, the
+ * page pattern such as `/projects/[projectId]`): `page` on the item's own
+ * page, `section` on a page below it, otherwise null. `/` matches only itself.
+ */
+export function navItemState(href, pathname) {
+  if (pathname === href) return 'page';
+  if (href !== '/' && pathname.startsWith(`${href}/`)) return 'section';
+  return null;
+}
+
+// Breadcrumb trail for each page pattern. A crumb's `href` is a page pattern:
+// `[param]` segments are filled from the router query.
+const PROJECT = { label: 'Project', href: '/projects/[projectId]' };
+const PROJECTS = { label: 'Projects', href: '/projects' };
+const TRAILS = {
+  '/': [{ label: 'Overview', href: '/' }],
+  '/projects': [PROJECTS],
+  '/projects/new': [PROJECTS, { label: 'New project', href: '/projects/new' }],
+  '/projects/[projectId]': [PROJECTS, PROJECT],
+  '/projects/[projectId]/tasks': [PROJECTS, PROJECT, { label: 'Tasks', href: '/projects/[projectId]/tasks' }],
+  '/projects/[projectId]/knowledge': [
+    PROJECTS,
+    PROJECT,
+    { label: 'Knowledge', href: '/projects/[projectId]/knowledge' },
+  ],
+  '/projects/[projectId]/settings': [
+    PROJECTS,
+    PROJECT,
+    { label: 'Settings', href: '/projects/[projectId]/settings' },
+  ],
+  '/tasks': [{ label: 'Tasks', href: '/tasks' }],
+  '/agents': [{ label: 'Agents', href: '/agents' }],
+  '/models': [{ label: 'AI Models', href: '/models' }],
+  '/tools': [{ label: 'AI Tools', href: '/tools' }],
+  '/knowledge': [{ label: 'Knowledge Hub', href: '/knowledge' }],
+};
+
+/**
+ * The breadcrumbs for a page: `[{ label, href }]` with real paths, the last
+ * one being the current page. Unknown pages (404) get an empty trail.
+ */
+export function breadcrumbsFor(pathname, query = {}) {
+  const trail = TRAILS[pathname] ?? [];
+  return trail.map(({ label, href }) => ({
+    label,
+    href: href.replaceAll(/\[(\w+)\]/g, (_, name) => encodeURIComponent(String(query[name] ?? ''))),
+  }));
+}

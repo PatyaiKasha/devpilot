@@ -1,0 +1,48 @@
+.switcher {
+  display: inline-flex;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  padding: 2px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 24px;
+  border-radius: var(--radius-sm);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--easing-standard),
+    color var(--duration-fast) var(--easing-standard);
+}
+
+.option:hover {
+  color: var(--color-text-primary);
+}
+
+.option:has(:checked) {
+  background-color: var(--color-surface-active);
+  color: var(--color-text-primary);
+}
+
+/* The radio itself is hidden: show its keyboard focus on the label. */
+.option:has(:focus-visible) {
+  outline: var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

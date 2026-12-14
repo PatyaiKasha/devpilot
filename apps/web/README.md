@@ -8,7 +8,7 @@ The DevPilot web app: Next.js **Pages Router** (`src/pages`, no `app/` directory
 pnpm --filter @devpilot/web dev     # http://localhost:3000
 pnpm --filter @devpilot/web build   # production build; needs NEXT_PUBLIC_API_BASE_URL
 pnpm --filter @devpilot/web start
-pnpm --filter @devpilot/web test    # Vitest: configuration, .env loading, design tokens, contrast and components
+pnpm --filter @devpilot/web test    # Vitest: configuration, .env loading, design tokens, contrast, components, navigation, preferences and pages
 ```
 
 ## Configuration
@@ -46,6 +46,16 @@ Core UI components live in `src/components/<name>/` (one folder per component fa
 | `Skeleton` | `text` (with `lines`), `block` or `circle`; hidden from assistive technology, so mark the loading region with `aria-busy`. |
 | `ToastProvider`, `useToast` | Mounted in `_app.js`. `show({ title, description?, tone?, duration? })` returns an id; `dismiss(id)`. Toasts sit in a polite live region, auto-dismiss after 5 s and pause on hover or focus; `danger` toasts are alerts and stay until dismissed. |
 | `PageHeader` | The page's `<h1>` with optional `description`, `actions` and `breadcrumbs`. |
+| `AppShell` | Mounted in `_app.js` around every page: Sidebar, Topbar and `<main id="main-content">`, with a "Skip to content" link first. Props: `navigation`, `currentPath`, `breadcrumbs`, `topbarActions`. |
+| `Sidebar` | Collapsible primary navigation. The current page's item has `aria-current="page"`, the item above a nested page `aria-current="true"`. Collapsed it shows icons only; labels stay the accessible names and become tooltips. |
+| `Topbar` | Breadcrumbs (`[{ label, href }]`, the last is the current page) and actions on the right. |
+| `ThemeSwitcher` | System / Light / Dark as a native radio group (arrow keys work). Controlled: `value`, `onChange`. |
+
+## Shell, navigation and preferences
+
+- **Routes.** `src/navigation/navigation.js` holds the sidebar (`NAVIGATION`: MVP routes only, MVP plan §7, grouped as in Blueprint §4) and the breadcrumb trail of each page pattern (`breadcrumbsFor(pathname, query)`). Add a page there when you add a route.
+- **Pages.** Every MVP route has a page in `src/pages`. Pages whose feature is not built yet render `PlaceholderPage` (`src/layouts/`): a title and an empty state, no actions. Unknown paths render `404.js` inside the shell.
+- **Preferences.** `src/preferences/preferences.js` defines the theme (`data-theme`: `system`, `light`, `dark`) and sidebar (`data-sidebar`: `expanded`, `collapsed`) preferences. Each is stored in `localStorage` (`devpilot.theme`, `devpilot.sidebar`) and mirrored as an attribute on `<html>` that CSS reads. An inline script in `_document.js` applies the stored values before the first paint, so a reload shows them without a flash; read and change them in components with `usePreference()`.
 
 Keyboard focus is shown by the global `:focus-visible` ring (`globals.css`). An open modal dialog makes everything outside it inert, toasts included: report a failure of an action started in a dialog inside the dialog, not with a toast.
 

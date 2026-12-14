@@ -102,6 +102,7 @@
 
   /* Layout (Blueprint §5.2) */
   --layout-sidebar-width: 232px;
+  --layout-sidebar-collapsed-width: 56px;
   --layout-topbar-height: 56px;
   --layout-content-padding: var(--space-6);
   --layout-inspector-width: 340px;

@@ -1,0 +1,38 @@
+.shell {
+  display: flex;
+  min-height: 100vh;
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.main {
+  flex: 1;
+  min-width: 0;
+  padding: var(--layout-content-padding);
+}
+
+/* <main> takes focus from the skip link; it needs no ring of its own. */
+.main:focus-visible {
+  outline: none;
+}
+
+.skipLink {
+  position: fixed;
+  top: var(--space-2);
+  left: var(--space-2);
+  z-index: var(--z-tooltip);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface-elevated);
+  transform: translateY(calc(-100% - var(--space-4)));
+}
+
+.skipLink:focus-visible {
+  box-shadow: var(--shadow-md);
+  transform: none;
+}
