@@ -6,7 +6,7 @@ argument-hint: '[pr-number]'
 
 # Hand over a PR
 
-The owner merges; never merge, and never push to `main`.
+Never merge, never enable or disable auto-merge, and never push to `main`. Never remove `needs-owner` or `hold`, and never word "Not verified" to dodge review.
 
 ## 1. Local checks
 
@@ -45,11 +45,12 @@ Always use `--body-file` (or `gh pr edit --body-file`) for long text, never an i
 node scripts/github/ci-report.js [pr-number]
 ```
 
-It waits for every workflow run on the head commit. It prints a Markdown block with the job results, the per-suite test counts from the CI log ("tests actually ran") and any open code-scanning alerts. It exits with 1 if anything failed or a test job had no test summary.
+It waits for every workflow run on the head commit, including the AI review. It prints a Markdown block with the job results, the per-suite test counts from the CI log ("tests actually ran") and any open code-scanning alerts. It exits with 1 if anything failed or a test job had no test summary.
 
-- If it fails, read the failing log (`gh run view <id> --log-failed`), fix the problem, push again and repeat step 5.
-- If it passes, put its output into Verification in the body file and run `gh pr edit <N> --body-file <file>`.
+- If CI or tests fail, read the failing log (`gh run view <id> --log-failed`), fix the problem, push again and repeat step 5.
+- If the AI review fails, read its comment (`gh pr view <N> --comments`), fix the problem and push. If you think a blocking item is wrong, explain why in a PR comment (`--body-file`) and add the `hold` label.
+- If everything passes, put its output into Verification in the body file and run `gh pr edit <N> --body-file <file>`.
 
 ## 6. Report to the owner
 
-Give the PR link, the CI result with the test counts, and what was not verified. Then wait for the merge. After the merge: `git switch main && git pull --ff-only`, delete the local branch, and start the next issue with `/start-issue`.
+Give the PR link, the CI result with the test counts, what was not verified, and the auto-merge decision (the "Auto-merge policy" comment, or the `needs-owner` label). After the merge (whether automatic or by the owner): `git switch main && git pull --ff-only`, delete the local branch, and start the next issue with `/start-issue`.
