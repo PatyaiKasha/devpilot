@@ -8,7 +8,7 @@ The DevPilot web app: Next.js **Pages Router** (`src/pages`, no `app/` directory
 pnpm --filter @devpilot/web dev     # http://localhost:3000
 pnpm --filter @devpilot/web build   # production build; needs NEXT_PUBLIC_API_BASE_URL
 pnpm --filter @devpilot/web start
-pnpm --filter @devpilot/web test    # Vitest: configuration, .env loading, design tokens and contrast
+pnpm --filter @devpilot/web test    # Vitest: configuration, .env loading, design tokens, contrast and components
 ```
 
 ## Configuration
@@ -29,6 +29,27 @@ Code reads it with `getApiBaseUrl()` from `src/config/api-config.js`.
 - **Accent.** `--color-accent` is a fill (buttons, with `--color-text-on-accent`); `--color-accent-text` is accent-colored text and links on surfaces.
 - **Contrast.** `test/tokens.test.js` checks WCAG AA contrast of the text, status and focus pairs in both themes (4.5:1 for text, 3:1 for tertiary text and the focus ring).
 - **No raw colors in feature styles.** Stylelint rejects hex colors, named colors and color functions (`rgb()`, `hsl()`, `oklch()`, …) in `*.module.css`: use the tokens.
+
+## Components
+
+Core UI components live in `src/components/<name>/` (one folder per component family, each with its CSS Module) and are exported from `src/components/index.js`.
+
+| Component | Notes |
+|---|---|
+| `Button` | `variant`: `primary`, `secondary` (default), `ghost`, `danger`; `size`: `md`, `sm`; `loading` disables it and sets `aria-busy`. `type` defaults to `button`. |
+| `IconButton` | Icon only; `label` is required (accessible name and tooltip). Default variant `ghost`. |
+| `Badge`, `StatusIndicator` | `tone`: `neutral`, `accent`, `success`, `warning`, `danger`, `info`. StatusIndicator always shows its text label next to the dot. |
+| `Input`, `Textarea`, `Select` | `label` is required; `hint` and `error` are linked with `aria-describedby`; `error` sets `aria-invalid`. Select takes `options` (`[{ value, label, disabled? }]`) and an optional `placeholder`. |
+| `Dialog` | Native modal `<dialog>`: focus is trapped and the page is inert. Controlled with `open`/`onClose` (Escape, close button, backdrop click). Focus goes to the `data-autofocus` element or the first field, and returns to the trigger on close. `dismissible={false}` blocks closing. |
+| `ConfirmationDialog` | Confirm/cancel on top of Dialog; focus starts on Cancel; `tone="danger"` for destructive actions; `pending` shows progress and blocks closing. |
+| `EmptyState` | Title, description, optional icon and action; `headingLevel` defaults to 2. |
+| `Skeleton` | `text` (with `lines`), `block` or `circle`; hidden from assistive technology, so mark the loading region with `aria-busy`. |
+| `ToastProvider`, `useToast` | Mounted in `_app.js`. `show({ title, description?, tone?, duration? })` returns an id; `dismiss(id)`. Toasts sit in a polite live region, auto-dismiss after 5 s and pause on hover or focus; `danger` toasts are alerts and stay until dismissed. |
+| `PageHeader` | The page's `<h1>` with optional `description`, `actions` and `breadcrumbs`. |
+
+Keyboard focus is shown by the global `:focus-visible` ring (`globals.css`). An open modal dialog makes everything outside it inert, toasts included: report a failure of an action started in a dialog inside the dialog, not with a toast.
+
+Component tests use Testing Library in jsdom (`// @vitest-environment jsdom` at the top of the file). jsdom has no `HTMLDialogElement.showModal()`; `test/setup.js` adds a minimal shim, so the browser's own focus trapping and Escape handling are not covered by these tests.
 
 ## Lint
 

@@ -95,6 +95,10 @@ describe('design tokens', () => {
     ['--color-warning', '--color-warning-subtle', 4.5],
     ['--color-danger', '--color-danger-subtle', 4.5],
     ['--color-info', '--color-info-subtle', 4.5],
+    // Badges (neutral, accent) and form errors.
+    ['--color-text-secondary', '--color-surface-active', 4.5],
+    ['--color-accent-text', '--color-accent-subtle', 4.5],
+    ['--color-danger', '--color-surface-elevated', 4.5],
     ['--color-focus-ring', '--color-bg', 3],
     ['--color-focus-ring', '--color-surface', 3],
   ])('%s on %s has at least %s:1 contrast in both themes', (foreground, background, minimum) => {
