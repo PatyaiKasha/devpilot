@@ -1,0 +1,84 @@
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+import { describe, expect, it } from 'vitest';
+
+import { breadcrumbsFor, NAVIGATION, navItemState } from '../src/navigation/navigation.js';
+
+const pagesDir = fileURLToPath(new URL('../src/pages', import.meta.url));
+
+// MVP routes (MVP plan §7) and their page files.
+const MVP_ROUTES = [
+  '/',
+  '/projects',
+  '/projects/new',
+  '/projects/[projectId]',
+  '/projects/[projectId]/tasks',
+  '/projects/[projectId]/knowledge',
+  '/projects/[projectId]/settings',
+  '/tasks',
+  '/tools',
+  '/models',
+  '/agents',
+  '/knowledge',
+];
+
+function pageFileExists(route) {
+  const base = route === '/' ? '/index' : route;
+  return existsSync(`${pagesDir}${base}.js`) || existsSync(`${pagesDir}${base}/index.js`);
+}
+
+describe('NAVIGATION', () => {
+  const hrefs = NAVIGATION.flatMap((group) => group.items.map((item) => item.href));
+
+  it('lists only MVP routes, each once', () => {
+    expect(new Set(hrefs).size).toBe(hrefs.length);
+    for (const href of hrefs) expect(MVP_ROUTES).toContain(href);
+  });
+
+  it('has a page for every MVP route', () => {
+    for (const route of MVP_ROUTES) expect(pageFileExists(route), route).toBe(true);
+  });
+
+  it('has no page for later modules', () => {
+    for (const route of ['/sessions', '/workflows', '/integrations', '/analytics']) {
+      expect(pageFileExists(route), route).toBe(false);
+    }
+  });
+});
+
+describe('navItemState', () => {
+  it('marks the item of the current page', () => {
+    expect(navItemState('/projects', '/projects')).toBe('page');
+    expect(navItemState('/', '/')).toBe('page');
+  });
+
+  it('marks the section item on pages below it', () => {
+    expect(navItemState('/projects', '/projects/[projectId]/tasks')).toBe('section');
+    expect(navItemState('/projects', '/projects/new')).toBe('section');
+  });
+
+  it('does not match Overview everywhere or a shared prefix', () => {
+    expect(navItemState('/', '/projects')).toBeNull();
+    expect(navItemState('/tasks', '/projects/[projectId]/tasks')).toBeNull();
+    expect(navItemState('/tools', '/toolsets')).toBeNull();
+  });
+});
+
+describe('breadcrumbsFor', () => {
+  it('gives a trail for every MVP route', () => {
+    for (const route of MVP_ROUTES) expect(breadcrumbsFor(route, { projectId: 'p' }).length, route).toBeGreaterThan(0);
+  });
+
+  it('passes route parameters as Link query objects, nothing else from the query', () => {
+    expect(breadcrumbsFor('/projects/[projectId]/tasks', { projectId: 'p1', tab: 'x' })).toEqual([
+      { label: 'Projects', href: { pathname: '/projects', query: {} } },
+      { label: 'Project', href: { pathname: '/projects/[projectId]', query: { projectId: 'p1' } } },
+      { label: 'Tasks', href: { pathname: '/projects/[projectId]/tasks', query: { projectId: 'p1' } } },
+    ]);
+  });
+
+  it('gives an empty trail for unknown pages', () => {
+    expect(breadcrumbsFor('/404')).toEqual([]);
+  });
+});
