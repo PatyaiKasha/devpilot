@@ -28,7 +28,7 @@ Write the body to a file in the scratchpad from `.github/pull_request_template.m
 - `Closes #<N>` and a short summary;
 - the Definition of Done: tick what was done, strike through what does not apply;
 - Verification: the local results and the mutation check, with "CI: pending" for now;
-- Not verified: be honest and specific.
+- Not verified: be honest and specific. The Auto-merge policy reads the whole section, so the attribution footer goes after a `---` line below it.
 
 Then:
 
