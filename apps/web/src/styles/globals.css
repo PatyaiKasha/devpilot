@@ -109,3 +109,8 @@ ol[role='list'] {
   outline: var(--focus-ring);
   outline-offset: var(--focus-ring-offset);
 }
+
+/* No page scroll behind an open modal dialog. */
+:root:has(dialog:modal) {
+  overflow: hidden;
+}
