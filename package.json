@@ -21,11 +21,14 @@
     "db:down": "docker compose down",
     "db:migrate": "pnpm --filter @devpilot/database migrate:dev",
     "db:seed": "pnpm --filter @devpilot/database seed",
-    "db:reset:test": "pnpm --filter @devpilot/database db:reset:test"
+    "db:reset:test": "pnpm --filter @devpilot/database db:reset:test",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
+    "@devpilot/contracts": "workspace:*",
     "@eslint/js": "^10.0.1",
     "@next/eslint-plugin-next": "16.5.1",
+    "@playwright/test": "^1.66.0",
     "eslint": "^10.17.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-unicorn": "^80.0.0",

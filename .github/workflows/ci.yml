@@ -66,6 +66,29 @@ jobs:
           path: ${{ runner.temp }}/openapi.json
           if-no-files-found: error
 
-  # E2E (Playwright) job is added by issue #17 (S0 test baseline):
-  # it builds web + api, starts them against the Postgres service,
-  # runs `pnpm exec playwright test`, and uploads the HTML report.
+  e2e:
+    name: E2E (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # No database yet: the API does not read one until S1. The first slice
+    # whose API uses PostgreSQL adds the service and `pnpm db:reset:test` here.
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install Chromium
+        run: pnpm exec playwright install --with-deps chromium
+      # playwright.config.js builds and starts the API and the web app.
+      - run: pnpm test:e2e
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14

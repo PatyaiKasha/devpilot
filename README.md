@@ -31,6 +31,7 @@ pnpm test         # database tests reset devpilot_test first
 | `pnpm build` | Runs `build` in every workspace that has it |
 | `pnpm test` | Runs `test` in every workspace that has it, then `test:repo` |
 | `pnpm test:repo` | Repository-level tests in `test/` (Claude Code hooks) |
+| `pnpm test:e2e` | Playwright E2E tests in `e2e/` (builds and starts the API and web app itself) |
 | `pnpm lint` | ESLint (JS) and Stylelint (CSS Modules) across the repo |
 | `pnpm openapi [file]` | Write the API's OpenAPI document (default `apps/api/openapi.json`, gitignored) |
 | `pnpm db:up` / `pnpm db:down` | Start / stop local PostgreSQL (docker compose) |
@@ -48,9 +49,46 @@ packages/
   contracts/    Shared Zod schemas: the machine-readable API contract
   database/     Prisma schema, migrations, seed
 docs/           Product, MVP, architecture and API contract documents; ADRs
+e2e/            Playwright end-to-end tests (config: playwright.config.js)
 ```
 
 Workspaces are added by their S0 issues. A folder appears when its issue is implemented; no empty placeholder packages are created.
+
+## Tests
+
+| Layer | Tool | Where | Database |
+|---|---|---|---|
+| Unit, contract, API integration | Vitest | `packages/*/test`, `apps/*/test`, `test/` | `devpilot_test` |
+| End-to-end | Playwright | `e2e/` | none yet (from S1: `devpilot_test`) |
+
+API tests run the Fastify app in-process (`app.inject`); they cover 401, 404 for
+unknown routes, the error envelope and the request ID. The E2E smoke tests run
+the real processes: `playwright.config.js` starts the API on port 4100 and a
+production build of the web app on port 3100, so a running `pnpm dev` is left
+alone. Install the browser once with `pnpm exec playwright install chromium`.
+On failure the HTML report is in `playwright-report/` (CI uploads it with the
+traces as the `playwright-report` artifact).
+
+### Test database lifecycle
+
+Tests never touch the development database `devpilot`. They use `devpilot_test`
+(`TEST_DATABASE_URL`, else `DATABASE_URL`), and every reset refuses a database
+whose name does not end in `_test`.
+
+1. **Create:** `pnpm db:up` creates `devpilot_test` next to `devpilot` the first
+   time the volume is initialized. In CI the PostgreSQL service creates it.
+2. **Migrate and reset:** `pnpm db:reset:test` drops everything in
+   `devpilot_test` and applies all committed migrations. Database test suites
+   do the same before they run, so the database always matches the migrations
+   of the current branch.
+3. **Data:** each test creates the records it needs. Tests never rely on data
+   left by another test or on seed data.
+4. **After a schema change:** add the migration (`pnpm db:migrate`), then run
+   `pnpm test`; the reset applies it to `devpilot_test`.
+5. **Start over:** `docker compose down -v && pnpm db:up` recreates both
+   databases (this deletes local data).
+
+Details: [`packages/database/README.md`](packages/database/README.md).
 
 ## Conventions
 
