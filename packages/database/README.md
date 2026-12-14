@@ -20,14 +20,15 @@ import { createDbClient } from '@devpilot/database';
 const db = createDbClient(); // uses DATABASE_URL
 ```
 
-## What is here (S0, issue #9)
+## What is here
 
 | Path | Contents |
 |---|---|
-| `prisma/schema.prisma` | Datasource, generator and the conventions every model follows. Tables are added by the slices (S1–S5). |
+| `prisma/schema.prisma` | Datasource, generator, the conventions every model follows, and the models: `Project` (S1, issue #19). |
+| `prisma/migrations/` | Committed migrations. CHECK constraints are hand-written at the end of the generated SQL. |
 | `prisma.config.js` | Prisma CLI config: schema and migrations paths, seed command, `DIRECT_URL` → `DATABASE_URL`. Loads the root `.env` if present. |
 | `src/client.js` | `createDbClient({ connectionString?, log? })` |
-| `src/seed/` | `runSeeds(db, seeds)` and the seed registry (empty until S1) |
+| `src/seed/` | `runSeeds(db, seeds, { ownerId })`, the seed registry and the seeds: `projects.js` (4 sample projects, one archived) |
 | `src/testing.js` | `@devpilot/database/testing`: `resetTestDatabase()`, `assertTestDatabaseUrl()`, `getTestDatabaseUrl()` |
 | `../../compose.yaml` | PostgreSQL 17 for local development; creates `devpilot` and `devpilot_test` |
 
@@ -53,7 +54,9 @@ volume is first initialized. If your volume predates it, run
 - Enum-like columns are `VARCHAR` with `CHECK` constraints written in the migration SQL, listing exactly the values from `@devpilot/contracts`. No Prisma enums.
 - Relations toward user content use `onDelete: Restrict`.
 - Prisma records never leave the persistence layer: mappers produce contract DTOs (§8.5). `@devpilot/contracts` never depends on this package (checked by `test/boundaries.test.js`).
-- Seeds are `{ name, run(db) }` modules in `src/seed/`: repeatable (upsert by fixed UUIDs), starter/reference records only, never real secrets.
+- Seeds are `{ name, run(db, { ownerId }) }` modules in `src/seed/`: repeatable (upsert by fixed UUIDs; a re-run never overwrites records edited since), starter/reference records only, never real secrets.
+- Seeded records belong to `SEED_OWNER_ID`, else `DEV_AUTH_ACTOR_ID` (the development actor, so the API shows them). The seed refuses to run without a UUID owner.
+- `tech_stack` is `NOT NULL` through a CHECK constraint: Prisma maps `String[]` to a nullable column, and a CHECK keeps `migrate dev` free of drift.
 - Test resets refuse any database whose name does not end in `_test`.
 
 ## Tests

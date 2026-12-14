@@ -20,3 +20,25 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+// Projects (architecture §8.1, contract §7.1). Field lengths other than
+// `name` are validated by @devpilot/contracts, not by the column type.
+// CHECK constraints in the migration SQL:
+// - status IN ('active', 'archived') (PROJECT_STATUSES);
+// - (status = 'archived') = (archived_at IS NOT NULL).
+model Project {
+  id            String    @id @default(uuid()) @db.Uuid
+  ownerId       String    @map("owner_id") @db.Uuid
+  name          String    @db.VarChar(100)
+  description   String?
+  status        String    @default("active") @db.VarChar(16)
+  techStack     String[]  @default([]) @map("tech_stack")
+  repositoryUrl String?   @map("repository_url")
+  instructions  String?
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  archivedAt    DateTime? @map("archived_at") @db.Timestamptz(3)
+
+  @@index([ownerId, status, updatedAt])
+  @@map("projects")
+}
