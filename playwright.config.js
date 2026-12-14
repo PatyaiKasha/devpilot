@@ -1,0 +1,54 @@
+// End-to-end tests (Playwright, ROADMAP DG-3). Tests live in e2e/.
+//
+// Playwright starts the real API and a production build of the web app (see
+// e2e/servers.js for their addresses). Variables set here win over the root
+// .env: Node's --env-file and the web app's loadRootEnv never override
+// process.env.
+import { defineConfig, devices } from '@playwright/test';
+
+import { API_BASE_URL, API_ORIGIN, API_PORT, WEB_ORIGIN, WEB_PORT } from './e2e/servers.js';
+
+const CI = Boolean(process.env.CI);
+
+export default defineConfig({
+  testDir: 'e2e',
+  fullyParallel: true,
+  forbidOnly: CI,
+  retries: 0, // a flaky smoke test is a bug: let it fail
+  reporter: CI ? [['list'], ['html', { open: 'never' }]] : 'list',
+  use: {
+    baseURL: WEB_ORIGIN,
+    trace: 'retain-on-failure',
+  },
+  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  webServer: [
+    {
+      name: 'api',
+      command: 'pnpm --filter @devpilot/api start',
+      url: `${API_ORIGIN}/health/ready`,
+      reuseExistingServer: false,
+      timeout: 60_000,
+      env: {
+        NODE_ENV: 'test',
+        API_HOST: '127.0.0.1',
+        API_PORT: String(API_PORT),
+        LOG_LEVEL: 'warn',
+        WEB_ORIGIN,
+        DEV_AUTH_ACTOR_ID: '00000000-0000-4000-8000-000000000001',
+      },
+    },
+    {
+      name: 'web',
+      // A production build: the smoke test checks what users get, and
+      // NEXT_PUBLIC_API_BASE_URL is inlined at build time.
+      command: `pnpm --filter @devpilot/web build && pnpm --filter @devpilot/web exec next start --hostname 127.0.0.1 --port ${WEB_PORT}`,
+      url: WEB_ORIGIN,
+      reuseExistingServer: false,
+      timeout: 300_000,
+      env: {
+        NEXT_PUBLIC_API_BASE_URL: API_BASE_URL,
+        NEXT_TELEMETRY_DISABLED: '1',
+      },
+    },
+  ],
+});
