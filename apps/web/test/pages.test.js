@@ -8,9 +8,8 @@ vi.mock('next/router', () => ({ useRouter: () => router }));
 const { default: App } = await import('../src/pages/_app.js');
 
 // MVP routes (MVP plan §7) whose feature is not built yet, with their page
-// module. Built pages have their own tests (test/projects/ for Projects, test/tasks/ for Tasks).
+// module. Built pages have their own tests (test/projects/, test/tasks/, test/overview/).
 const PAGES = [
-  ['/', () => import('../src/pages/index.js'), 'Overview'],
   [
     '/projects/[projectId]/knowledge',
     () => import('../src/pages/projects/[projectId]/knowledge.js'),
