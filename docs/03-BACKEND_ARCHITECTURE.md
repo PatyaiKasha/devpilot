@@ -520,7 +520,8 @@ deleted in v1 because models reference them.
 Rules:
 
 -   a missing or inaccessible provider returns `404 PROVIDER_NOT_FOUND`;
--   inconsistent metadata returns `422 INVALID_MODEL_METADATA`;
+-   field rules return `400 VALIDATION_ERROR`; `422 INVALID_MODEL_METADATA`
+    is reserved for cross-field rules, none in v1 (contract G-19);
 -   a null price means unknown, never zero;
 -   prices and capabilities are user-maintained metadata. Do not invent
     current pricing or claim live synchronization;

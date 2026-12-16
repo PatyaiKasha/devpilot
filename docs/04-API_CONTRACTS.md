@@ -1,6 +1,6 @@
 # DevPilot — API Contracts
 
-**Version:** 1.0.4  
+**Version:** 1.0.5  
 **Status:** Proposed MVP contract baseline (authoritative)  
 **Date:** 16 December 2026  
 **Related documents:** `BACKEND_ARCHITECTURE.md`, `MVP_IMPLEMENTATION_PLAN.md`
@@ -457,7 +457,7 @@ Provider detail is optional for MVP; forms can use the list. Provider deletion i
 | `GET /ai-models/:modelId` | Path ID | 200 AI Model |
 | `PATCH /ai-models/:modelId` | Partial editable fields | 200 AI Model |
 
-Missing provider returns `404 PROVIDER_NOT_FOUND`; invalid metadata returns `422 INVALID_MODEL_METADATA`.
+Missing provider returns `404 PROVIDER_NOT_FOUND`; invalid metadata returns `422 INVALID_MODEL_METADATA` (reserved in v1, G-19).
 
 ### 8.6 Agent Profiles
 
@@ -747,9 +747,9 @@ Ready for implementation when:
 
 **Implementation rule:** frontend and backend implement this contract; neither side independently redefines it.
 
-## 19. Accepted clarifications (v1.0.2–v1.0.4)
+## 19. Accepted clarifications (v1.0.2–v1.0.5)
 
-G-01…G-15 were accepted by the project owner on 13 December 2026 (GitHub issue #1), G-16 and G-17 on 14 December 2026 (GitHub issue #18), G-18 on 16 December 2026 (GitHub issue #32). Each item closes a gap where the v1.0 contract was silent. They are additive: no field, enum or envelope changes.
+G-01…G-15 were accepted by the project owner on 13 December 2026 (GitHub issue #1), G-16 and G-17 on 14 December 2026 (GitHub issue #18), G-18 on 16 December 2026 (GitHub issue #32), G-19 on 16 December 2026 (GitHub issue #35). Each item closes a gap where the v1.0 contract was silent. They are additive: no field, enum or envelope changes.
 
 | ID | Topic | Rule |
 |---|---|---|
@@ -771,6 +771,7 @@ G-01…G-15 were accepted by the project owner on 13 December 2026 (GitHub issue
 | G-16 | Empty optional text | In create and PATCH payloads, a nullable text or URL field (for example Project `description`, `repositoryUrl`, `instructions`) that is empty or whitespace-only after trimming is stored and returned as `null`. Required strings still reject whitespace-only values (§9). |
 | G-17 | Unspecified lengths | Project `instructions`: at most 20,000 characters. URL fields (`repositoryUrl`): at most 2,048 characters. List `q` filters (Projects and later list endpoints): trimmed, at most 200 characters; an empty `q` is the same as no `q`. Global search `q` keeps its own 2–200 rule (§8.9). |
 | G-18 | AI Model numeric bounds | `inputPricePerMillion` and `outputPricePerMillion`: at most 99,999,999.999999, with at most 6 decimal places. `contextWindow`: at most 2,147,483,647. These match the stored `NUMERIC(14,6)` and `INTEGER` columns; a value outside them returns `400 VALIDATION_ERROR`, never a rounded or failed write. |
+| G-19 | `INVALID_MODEL_METADATA` | Every AI Model field rule (§7.5, G-04, G-15, G-18) is request validation and returns `400 VALIDATION_ERROR`. v1 has no cross-field model rule, so `422 INVALID_MODEL_METADATA` is reserved and never sent in v1; a future cross-field rule may use it as an additive change. Clients still handle it (§10). |
 
 ## 20. Revision history
 
@@ -781,3 +782,4 @@ G-01…G-15 were accepted by the project owner on 13 December 2026 (GitHub issue
 | 1.0.2 | 2026-12-13 | Additive clarifications G-01…G-15 (§19), accepted in issue #1. |
 | 1.0.3 | 2026-12-14 | Clarifications G-16 (empty optional text → null) and G-17 (lengths for Project `instructions`, URLs, list `q`), accepted by the owner in issue #18. Tightens previously unbounded inputs; no field, enum or envelope change. |
 | 1.0.4 | 2026-12-16 | Clarification G-18 (AI Model price and `contextWindow` upper bounds, price decimal places), accepted by the owner in issue #32. Tightens previously unbounded inputs; no field, enum or envelope change. |
+| 1.0.5 | 2026-12-16 | Clarification G-19 (`INVALID_MODEL_METADATA` reserved in v1; model field rules return `400 VALIDATION_ERROR`), accepted by the owner in issue #35. No field, enum, code or envelope change. |
