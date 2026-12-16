@@ -4,6 +4,7 @@ import { Badge } from '../../../components/badge/badge.js';
 import { ButtonLink } from '../../../components/button/button-link.js';
 import { PageHeader } from '../../../components/page-header/page-header.js';
 import { ProjectLifecycleAction } from '../../../features/projects/components/project-lifecycle-action.js';
+import { ProjectRecentTasks } from '../../../features/projects/components/project-recent-tasks.js';
 import { ProjectLoadState } from '../../../features/projects/components/project-load-state.js';
 import { ProjectStatus } from '../../../features/projects/components/project-status.js';
 import { ProjectTabs } from '../../../features/projects/components/project-tabs.js';
@@ -105,6 +106,8 @@ export default function ProjectOverviewPage() {
             <p className={styles.muted}>No instructions yet. Add the context for this project in its settings.</p>
           )}
         </section>
+
+        <ProjectRecentTasks projectId={projectId} />
       </div>
     </>
   );
