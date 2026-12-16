@@ -8,7 +8,7 @@ The DevPilot web app: Next.js **Pages Router** (`src/pages`, no `app/` directory
 pnpm --filter @devpilot/web dev     # http://localhost:3000
 pnpm --filter @devpilot/web build   # production build; needs NEXT_PUBLIC_API_BASE_URL
 pnpm --filter @devpilot/web start
-pnpm --filter @devpilot/web test    # Vitest: configuration, .env loading, design tokens, contrast, components, navigation, preferences, pages, the API client and the Projects and Tasks screens
+pnpm --filter @devpilot/web test    # Vitest: configuration, .env loading, design tokens, contrast, components, navigation, preferences, pages, the API client and the Projects, Tasks and AI Tools screens
 ```
 
 ## Configuration
@@ -41,6 +41,7 @@ Core UI components live in `src/components/<name>/` (one folder per component fa
 | `IconButton` | Icon only; `label` is required (accessible name and tooltip). Default variant `ghost`. |
 | `Badge`, `StatusIndicator` | `tone`: `neutral`, `accent`, `success`, `warning`, `danger`, `info`. StatusIndicator always shows its text label next to the dot. |
 | `Input`, `Textarea`, `Select` | `label` is required; `hint` and `error` are linked with `aria-describedby`; `error` sets `aria-invalid`. `hideLabel` keeps the label for screen readers only (a control in a table row). Select takes `options` (`[{ value, label, disabled? }]`) and an optional `placeholder`. |
+| `Checkbox` | A box with its label on the same line; `hint` and `error` as for Input. Other props (`checked`, `onChange`, `name`) go to the `<input type="checkbox">`. |
 | `SearchInput` | A list search box (`role="search"`): `onSearch(q)` gets the trimmed text (undefined when empty) 300 ms after typing stops or at once on Enter, only when it differs from `value`. |
 | `Dialog` | Native modal `<dialog>`: focus is trapped and the page is inert. Controlled with `open`/`onClose` (Escape, close button, backdrop click). Focus goes to the `data-autofocus` element or the first field, and returns to the trigger on close. `dismissible={false}` blocks closing. `placement="side"` shows it as a full-height panel on the right. |
 | `ConfirmationDialog` | Confirm/cancel on top of Dialog; focus starts on Cancel; `tone="danger"` for destructive actions; `pending` shows progress and blocks closing. |
@@ -114,6 +115,17 @@ Component tests use Testing Library in jsdom (`// @vitest-environment jsdom` at 
 - **Archive** asks first and says there is no restore in v1 (G-06). `ALREADY_ARCHIVED` refreshes the list.
 - **Not here:** board view, drag-and-drop ordering (`sortBy=position` has no UI), task duplication and activity history (Blueprint §6.4), an archived-tasks filter (G-06).
 - **Tests.** `test/tasks/` runs both pages against an in-memory fake of the six Tasks endpoints plus the Projects fake (`fake-tasks-api.js`).
+
+## AI Tools (S4)
+
+`src/features/ai-tools/` implements contract §8.3 on `/tools`. `AiToolRegistry` holds the toolbar, the list and the add/edit panel.
+
+- **List:** search (`q`, name or description), filters for category and state (`isEnabled`), sort (updated, created, name in both orders), pagination. The state is the URL query (`ai-tool-list-query.js`), as for Projects and Tasks.
+- **Create and edit** in a side panel. The form validates with `createAiToolInputSchema` (name and category required, website HTTP(S) only, `isEnabled` on by default); edit sends only the changed fields.
+- **Enable / Disable** in each row (`PATCH /ai-tools/:id` with `isEnabled`): the row updates when the API answers; a failure keeps the old state and shows a toast with the request ID.
+- **Registry only** (contract §6, architecture §6.3): the page says DevPilot does not connect to the tools, the state reads Enabled / Disabled (never connected, online or live), and the form has no field for keys or secrets. The website opens the tool's own site in a new tab.
+- **Not here:** delete (none in v1), a single-tool page (`GET /ai-tools/:id` is not used: the list holds every field).
+- **Tests.** `test/ai-tools/` runs the page against an in-memory fake of the AI Tools endpoints (`fake-ai-tools-api.js`).
 
 ## Lint
 

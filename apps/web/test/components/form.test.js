@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
+import { Checkbox } from '../../src/components/form/checkbox.js';
 import { Input } from '../../src/components/form/input.js';
 import { Select } from '../../src/components/form/select.js';
 import { Textarea } from '../../src/components/form/textarea.js';
@@ -91,5 +92,27 @@ describe('Select', () => {
     await userEvent.selectOptions(select, 'active');
     expect(select.value).toBe('active');
     expect(onChange).toHaveBeenCalledOnce();
+  });
+});
+
+describe('Checkbox', () => {
+  it('is labelled, described by its hint and error, and toggles', async () => {
+    // Read during the event: React puts a controlled box back afterwards.
+    const onChange = vi.fn((event) => event.target.checked);
+    render(<Checkbox label="Enabled" hint="Shown to you only" error="Choose one" checked={false} onChange={onChange} />);
+    const box = screen.getByRole('checkbox', { name: 'Enabled' });
+    expect(box.getAttribute('aria-invalid')).toBe('true');
+    expect(descriptionOf(box)).toBe('Choose one | Shown to you only');
+    await userEvent.click(screen.getByText('Enabled'));
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange.mock.results[0].value).toBe(true);
+  });
+
+  it('is valid and undescribed without hint or error', () => {
+    render(<Checkbox label="Enabled" defaultChecked />);
+    const box = screen.getByRole('checkbox', { name: 'Enabled' });
+    expect(box.checked).toBe(true);
+    expect(box.hasAttribute('aria-invalid')).toBe(false);
+    expect(box.hasAttribute('aria-describedby')).toBe(false);
   });
 });
