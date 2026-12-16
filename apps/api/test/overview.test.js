@@ -109,6 +109,66 @@ describe.skipIf(!TEST_DATABASE_URL)('Overview API', () => {
     expect(countsOf(after)).toMatchObject({ in_progress: 0, done: 1 });
   });
 
+  async function send(method, url, payload) {
+    const response = await app.inject({ method, url: `/api/v1${url}`, ...(payload ? { payload } : {}) });
+    expect(response.statusCode, response.body).toBeLessThan(300);
+    return response.json().data;
+  }
+
+  /** `meta.totalItems` of a list endpoint: what the Overview links open (MVP plan Epic 5). */
+  async function totalOf(url) {
+    const response = await app.inject({ method: 'GET', url: `/api/v1${url}` });
+    expect(response.statusCode, response.body).toBe(200);
+    return response.json().meta.totalItems;
+  }
+
+  /** Every count equals the total of the list it links to: Projects (active) and Tasks by status. */
+  async function expectCountsMatchLists() {
+    const overview = await getOverview();
+    expect(overview.metrics.activeProjectCount).toBe(await totalOf('/projects'));
+    expect(overview.metrics.completedTaskCount).toBe(await totalOf('/tasks?status=done'));
+    let open = 0;
+    for (const { status, count } of overview.tasksByStatus) {
+      expect(count, status).toBe(await totalOf(`/tasks?status=${status}`));
+      if (status !== 'done' && status !== 'cancelled') open += count;
+    }
+    expect(overview.metrics.openTaskCount).toBe(open);
+    return overview;
+  }
+
+  it('agrees with the filtered lists it links to, through API writes and archives', async () => {
+    const alpha = await send('POST', '/projects', { name: 'Alpha' });
+    const beta = await send('POST', '/projects', { name: 'Beta' });
+    const tasks = [];
+    for (const [title, projectId] of [['A1', alpha.id], ['A2', alpha.id], ['B1', beta.id], ['G1', null], ['G2', null]]) {
+      tasks.push(await send('POST', '/tasks', { title, projectId }));
+    }
+    await send('PATCH', `/tasks/${tasks[1].id}/status`, { status: 'in_progress' });
+    await send('PATCH', `/tasks/${tasks[2].id}/status`, { status: 'done' });
+    await send('PATCH', `/tasks/${tasks[3].id}/status`, { status: 'cancelled' });
+
+    let overview = await expectCountsMatchLists();
+    expect(overview.metrics).toEqual({ activeProjectCount: 2, openTaskCount: 3, completedTaskCount: 1 });
+
+    // Archiving a project drops it from the count; its tasks stay listed and counted (§8.1).
+    await send('POST', `/projects/${beta.id}/archive`);
+    overview = await expectCountsMatchLists();
+    expect(overview.metrics).toEqual({ activeProjectCount: 1, openTaskCount: 3, completedTaskCount: 1 });
+    expect(overview.recentProjects.map((item) => item.name)).toEqual(['Alpha']);
+
+    // Archiving a task removes it from every count and list.
+    await send('POST', `/tasks/${tasks[0].id}/archive`);
+    overview = await expectCountsMatchLists();
+    expect(overview.metrics).toEqual({ activeProjectCount: 1, openTaskCount: 2, completedTaskCount: 1 });
+    expect(overview.recentTasks.map((item) => item.title)).not.toContain('A1');
+    expect(overview.myFocusTasks.map((item) => item.title)).not.toContain('A1');
+
+    // Restoring the project brings its count back.
+    await send('POST', `/projects/${beta.id}/restore`);
+    overview = await expectCountsMatchLists();
+    expect(overview.metrics.activeProjectCount).toBe(2);
+  });
+
   it('lists recent active projects and tasks by updatedAt descending, 5 by default (G-01)', async () => {
     for (let minute = 1; minute <= 7; minute += 1) {
       await project({ name: `P${minute}`, updatedAt: at(minute) });
