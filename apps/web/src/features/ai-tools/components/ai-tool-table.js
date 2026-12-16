@@ -48,8 +48,8 @@ export function AiToolTable({ tools, pendingIds, onOpen, onToggleEnabled }) {
                 <td className={styles.website}>
                   {tool.websiteUrl ? (
                     <a href={tool.websiteUrl} target="_blank" rel="noopener noreferrer">
-                      {displayUrl(tool.websiteUrl)}
-                      <span className={styles.visuallyHidden}> (opens in a new tab)</span>
+                      {displayUrl(tool.websiteUrl)}{' '}
+                      <span className={styles.visuallyHidden}>(opens in a new tab)</span>
                     </a>
                   ) : (
                     <span className={styles.muted}>—</span>
