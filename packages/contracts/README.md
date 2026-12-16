@@ -29,8 +29,9 @@ import { idSchema, paginationQuerySchema, listResponseSchema, ERROR_CODES, TASK_
 | `ai-tools/ai-tool.schema.js` (S4, #32) | `aiToolSchema` (DTO), `createAiToolInputSchema`, `updateAiToolInputSchema`, `listAiToolsQuerySchema` (`category`, `isEnabled`, G-11), `aiToolIdParamsSchema`, `aiToolResponseSchema`, `aiToolListResponseSchema`, `AI_TOOL_LIMITS`, `AI_TOOL_SORT_FIELDS` |
 | `ai-providers/ai-provider.schema.js` (S4, #32) | `aiProviderSchema` (DTO), `createAiProviderInputSchema`, `updateAiProviderInputSchema`, `listAiProvidersQuerySchema`, `aiProviderIdParamsSchema`, `aiProviderResponseSchema`, `aiProviderListResponseSchema`, `AI_PROVIDER_LIMITS`, `AI_PROVIDER_SORT_FIELDS` |
 | `ai-models/ai-model.schema.js` (S4, #32) | `aiModelSchema` (DTO; null price = unknown, never 0), `createAiModelInputSchema`, `updateAiModelInputSchema`, `listAiModelsQuerySchema` (`providerId`, `isPreferred`, G-11), `aiModelIdParamsSchema`, `aiModelResponseSchema`, `aiModelListResponseSchema`, `currencySchema` (G-15), `DEFAULT_CURRENCY`, `AI_MODEL_LIMITS` (price and `contextWindow` bounds, G-18), `AI_MODEL_SORT_FIELDS` |
+| `knowledge/knowledge.schema.js` (S5, #39) | `knowledgeDocumentSchema` (DTO; `scope` must match `projectId`), `createKnowledgeDocumentInputSchema`, `updateKnowledgeDocumentInputSchema` (no `scope` from the client), `listKnowledgeDocumentsQuerySchema` (`projectId` omitted / `null` / ID, G-09; `category`; no archived filter, G-06), `knowledgeDocumentIdParamsSchema`, `knowledgeDocumentResponseSchema`, `knowledgeDocumentListResponseSchema`, `KNOWLEDGE_LIMITS`, `KNOWLEDGE_SORT_FIELDS` |
 
-Request schemas trim and normalize (the parsed value is what the service stores); response schemas only check the stored shape, so they convert cleanly to OpenAPI. Other resources are added by their slices (S2–S7).
+Request schemas trim and normalize (the parsed value is what the service stores); response schemas only check the stored shape, so they convert cleanly to OpenAPI. Other resources are added by their slices (S6–S7).
 
 ## Rules
 
