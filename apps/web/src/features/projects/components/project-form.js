@@ -1,0 +1,131 @@
+import { useRef, useState } from 'react';
+
+import { ERROR_CODE_MESSAGES, isApiError } from '../../../api/index.js';
+import { Button } from '../../../components/button/button.js';
+import { ButtonLink } from '../../../components/button/button-link.js';
+import { ErrorState } from '../../../components/error-state/error-state.js';
+import { Input } from '../../../components/form/input.js';
+import { Textarea } from '../../../components/form/textarea.js';
+import { EMPTY_FORM_VALUES, fieldErrorsFrom, PROJECT_FIELDS, validateProjectForm } from '../project-form-values.js';
+
+import styles from './project-form.module.css';
+
+/**
+ * The create and edit form of a project (contract §7.1).
+ *
+ * Values are checked with the contract's input schema before `onSubmit`
+ * runs; `onSubmit(input)` gets the normalized payload and returns a promise.
+ * If it rejects, a `VALIDATION_ERROR` with field details marks those fields,
+ * anything else is shown above the buttons with its request ID.
+ *
+ * - `requireChanges`: Save stays disabled until a value differs from
+ *   `initialValues` (edit form).
+ * - `disabled`: the whole form is read-only (an archived project, G-07).
+ */
+export function ProjectForm({
+  initialValues = EMPTY_FORM_VALUES,
+  submitLabel,
+  cancelHref,
+  requireChanges = false,
+  disabled = false,
+  onSubmit,
+}) {
+  const formRef = useRef(null);
+  const [values, setValues] = useState(initialValues);
+  const [errors, setErrors] = useState({});
+  const [submitError, setSubmitError] = useState(null);
+  const [pending, setPending] = useState(false);
+
+  const changed = PROJECT_FIELDS.some((field) => values[field] !== initialValues[field]);
+
+  function focusFirstError(fieldErrors) {
+    const first = PROJECT_FIELDS.find((field) => fieldErrors[field]);
+    if (first) formRef.current?.elements.namedItem(first)?.focus();
+  }
+
+  function showFieldErrors(fieldErrors) {
+    setErrors(fieldErrors);
+    focusFirstError(fieldErrors);
+  }
+
+  function handleChange(event) {
+    const { name, value } = event.target;
+    setValues((current) => ({ ...current, [name]: value }));
+    if (errors[name]) setErrors((current) => ({ ...current, [name]: undefined }));
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    if (pending || disabled) return;
+
+    const result = validateProjectForm(values);
+    setSubmitError(null);
+    if (result.errors) {
+      showFieldErrors(result.errors);
+      return;
+    }
+
+    setErrors({});
+    setPending(true);
+    try {
+      await onSubmit(result.input);
+    } catch (error) {
+      const fieldErrors = isApiError(error, 'VALIDATION_ERROR') ? fieldErrorsFrom(error.details) : {};
+      if (Object.keys(fieldErrors).length > 0) {
+        showFieldErrors(fieldErrors);
+      } else if (isApiError(error, 'PROJECT_NAME_CONFLICT')) {
+        showFieldErrors({ name: ERROR_CODE_MESSAGES.PROJECT_NAME_CONFLICT });
+      } else {
+        setSubmitError(error);
+      }
+    } finally {
+      setPending(false);
+    }
+  }
+
+  const fieldProps = (name) => ({
+    name,
+    value: values[name],
+    error: errors[name],
+    onChange: handleChange,
+    disabled: disabled || pending,
+  });
+
+  return (
+    <form ref={formRef} className={styles.form} onSubmit={handleSubmit} noValidate>
+      <Input label="Name" required autoComplete="off" {...fieldProps('name')} />
+      <Textarea label="Description" rows={3} hint="What the project is and who it is for." {...fieldProps('description')} />
+      <Input
+        label="Tech stack"
+        autoComplete="off"
+        hint="Separate technologies with commas, for example: Next.js, PostgreSQL."
+        {...fieldProps('techStack')}
+      />
+      <Input
+        label="Repository URL"
+        type="url"
+        inputMode="url"
+        autoComplete="url"
+        placeholder="https://github.com/…"
+        {...fieldProps('repositoryUrl')}
+      />
+      <Textarea
+        label="Instructions"
+        rows={8}
+        hint="Context for working on this project: conventions, constraints, where things are."
+        {...fieldProps('instructions')}
+      />
+
+      {submitError ? (
+        <ErrorState className={styles.submitError} title="The project was not saved" error={submitError} />
+      ) : null}
+
+      <div className={styles.actions}>
+        <Button type="submit" variant="primary" loading={pending} disabled={disabled || (requireChanges && !changed)}>
+          {submitLabel}
+        </Button>
+        {cancelHref ? <ButtonLink href={cancelHref}>Cancel</ButtonLink> : null}
+      </div>
+    </form>
+  );
+}

@@ -7,22 +7,15 @@ vi.mock('next/router', () => ({ useRouter: () => router }));
 
 const { default: App } = await import('../src/pages/_app.js');
 
-// Every MVP route (MVP plan §7) with its page module.
+// MVP routes (MVP plan §7) whose feature is not built yet, with their page
+// module. Built pages have their own tests (test/projects/ for Projects).
 const PAGES = [
   ['/', () => import('../src/pages/index.js'), 'Overview'],
-  ['/projects', () => import('../src/pages/projects/index.js'), 'Projects'],
-  ['/projects/new', () => import('../src/pages/projects/new.js'), 'New project'],
-  ['/projects/[projectId]', () => import('../src/pages/projects/[projectId]/index.js'), 'Project'],
   ['/projects/[projectId]/tasks', () => import('../src/pages/projects/[projectId]/tasks.js'), 'Project tasks'],
   [
     '/projects/[projectId]/knowledge',
     () => import('../src/pages/projects/[projectId]/knowledge.js'),
     'Project knowledge',
-  ],
-  [
-    '/projects/[projectId]/settings',
-    () => import('../src/pages/projects/[projectId]/settings.js'),
-    'Project settings',
   ],
   ['/tasks', () => import('../src/pages/tasks.js'), 'Tasks'],
   ['/tools', () => import('../src/pages/tools.js'), 'AI Tools'],
@@ -37,7 +30,7 @@ afterEach(() => {
 });
 
 describe('MVP routes', () => {
-  it.each(PAGES)('%s renders an empty state inside the shell', async (pathname, load, title) => {
+  it.each(PAGES)('%s renders a placeholder empty state inside the shell', async (pathname, load, title) => {
     router.pathname = pathname;
     router.query = pathname.includes('[projectId]') ? { projectId: 'p1' } : {};
     const { default: Page } = await load();

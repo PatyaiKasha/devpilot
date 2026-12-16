@@ -1,0 +1,17 @@
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.search {
+  flex: 1 1 240px;
+  max-width: 360px;
+}
+
+.filter {
+  flex: 0 0 auto;
+  min-width: 160px;
+}

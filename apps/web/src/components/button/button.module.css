@@ -18,6 +18,11 @@
     color var(--duration-fast) var(--easing-standard);
 }
 
+/* ButtonLink renders .button on an <a>: no link underline. */
+.button:hover {
+  text-decoration: none;
+}
+
 .button:disabled {
   opacity: 0.55;
 }

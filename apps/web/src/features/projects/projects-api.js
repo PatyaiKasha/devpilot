@@ -1,0 +1,32 @@
+// The six Projects endpoints (contract §8.1), checked against the shared
+// schemas from @devpilot/contracts. Every call rejects with an ApiClientError
+// (src/api/api-errors.js), or with the AbortError of an aborted `signal`.
+import { projectSchema } from '@devpilot/contracts';
+
+import { apiPath, getApiClient } from '../../api/index.js';
+
+/** `GET /projects`: `{ data: Project[], meta }`. `query` as in contract §8.1. */
+export function listProjects(query, { signal } = {}) {
+  return getApiClient().list('/projects', { itemSchema: projectSchema, query, signal });
+}
+
+export function getProject(projectId, { signal } = {}) {
+  return getApiClient().get(apiPath`/projects/${projectId}`, { schema: projectSchema, signal });
+}
+
+export function createProject(input) {
+  return getApiClient().post('/projects', { schema: projectSchema, body: input });
+}
+
+/** `PATCH`: send only the changed fields, at least one (contract §9). */
+export function updateProject(projectId, changes) {
+  return getApiClient().patch(apiPath`/projects/${projectId}`, { schema: projectSchema, body: changes });
+}
+
+export function archiveProject(projectId) {
+  return getApiClient().post(apiPath`/projects/${projectId}/archive`, { schema: projectSchema });
+}
+
+export function restoreProject(projectId) {
+  return getApiClient().post(apiPath`/projects/${projectId}/restore`, { schema: projectSchema });
+}
