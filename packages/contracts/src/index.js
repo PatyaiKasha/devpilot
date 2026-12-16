@@ -13,3 +13,6 @@ export * from './common/text.schema.js';
 export * from './projects/project.schema.js';
 export * from './tasks/task.schema.js';
 export * from './overview/overview.schema.js';
+export * from './ai-tools/ai-tool.schema.js';
+export * from './ai-providers/ai-provider.schema.js';
+export * from './ai-models/ai-model.schema.js';

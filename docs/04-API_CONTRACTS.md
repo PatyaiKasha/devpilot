@@ -1,8 +1,8 @@
 # DevPilot — API Contracts
 
-**Version:** 1.0.3  
+**Version:** 1.0.4  
 **Status:** Proposed MVP contract baseline (authoritative)  
-**Date:** 14 December 2026  
+**Date:** 16 December 2026  
 **Related documents:** `BACKEND_ARCHITECTURE.md`, `MVP_IMPLEMENTATION_PLAN.md`
 
 ## 1. Purpose and source of truth
@@ -354,7 +354,7 @@ Create requires `title`; `projectId` may be null or omitted. A supplied project 
 }
 ```
 
-`providerId` required; `name` required (1–120 chars); `modelKey` nullable max 120; `description` nullable max 2,000; `capabilities` string[] default `[]`; `contextWindow` nullable positive integer; input/output price nullable non-negative decimal; `currency` ISO 4217, default `USD`; `notes` nullable max 5,000; `isPreferred` defaults false.
+`providerId` required; `name` required (1–120 chars); `modelKey` nullable max 120; `description` nullable max 2,000; `capabilities` string[] default `[]`; `contextWindow` nullable positive integer (G-18); input/output price nullable non-negative decimal (G-18); `currency` ISO 4217, default `USD` (G-15); `notes` nullable max 5,000; `isPreferred` defaults false.
 
 Null price means unknown/not supplied, never zero. Pricing is user-maintained metadata and must not be represented as live or verified unless a future integration supplies that fact. In the single-user MVP, at most one model is preferred; changing preference clears the previous one transactionally.
 
@@ -747,9 +747,9 @@ Ready for implementation when:
 
 **Implementation rule:** frontend and backend implement this contract; neither side independently redefines it.
 
-## 19. Accepted clarifications (v1.0.2, v1.0.3)
+## 19. Accepted clarifications (v1.0.2–v1.0.4)
 
-G-01…G-15 were accepted by the project owner on 13 December 2026 (GitHub issue #1), G-16 and G-17 on 14 December 2026 (GitHub issue #18). Each item closes a gap where the v1.0 contract was silent. They are additive: no field, enum or envelope changes.
+G-01…G-15 were accepted by the project owner on 13 December 2026 (GitHub issue #1), G-16 and G-17 on 14 December 2026 (GitHub issue #18), G-18 on 16 December 2026 (GitHub issue #32). Each item closes a gap where the v1.0 contract was silent. They are additive: no field, enum or envelope changes.
 
 | ID | Topic | Rule |
 |---|---|---|
@@ -770,6 +770,7 @@ G-01…G-15 were accepted by the project owner on 13 December 2026 (GitHub issue
 | G-15 | `currency` | Exactly three uppercase letters (`/^[A-Z]{3}$/`). No validation against the full ISO 4217 list. |
 | G-16 | Empty optional text | In create and PATCH payloads, a nullable text or URL field (for example Project `description`, `repositoryUrl`, `instructions`) that is empty or whitespace-only after trimming is stored and returned as `null`. Required strings still reject whitespace-only values (§9). |
 | G-17 | Unspecified lengths | Project `instructions`: at most 20,000 characters. URL fields (`repositoryUrl`): at most 2,048 characters. List `q` filters (Projects and later list endpoints): trimmed, at most 200 characters; an empty `q` is the same as no `q`. Global search `q` keeps its own 2–200 rule (§8.9). |
+| G-18 | AI Model numeric bounds | `inputPricePerMillion` and `outputPricePerMillion`: at most 99,999,999.999999, with at most 6 decimal places. `contextWindow`: at most 2,147,483,647. These match the stored `NUMERIC(14,6)` and `INTEGER` columns; a value outside them returns `400 VALIDATION_ERROR`, never a rounded or failed write. |
 
 ## 20. Revision history
 
@@ -779,3 +780,4 @@ G-01…G-15 were accepted by the project owner on 13 December 2026 (GitHub issue
 | 1.0.1 | 2026-12-13 | Clarification only, no semantic change: ID handling per ADR-001 (§3, §5). |
 | 1.0.2 | 2026-12-13 | Additive clarifications G-01…G-15 (§19), accepted in issue #1. |
 | 1.0.3 | 2026-12-14 | Clarifications G-16 (empty optional text → null) and G-17 (lengths for Project `instructions`, URLs, list `q`), accepted by the owner in issue #18. Tightens previously unbounded inputs; no field, enum or envelope change. |
+| 1.0.4 | 2026-12-16 | Clarification G-18 (AI Model price and `contextWindow` upper bounds, price decimal places), accepted by the owner in issue #32. Tightens previously unbounded inputs; no field, enum or envelope change. |
