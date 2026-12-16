@@ -2,13 +2,14 @@ import { ERROR_CODES } from '@devpilot/contracts';
 
 import { ApiError } from '../common/errors/api-error.js';
 import projectRoutes from '../modules/projects/project.routes.js';
+import taskRoutes from '../modules/tasks/task.routes.js';
 import authPlugin from '../plugins/auth-plugin.js';
 import { requireResponseSchema } from '../plugins/zod-plugin.js';
 
 export const API_PREFIX = '/api/v1';
 
 /** Route modules of the business API (projects, tasks, …), added as their slices land. */
-export const API_MODULES = Object.freeze([projectRoutes]);
+export const API_MODULES = Object.freeze([projectRoutes, taskRoutes]);
 
 /**
  * Registers the versioned business API under `/api/v1` (contract §3).
