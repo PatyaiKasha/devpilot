@@ -175,6 +175,24 @@ describe.skipIf(!TEST_DATABASE_URL)('AI Models API', () => {
       expect(await preferredIds(OTHER_OWNER)).toEqual([theirs.id]);
     });
 
+    it('keeps explicit null prices as null, apart from zero, through create, read and list', async () => {
+      const unknown = await createModel({ name: 'Unknown', inputPricePerMillion: null, outputPricePerMillion: null });
+      const free = await createModel({ name: 'Free', inputPricePerMillion: 0, outputPricePerMillion: 0 });
+      const prices = (model) => [model.inputPricePerMillion, model.outputPricePerMillion];
+
+      expect(prices(unknown)).toEqual([null, null]);
+      expect(prices(free)).toEqual([0, 0]);
+      const fetched = expectResponse(await call('GET', `/ai-models/${unknown.id}`), 200, aiModelResponseSchema).data;
+      expect(prices(fetched)).toEqual([null, null]);
+      const listed = expectResponse(await call('GET', '/ai-models?sortBy=name&sortOrder=asc'), 200, aiModelListResponseSchema).data;
+      expect(listed.map((model) => [model.name, ...prices(model)])).toEqual([
+        ['Free', 0, 0],
+        ['Unknown', null, null],
+      ]);
+      const stored = await db.aiModel.findUnique({ where: { id: unknown.id } });
+      expect([stored.inputPricePerMillion, stored.outputPricePerMillion]).toEqual([null, null]);
+    });
+
     it('serializes concurrent preferred switches: exactly one model stays preferred', async () => {
       const responses = await Promise.all(
         Array.from({ length: 6 }, (_, index) =>
@@ -224,6 +242,14 @@ describe.skipIf(!TEST_DATABASE_URL)('AI Models API', () => {
       expect(await names(`?providerId=${other.id}`)).toEqual(['GPT']);
       expect(await names('?isPreferred=true')).toEqual(['Claude Opus']);
       expect(await names(`?isPreferred=false&providerId=${provider.id}`)).toEqual(['Claude Sonnet']);
+      expect(await names(`?isPreferred=true&providerId=${other.id}`)).toEqual([]);
+    });
+
+    it("lists an own provider with no models as empty, not PROVIDER_NOT_FOUND", async () => {
+      await seedList();
+      const empty = await db.aiProvider.create({ data: { ownerId: OWNER, name: 'Empty' } });
+      const body = await list(`?providerId=${empty.id}`);
+      expect(body).toEqual({ data: [], meta: { page: 1, pageSize: 20, totalItems: 0, totalPages: 0 } });
     });
 
     it('sorts by name and paginates with consistent meta', async () => {
@@ -308,6 +334,21 @@ describe.skipIf(!TEST_DATABASE_URL)('AI Models API', () => {
       expect(await preferredIds()).toEqual([second.id]);
       expectResponse(await call('PATCH', `/ai-models/${second.id}`, { isPreferred: false }), 200, aiModelResponseSchema);
       expect(await preferredIds()).toEqual([]);
+      expect((await call('GET', `/ai-models/${first.id}`)).json().data.isPreferred).toBe(false);
+    });
+
+    it('one preferred model per owner, across providers, not one per provider', async () => {
+      const other = await db.aiProvider.create({ data: { ownerId: OWNER, name: 'OpenAI' } });
+      const first = await createModel({ name: 'First', isPreferred: true });
+      const second = await createModel({ providerId: other.id, name: 'Second' });
+      expectResponse(await call('PATCH', `/ai-models/${second.id}`, { isPreferred: true }), 200, aiModelResponseSchema);
+      expect(await preferredIds()).toEqual([second.id]);
+
+      // Moving the preferred model to the other provider keeps it the only one.
+      expectResponse(await call('PATCH', `/ai-models/${second.id}`, { providerId: provider.id }), 200, aiModelResponseSchema);
+      expect(await preferredIds()).toEqual([second.id]);
+      const preferred = expectResponse(await call('GET', '/ai-models?isPreferred=true'), 200, aiModelListResponseSchema);
+      expect(preferred.data.map((model) => model.id)).toEqual([second.id]);
       expect((await call('GET', `/ai-models/${first.id}`)).json().data.isPreferred).toBe(false);
     });
 
