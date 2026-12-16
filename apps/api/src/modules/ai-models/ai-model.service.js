@@ -18,6 +18,10 @@ import { toAiModelDto } from './ai-model.mapper.js';
  * @param {{ repository: ReturnType<typeof import('./ai-model.repository.js').createAiModelRepository> }} deps
  */
 export function createAiModelService({ repository }) {
+  /**
+   * The provider check needs no row lock: providers cannot be deleted in v1
+   * (contract §8.4), so a provider found here still exists at commit.
+   */
   async function requireProvider(repo, actor, providerId) {
     if (!isUuid(providerId) || !(await repo.providerExists(actor.id, providerId))) throw providerNotFound();
   }

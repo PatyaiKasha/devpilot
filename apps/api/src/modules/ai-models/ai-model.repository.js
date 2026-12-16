@@ -16,6 +16,14 @@ function listWhere(ownerId, { q, providerId, isPreferred }) {
 }
 
 /**
+ * Whether the actor has this provider. `client` is the Prisma client or a
+ * transaction client.
+ */
+async function providerExists(client, ownerId, providerId) {
+  return (await client.aiProvider.count({ where: { id: providerId, ownerId } })) > 0;
+}
+
+/**
  * Writes inside one transaction. A write that makes a model preferred first
  * takes the owner's preferred-model lock, then clears the previous preferred
  * model, so two concurrent switches run one after the other and the partial
@@ -38,10 +46,7 @@ function transactionRepository(tx) {
       return (await tx.aiModel.count({ where: { id, ownerId } })) > 0;
     },
 
-    /** Whether the actor has this provider (providers cannot be deleted in v1). */
-    async providerExists(ownerId, providerId) {
-      return (await tx.aiProvider.count({ where: { id: providerId, ownerId } })) > 0;
-    },
+    providerExists: (ownerId, providerId) => providerExists(tx, ownerId, providerId),
 
     async create(ownerId, data) {
       if (data.isPreferred) await clearPreferred(ownerId);
@@ -91,9 +96,7 @@ export function createAiModelRepository(db) {
       return db.aiModel.findFirst({ where: { id, ownerId } });
     },
 
-    async providerExists(ownerId, providerId) {
-      return (await db.aiProvider.count({ where: { id: providerId, ownerId } })) > 0;
-    },
+    providerExists: (ownerId, providerId) => providerExists(db, ownerId, providerId),
 
     /** Runs `work` with the transaction-scoped writes in one transaction. */
     transaction(work) {
