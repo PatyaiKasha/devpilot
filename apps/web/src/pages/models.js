@@ -1,12 +1,23 @@
-import { PlaceholderPage } from '../layouts/placeholder-page.js';
+import Head from 'next/head';
 
-export default function Page() {
+import { PageHeader } from '../components/page-header/page-header.js';
+import { AiModelCatalog } from '../features/ai-models/components/ai-model-catalog.js';
+
+export default function ModelsPage() {
   return (
-    <PlaceholderPage
-      title="AI Models"
-      description="Providers and the models you use."
-      emptyTitle="No models yet"
-      emptyDescription="AI providers and their models will be listed here."
-    />
+    <>
+      <Head>
+        <title>AI Models · DevPilot</title>
+      </Head>
+      <AiModelCatalog
+        header={(actions) => (
+          <PageHeader
+            title="AI Models"
+            description="A catalog of AI providers and models with the details you keep. DevPilot does not connect to them."
+            actions={actions}
+          />
+        )}
+      />
+    </>
   );
 }

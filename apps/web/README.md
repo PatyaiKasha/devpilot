@@ -8,7 +8,7 @@ The DevPilot web app: Next.js **Pages Router** (`src/pages`, no `app/` directory
 pnpm --filter @devpilot/web dev     # http://localhost:3000
 pnpm --filter @devpilot/web build   # production build; needs NEXT_PUBLIC_API_BASE_URL
 pnpm --filter @devpilot/web start
-pnpm --filter @devpilot/web test    # Vitest: configuration, .env loading, design tokens, contrast, components, navigation, preferences, pages, the API client and the Projects, Tasks and AI Tools screens
+pnpm --filter @devpilot/web test    # Vitest: configuration, .env loading, design tokens, contrast, components, navigation, preferences, pages, the API client and the Projects, Tasks, AI Tools and AI Models screens
 ```
 
 ## Configuration
@@ -126,6 +126,20 @@ Component tests use Testing Library in jsdom (`// @vitest-environment jsdom` at 
 - **Registry only** (contract §6, architecture §6.3): the page says DevPilot does not connect to the tools, the state reads Enabled / Disabled (never connected, online or live), and the form has no field for keys or secrets. The website opens the tool's own site in a new tab.
 - **Not here:** delete (none in v1), a single-tool page (`GET /ai-tools/:id` is not used: the list holds every field).
 - **Tests.** `test/ai-tools/` runs the page against an in-memory fake of the AI Tools endpoints (`fake-ai-tools-api.js`).
+
+## AI Models (S4)
+
+`src/features/ai-models/` implements contract §8.4 and §8.5 on `/models`. `AiModelCatalog` holds two sections and their side panels:
+
+- **Providers:** one `GET /ai-providers` page of 100, by name (a note says so when there are more); add and edit in a side panel (name, website, notes). The same list feeds the provider filter, the model form and the group headings.
+- **Models:** search (`q`), filters for provider and preferred, sort (updated, created, name), pagination, kept in the URL (`ai-model-list-query.js`). Each page of models is grouped by provider (by provider name; models keep the list order inside a group). New model is offered once a provider exists.
+- **Model form:** provider, name, model key, description, capabilities (comma-separated), context window, input and output price per 1M tokens, currency (upper-cased, default USD), notes, preferred. Validated with `createAiModelInputSchema` (G-04, G-15, G-18); edit sends only the changed fields. `PROVIDER_NOT_FOUND` marks the Provider field.
+- **Unknown is not zero** (contract §7.5): an empty price or context window is sent as `null` and shown as *unknown*; a recorded 0 shows as `$0.00`. Prices use the model's currency (`Intl`, with the bare code for currencies `Intl` does not know).
+- **Preferred** is set or cleared in place (`PATCH /ai-models/:id` with `isPreferred`); the list then reloads, as the API cleared the previous preferred model.
+- **Catalog only** (architecture §6.4): the page says DevPilot does not connect to providers or models and that prices are the user's own values, not live data. No key or credential fields.
+- **Shared form flow:** `use-catalog-form.js` (validate, submit, map API errors to fields, focus the first invalid field) serves both forms.
+- **Not here:** delete (none in v1), a single-model page.
+- **Tests.** `test/ai-models/` runs the page against an in-memory fake of both catalogs (`fake-ai-catalog-api.js`), which keeps one preferred model as the API does.
 
 ## Lint
 
