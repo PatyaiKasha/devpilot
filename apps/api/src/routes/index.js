@@ -1,6 +1,8 @@
 import { ERROR_CODES } from '@devpilot/contracts';
 
 import { ApiError } from '../common/errors/api-error.js';
+import aiProviderRoutes from '../modules/ai-providers/ai-provider.routes.js';
+import aiToolRoutes from '../modules/ai-tools/ai-tool.routes.js';
 import projectRoutes from '../modules/projects/project.routes.js';
 import overviewRoutes from '../modules/overview/overview.routes.js';
 import taskRoutes from '../modules/tasks/task.routes.js';
@@ -10,7 +12,7 @@ import { requireResponseSchema } from '../plugins/zod-plugin.js';
 export const API_PREFIX = '/api/v1';
 
 /** Route modules of the business API (projects, tasks, …), added as their slices land. */
-export const API_MODULES = Object.freeze([projectRoutes, taskRoutes, overviewRoutes]);
+export const API_MODULES = Object.freeze([projectRoutes, taskRoutes, overviewRoutes, aiToolRoutes, aiProviderRoutes]);
 
 /**
  * Registers the versioned business API under `/api/v1` (contract §3).
