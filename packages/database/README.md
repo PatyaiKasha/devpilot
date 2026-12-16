@@ -24,11 +24,11 @@ const db = createDbClient(); // uses DATABASE_URL
 
 | Path | Contents |
 |---|---|
-| `prisma/schema.prisma` | Datasource, generator, the conventions every model follows, and the models: `Project` (S1, issue #19). |
+| `prisma/schema.prisma` | Datasource, generator, the conventions every model follows, and the models: `Project` (S1, issue #19), `Task` (S2, issue #24). |
 | `prisma/migrations/` | Committed migrations. CHECK constraints are hand-written at the end of the generated SQL. |
 | `prisma.config.js` | Prisma CLI config: schema and migrations paths, seed command, `DIRECT_URL` → `DATABASE_URL`. Loads the root `.env` if present. |
 | `src/client.js` | `createDbClient({ connectionString?, log? })` |
-| `src/seed/` | `runSeeds(db, seeds, { ownerId })`, the seed registry and the seeds: `projects.js` (4 sample projects, one archived) |
+| `src/seed/` | `runSeeds(db, seeds, { ownerId })`, the seed registry and the seeds, in run order: `projects.js` (4 sample projects, one archived), `tasks.js` (11 sample tasks over every status, global and project tasks, one archived) |
 | `src/testing.js` | `@devpilot/database/testing`: `resetTestDatabase()`, `assertTestDatabaseUrl()`, `getTestDatabaseUrl()` |
 | `../../compose.yaml` | PostgreSQL 17 for local development; creates `devpilot` and `devpilot_test` |
 
@@ -56,7 +56,9 @@ volume is first initialized. If your volume predates it, run
 - Prisma records never leave the persistence layer: mappers produce contract DTOs (§8.5). `@devpilot/contracts` never depends on this package (checked by `test/boundaries.test.js`).
 - Seeds are `{ name, run(db, { ownerId }) }` modules in `src/seed/`: repeatable (upsert by fixed UUIDs; a re-run never overwrites records edited since), starter/reference records only, never real secrets.
 - Seeded records belong to `SEED_OWNER_ID`, else `DEV_AUTH_ACTOR_ID` (the development actor, so the API shows them). The seed refuses to run without a UUID owner.
-- `tech_stack` is `NOT NULL` through a CHECK constraint: Prisma maps `String[]` to a nullable column, and a CHECK keeps `migrate dev` free of drift.
+- `tech_stack` and `labels` are `NOT NULL` through a CHECK constraint: Prisma maps `String[]` to a nullable column, and a CHECK keeps `migrate dev` free of drift.
+- `tasks.due_date` is a `DATE` (`@db.Date`): Prisma reads and writes it as UTC midnight, so convert with `YYYY-MM-DD` + `T00:00:00.000Z`, never through local time.
+- Tests that seed or delete the sample records (fixed IDs) live in `test/seed-database.test.js` only: test files run in parallel, and tasks reference projects through a RESTRICT foreign key.
 - Test resets refuse any database whose name does not end in `_test`.
 
 ## Tests

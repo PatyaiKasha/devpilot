@@ -38,7 +38,41 @@ model Project {
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
   archivedAt    DateTime? @map("archived_at") @db.Timestamptz(3)
+  tasks         Task[]
 
   @@index([ownerId, status, updatedAt])
   @@map("projects")
+}
+
+// Tasks (architecture §8.1, contract §7.2). `projectId` null is a global
+// task; a project with tasks cannot be deleted (RESTRICT), archiving it keeps
+// them. Lengths other than `title` are validated by @devpilot/contracts.
+// `position` is server-managed (G-12). There is no task status `archived`:
+// an archived task keeps its status and has `archivedAt` set (G-06).
+// CHECK constraints in the migration SQL:
+// - status IN TASK_STATUSES, priority IN TASK_PRIORITIES;
+// - labels IS NOT NULL.
+model Task {
+  id          String    @id @default(uuid()) @db.Uuid
+  ownerId     String    @map("owner_id") @db.Uuid
+  projectId   String?   @map("project_id") @db.Uuid
+  project     Project?  @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  title       String    @db.VarChar(200)
+  description String?
+  status      String    @default("todo") @db.VarChar(16)
+  priority    String    @default("medium") @db.VarChar(16)
+  dueDate     DateTime? @map("due_date") @db.Date
+  labels      String[]  @default([])
+  position    Float
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  archivedAt  DateTime? @map("archived_at") @db.Timestamptz(3)
+
+  // Lists: owner scope, archived excluded, default sort `updatedAt desc` (G-03, G-06).
+  @@index([ownerId, archivedAt, updatedAt])
+  // Project filter and the G-12 position lookup (max position in a scope).
+  @@index([ownerId, projectId, position])
+  // The foreign key: RESTRICT checks and project-scoped reads.
+  @@index([projectId])
+  @@map("tasks")
 }
