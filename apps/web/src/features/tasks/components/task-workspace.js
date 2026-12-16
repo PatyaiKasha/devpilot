@@ -11,7 +11,7 @@ import { useToast } from '../../../components/toast/toast-provider.js';
 import { useApiResource } from '../../../hooks/use-api-resource.js';
 import { clearFilters, DEFAULT_LIST_PARAMS, hasFilters, parseListParams, toRouterQuery } from '../task-list-query.js';
 import { changeTaskStatus, listTasks, updateTask } from '../tasks-api.js';
-import { useTaskProjects } from '../use-task-projects.js';
+import { useProjectChoices } from '../../projects/use-project-choices.js';
 
 import { TaskArchiveDialog } from './task-archive-dialog.js';
 import { TaskListToolbar } from './task-list-toolbar.js';
@@ -37,7 +37,7 @@ export function TaskWorkspace({ pathname, projectId, canCreate = true, header })
   // Wait for the router: before hydration a static page has no query.
   const key = router.isReady ? JSON.stringify(params) : null;
   const list = useApiResource(key, (signal) => listTasks(params, { signal }));
-  const projects = useTaskProjects();
+  const projects = useProjectChoices();
   const [panel, setPanel] = useState(null);
   const [archiving, setArchiving] = useState(null);
   const [pendingIds, setPendingIds] = useState(() => new Set());

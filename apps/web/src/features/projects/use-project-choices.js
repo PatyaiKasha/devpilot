@@ -1,19 +1,20 @@
 import { PAGINATION } from '@devpilot/contracts';
 
 import { useApiResource } from '../../hooks/use-api-resource.js';
-import { listProjects } from '../projects/projects-api.js';
+
+import { listProjects } from './projects-api.js';
 
 /**
- * The projects a Tasks screen needs, to name each task's project and to
- * offer projects in the filter and the form: one page of the largest size
+ * The projects a list screen (Tasks, Knowledge) needs, to name each item's
+ * project and to offer projects in the filter and the form: one page of the largest size
  * (contract §4), active and archived, by name. In a workspace with more
- * projects, a task of a project past that page shows without its name.
+ * projects, an item of a project past that page shows without its name.
  *
  * Returns `{ status, projects, byId, activeProjects, error, reload }`;
  * `projects` is empty until loaded. `enabled = false` waits.
  */
-export function useTaskProjects({ enabled = true } = {}) {
-  const resource = useApiResource(enabled ? 'task-projects' : null, (signal) =>
+export function useProjectChoices({ enabled = true } = {}) {
+  const resource = useApiResource(enabled ? 'project-choices' : null, (signal) =>
     listProjects(
       { status: 'all', sortBy: 'name', sortOrder: 'asc', page: 1, pageSize: PAGINATION.MAX_PAGE_SIZE },
       { signal },

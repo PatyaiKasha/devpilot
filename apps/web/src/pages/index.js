@@ -13,7 +13,7 @@ import { TaskSummaryList } from '../features/overview/components/task-summary-li
 import { TasksByStatus } from '../features/overview/components/tasks-by-status.js';
 import { getOverview } from '../features/overview/overview-api.js';
 import { ACTIVE_PROJECTS_HREF, isFirstUse, OPEN_TASKS_HREF } from '../features/overview/overview-links.js';
-import { useTaskProjects } from '../features/tasks/use-task-projects.js';
+import { useProjectChoices } from '../features/projects/use-project-choices.js';
 import { useApiResource } from '../hooks/use-api-resource.js';
 
 /**
@@ -24,7 +24,7 @@ import { useApiResource } from '../hooks/use-api-resource.js';
 export default function OverviewPage() {
   const overview = useApiResource('overview', (signal) => getOverview({}, { signal }));
   // Names the project of each listed task; the Overview works without them.
-  const projects = useTaskProjects({ enabled: overview.status === 'success' && !isFirstUse(overview.data) });
+  const projects = useProjectChoices({ enabled: overview.status === 'success' && !isFirstUse(overview.data) });
 
   return (
     <>
