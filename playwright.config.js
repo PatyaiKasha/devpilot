@@ -28,7 +28,17 @@ export default defineConfig({
     baseURL: WEB_ORIGIN,
     trace: 'retain-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] }, testIgnore: /overview\.spec\.js$/ },
+    // The Overview counts every record of the E2E actor: its journey compares
+    // counts before and after, so it runs once the other specs are done writing.
+    {
+      name: 'overview',
+      use: { ...devices['Desktop Chrome'] },
+      testMatch: /overview\.spec\.js$/,
+      dependencies: ['chromium'],
+    },
+  ],
   webServer: [
     {
       name: 'api',
