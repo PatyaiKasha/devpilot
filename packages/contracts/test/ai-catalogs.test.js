@@ -404,6 +404,7 @@ describe('createAiModelInputSchema', () => {
     ['NaN price', { outputPricePerMillion: Number.NaN }],
     ['infinite price', { outputPricePerMillion: Number.POSITIVE_INFINITY }],
     ['7 decimal places (G-18)', { inputPricePerMillion: 0.1234567 }],
+    ['a float sum with a binary tail (G-18)', { inputPricePerMillion: 0.1 + 0.2 }],
     ['a tiny price in exponent form (G-18)', { outputPricePerMillion: 1e-7 }],
     ['price over 99,999,999.999999 (G-18)', { inputPricePerMillion: 100_000_000 }],
     ['zero contextWindow', { contextWindow: 0 }],
