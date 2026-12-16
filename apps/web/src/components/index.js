@@ -9,6 +9,7 @@ export { ConfirmationDialog } from './dialog/confirmation-dialog.js';
 export { Dialog } from './dialog/dialog.js';
 export { EmptyState } from './empty-state/empty-state.js';
 export { ErrorState } from './error-state/error-state.js';
+export { Checkbox } from './form/checkbox.js';
 export { Input } from './form/input.js';
 export { SearchInput } from './form/search-input.js';
 export { Select } from './form/select.js';
