@@ -3,17 +3,31 @@
 // reload. Runs against a production build (see playwright.config.js).
 import { expect, test } from '@playwright/test';
 
-const PROJECT_ID = '00000000-0000-4000-8000-00000000abcd';
+import { API_BASE_URL } from './servers.js';
 
-/** Every MVP route (MVP plan §7) and the title of its page. */
+// The project pages load their project from the API, so the smoke test
+// creates one (a unique name: the `_test` database is shared between runs).
+const PROJECT_NAME = `Smoke project ${Date.now()}`;
+let projectId;
+
+test.beforeAll(async ({ request }) => {
+  const response = await request.post(`${API_BASE_URL}/projects`, { data: { name: PROJECT_NAME } });
+  expect(response.status()).toBe(201);
+  projectId = (await response.json()).data.id;
+});
+
+/**
+ * Every MVP route (MVP plan §7): its path, its <h1> and its document title
+ * (default: the <h1>). `{id}` stands for the project created above.
+ */
 const ROUTES = [
   ['/', 'Overview'],
   ['/projects', 'Projects'],
   ['/projects/new', 'New project'],
-  [`/projects/${PROJECT_ID}`, 'Project'],
-  [`/projects/${PROJECT_ID}/tasks`, 'Project tasks'],
-  [`/projects/${PROJECT_ID}/knowledge`, 'Project knowledge'],
-  [`/projects/${PROJECT_ID}/settings`, 'Project settings'],
+  ['/projects/{id}', PROJECT_NAME],
+  ['/projects/{id}/tasks', 'Project tasks'],
+  ['/projects/{id}/knowledge', 'Project knowledge'],
+  ['/projects/{id}/settings', 'Project settings', `Settings · ${PROJECT_NAME}`],
   ['/tasks', 'Tasks'],
   ['/agents', 'Agents'],
   ['/models', 'AI Models'],
@@ -42,14 +56,14 @@ function collectErrors(page) {
   return errors;
 }
 
-for (const [path, title] of ROUTES) {
-  test(`renders ${path} inside the shell`, async ({ page }) => {
+for (const [route, heading, title = heading] of ROUTES) {
+  test(`renders ${route} inside the shell`, async ({ page }) => {
     const errors = collectErrors(page);
-    const response = await page.goto(path);
+    const response = await page.goto(route.replace('{id}', projectId));
     expect(response?.status()).toBe(200);
 
     await expect(page).toHaveTitle(`${title} · DevPilot`);
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(heading);
     await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toBeVisible();
     await expect(page.getByRole('main')).toBeVisible();

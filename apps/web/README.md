@@ -8,7 +8,7 @@ The DevPilot web app: Next.js **Pages Router** (`src/pages`, no `app/` directory
 pnpm --filter @devpilot/web dev     # http://localhost:3000
 pnpm --filter @devpilot/web build   # production build; needs NEXT_PUBLIC_API_BASE_URL
 pnpm --filter @devpilot/web start
-pnpm --filter @devpilot/web test    # Vitest: configuration, .env loading, design tokens, contrast, components, navigation, preferences, pages and the API client
+pnpm --filter @devpilot/web test    # Vitest: configuration, .env loading, design tokens, contrast, components, navigation, preferences, pages, the API client and the Projects screens
 ```
 
 ## Configuration
@@ -37,6 +37,7 @@ Core UI components live in `src/components/<name>/` (one folder per component fa
 | Component | Notes |
 |---|---|
 | `Button` | `variant`: `primary`, `secondary` (default), `ghost`, `danger`; `size`: `md`, `sm`; `loading` disables it and sets `aria-busy`. `type` defaults to `button`. |
+| `ButtonLink` | A Next.js `Link` styled as a Button (`variant`, `size`): use it for navigation such as "New project", and Button for actions. |
 | `IconButton` | Icon only; `label` is required (accessible name and tooltip). Default variant `ghost`. |
 | `Badge`, `StatusIndicator` | `tone`: `neutral`, `accent`, `success`, `warning`, `danger`, `info`. StatusIndicator always shows its text label next to the dot. |
 | `Input`, `Textarea`, `Select` | `label` is required; `hint` and `error` are linked with `aria-describedby`; `error` sets `aria-invalid`. Select takes `options` (`[{ value, label, disabled? }]`) and an optional `placeholder`. |
@@ -45,6 +46,7 @@ Core UI components live in `src/components/<name>/` (one folder per component fa
 | `EmptyState` | Title, description, optional icon and action; `headingLevel` defaults to 2. |
 | `Skeleton` | `text` (with `lines`), `block` or `circle`; hidden from assistive technology, so mark the loading region with `aria-busy`. |
 | `ToastProvider`, `useToast` | Mounted in `_app.js`. `show({ title, description?, tone?, duration? })` returns an id; `dismiss(id)`. Toasts sit in a polite live region, auto-dismiss after 5 s and pause on hover or focus; `danger` toasts are alerts and stay until dismissed. |
+| `Pagination` | Previous / Next and "Page X of Y" for a list `meta`; renders nothing on a single page. `onPageChange(page)`. |
 | `PageHeader` | The page's `<h1>` with optional `description`, `actions` and `breadcrumbs`. |
 | `AppShell` | Mounted in `_app.js` around every page: Sidebar, Topbar and `<main id="main-content">`, with a "Skip to content" link first. Props: `navigation`, `currentPath`, `breadcrumbs`, `topbarActions`. |
 | `Sidebar` | Collapsible primary navigation. The current page's item has `aria-current="page"`, the item above a nested page `aria-current="true"`. Collapsed it shows icons only; labels stay the accessible names and become tooltips. |
@@ -67,11 +69,32 @@ Core UI components live in `src/components/<name>/` (one folder per component fa
 
 - **Routes.** `src/navigation/navigation.js` holds the sidebar (`NAVIGATION`: MVP routes only, MVP plan §7, grouped as in Blueprint §4) and the breadcrumb trail of each page pattern (`breadcrumbsFor(pathname, query)`). Add a page there when you add a route.
 - **Pages.** Every MVP route has a page in `src/pages`. Pages whose feature is not built yet render `PlaceholderPage` (`src/layouts/`): a title and an empty state, no actions. Unknown paths render `404.js` inside the shell.
+- **Features.** A built feature lives in `src/features/<name>/` (MVP plan §5.3): its API calls, helpers and components. Pages compose them.
 - **Preferences.** `src/preferences/preferences.js` defines the theme (`data-theme`: `system`, `light`, `dark`) and sidebar (`data-sidebar`: `expanded`, `collapsed`) preferences. Each is stored in `localStorage` (`devpilot.theme`, `devpilot.sidebar`) and mirrored as an attribute on `<html>` that CSS reads. An inline script in `_document.js` applies the stored values before the first paint, so a reload shows them without a flash; read and change them in components with `usePreference()`.
 
 Keyboard focus is shown by the global `:focus-visible` ring (`globals.css`). An open modal dialog makes everything outside it inert, toasts included: report a failure of an action started in a dialog inside the dialog, not with a toast.
 
 Component tests use Testing Library in jsdom (`// @vitest-environment jsdom` at the top of the file). jsdom has no `HTMLDialogElement.showModal()`; `test/setup.js` adds a minimal shim, so the browser's own focus trapping and Escape handling are not covered by these tests.
+
+## Loading data
+
+`useApiResource(key, load)` (`src/hooks/`) loads server data for a page: `load(signal)` runs for each `key` (a string; `null` waits, for example until `router.isReady`), the request of a previous key is aborted and its result never shown. It returns `{ status: 'loading' | 'success' | 'error', data, error, reload, setData }`. There is no client cache or global store (MVP plan §5.4): after a mutation, put the returned resource in with `setData`, or `reload()`.
+
+## Projects (S1)
+
+`src/features/projects/` implements contract §8.1 on four pages:
+
+| Route | Page |
+|---|---|
+| `/projects` | List: search (`q`, applied 300 ms after typing or on Enter), status filter (`active` by default, `archived`, `all`), sort (`name`, `createdAt`, `updatedAt` in both orders), pagination. The state is the URL query (`project-list-query.js`): defaults are left out, invalid values fall back to the default. Empty states: first use, no search match, empty archive, a page past the end. |
+| `/projects/new` | Create form. On success, the project page opens. |
+| `/projects/[projectId]` | Overview: description, status, tech stack, repository, instructions, dates. An archived project shows a notice with Restore. |
+| `/projects/[projectId]/settings` | Edit form (sends only the changed fields) and Archive / Restore. An archived project's form is read-only until it is restored (G-07). |
+
+- **Form.** `project-form-values.js` validates with the contract's `createProjectInputSchema`, so the form accepts exactly what the API accepts; messages are written per field. Tech stack is one comma-separated input. A `VALIDATION_ERROR` from the API marks the fields in `details[].field`; other failures show with their request ID.
+- **Archive and restore** need confirmation. `ALREADY_ARCHIVED` / `NOT_ARCHIVED` mean the page was out of date: it reloads the project and says so in a toast. Other failures stay in the dialog.
+- **Not here (contract §8.1 has no such parameter):** technology filter, grid view, sort by status, and choosing a status on create; Blueprint §6.2 lists them. Recent tasks on the overview come with S2/S3.
+- **Tests.** `test/projects/` runs the pages against an in-memory fake of the six endpoints (`fake-projects-api.js`) behind a fake `fetch`, through the real API client and response schemas. A `RouterContext` provider lets `next/link` fill `[projectId]` as in the app.
 
 ## Lint
 
