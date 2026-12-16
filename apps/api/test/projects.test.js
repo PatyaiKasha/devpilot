@@ -178,6 +178,24 @@ describe.skipIf(!TEST_DATABASE_URL)('Projects API', () => {
       expect(empty.meta).toEqual({ page: 5, pageSize: 2, totalItems: 3, totalPages: 2 });
     });
 
+    it('pages through equal sort values without overlaps or gaps', async () => {
+      const ids = [];
+      for (let index = 0; index < 5; index += 1) ids.push((await createProject({ name: `Tie ${index}` })).id);
+      await db.project.updateMany({
+        where: { id: { in: ids } },
+        data: { updatedAt: new Date('2026-12-01T10:00:00.000Z') },
+      });
+
+      const seen = [];
+      for (const page of [1, 2, 3]) {
+        const body = await list(`?page=${page}&pageSize=2`);
+        expect(body.meta).toEqual({ page, pageSize: 2, totalItems: 5, totalPages: 3 });
+        seen.push(...body.data.map((p) => p.id));
+      }
+      // `id` breaks the tie in the sort order (UUIDs compare like lowercase hex).
+      expect(seen).toEqual(ids.toSorted().toReversed());
+    });
+
     it.each(['?status=deleted', '?sortBy=status', '?sortOrder=up', '?page=0', '?pageSize=101', '?ownerId=x'])(
       'rejects %s with 400 VALIDATION_ERROR',
       async (query) => {
