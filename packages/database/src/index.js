@@ -10,3 +10,4 @@ export {
   SAMPLE_AI_PROVIDERS,
   SAMPLE_AI_PROVIDER_IDS,
 } from './seed/ai-models.js';
+export { SAMPLE_KNOWLEDGE_DOCUMENTS, SAMPLE_KNOWLEDGE_DOCUMENT_IDS } from './seed/knowledge.js';
