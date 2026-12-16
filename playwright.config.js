@@ -10,6 +10,14 @@ import { API_BASE_URL, API_ORIGIN, API_PORT, WEB_ORIGIN, WEB_PORT } from './e2e/
 
 const CI = Boolean(process.env.CI);
 
+const E2E_DATABASE_URL =
+  process.env.TEST_DATABASE_URL ||
+  process.env.DATABASE_URL ||
+  'postgresql://devpilot:devpilot@localhost:5432/devpilot_test';
+if (!new URL(E2E_DATABASE_URL).pathname.endsWith('_test')) {
+  throw new Error('E2E tests need a database whose name ends in _test (TEST_DATABASE_URL)');
+}
+
 export default defineConfig({
   testDir: 'e2e',
   fullyParallel: true,
@@ -35,6 +43,8 @@ export default defineConfig({
         LOG_LEVEL: 'warn',
         WEB_ORIGIN,
         DEV_AUTH_ACTOR_ID: '00000000-0000-4000-8000-000000000001',
+        // A `_test` database (run `pnpm db:reset:test` first); never the development one.
+        DATABASE_URL: E2E_DATABASE_URL,
       },
     },
     {

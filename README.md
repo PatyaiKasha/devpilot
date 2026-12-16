@@ -59,10 +59,11 @@ Workspaces are added by their S0 issues. A folder appears when its issue is impl
 | Layer | Tool | Where | Database |
 |---|---|---|---|
 | Unit, contract, API integration | Vitest | `packages/*/test`, `apps/*/test`, `test/` | `devpilot_test` |
-| End-to-end | Playwright | `e2e/` | none yet (from S1: `devpilot_test`) |
+| End-to-end | Playwright | `e2e/` | `devpilot_test` (run `pnpm db:reset:test` first) |
 
 API tests run the Fastify app in-process (`app.inject`); they cover 401, 404 for
-unknown routes, the error envelope and the request ID. The E2E smoke tests run
+unknown routes, the error envelope, the request ID and, against `devpilot_test`,
+the business endpoints (each test file scopes its records to its own actor). The E2E smoke tests run
 the real processes: `playwright.config.js` starts the API on port 4100 and a
 production build of the web app on port 3100, so a running `pnpm dev` is left
 alone. Install the browser once with `pnpm exec playwright install chromium`.
@@ -80,7 +81,8 @@ whose name does not end in `_test`.
 2. **Migrate and reset:** `pnpm db:reset:test` drops everything in
    `devpilot_test` and applies all committed migrations. Database test suites
    do the same before they run, so the database always matches the migrations
-   of the current branch.
+   of the current branch. API test suites only apply pending migrations
+   (`prisma migrate deploy`), never wipe.
 3. **Data:** each test creates the records it needs. Tests never rely on data
    left by another test or on seed data.
 4. **After a schema change:** add the migration (`pnpm db:migrate`), then run

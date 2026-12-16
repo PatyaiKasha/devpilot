@@ -1,7 +1,9 @@
+import { createDbClient } from '@devpilot/database';
 import Fastify, { LogController } from 'fastify';
 
 import { createAuthAdapter } from './auth/auth-adapter.js';
 import corsPlugin from './plugins/cors-plugin.js';
+import databasePlugin, { databaseReadinessCheck } from './plugins/database-plugin.js';
 import errorHandlerPlugin from './plugins/error-handler-plugin.js';
 import openapiPlugin from './plugins/openapi-plugin.js';
 import requestContextPlugin, { genReqId } from './plugins/request-context-plugin.js';
@@ -32,7 +34,10 @@ export function loggerOptions(config) {
  * @param {object} options
  * @param {ReturnType<import('./config/env.js').loadConfig>} options.config
  * @param {object|boolean} [options.logger] Overrides the logger built from config.
- * @param {Array<() => Promise<unknown>>} [options.readinessChecks]
+ * @param {ReturnType<typeof createDbClient>} [options.db] The database client;
+ *   by default one for `config.databaseUrl`. The app disconnects it on close.
+ * @param {Array<() => Promise<unknown>>} [options.readinessChecks] Default: the
+ *   database check.
  * @param {import('./auth/auth-adapter.js').AuthAdapter} [options.authAdapter]
  *   Overrides the adapter chosen from config (tests). Without it,
  *   `createAuthAdapter` throws `ConfigError` when no adapter is allowed.
@@ -42,7 +47,8 @@ export function loggerOptions(config) {
 export async function buildApp({
   config,
   logger,
-  readinessChecks = [],
+  db = createDbClient({ connectionString: config.databaseUrl }),
+  readinessChecks = [databaseReadinessCheck(db)],
   authAdapter = createAuthAdapter(config),
   apiModules,
 }) {
@@ -58,6 +64,7 @@ export async function buildApp({
   await app.register(requestContextPlugin);
   await app.register(corsPlugin, { origins: config.corsOrigins });
   await app.register(zodPlugin);
+  await app.register(databasePlugin, { db });
   await app.register(openapiPlugin, { prefix: API_PREFIX, expose: !config.isProduction });
 
   await app.register(healthRoutes, { readinessChecks });

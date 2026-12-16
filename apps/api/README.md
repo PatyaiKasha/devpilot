@@ -22,6 +22,7 @@ pnpm --filter @devpilot/api openapi [file]  # write the OpenAPI document (defaul
 | `API_PORT` | `4000` | `0` picks a free port |
 | `LOG_LEVEL` | `info` | pino levels, or `silent` |
 | `WEB_ORIGIN` | empty | CORS allowlist: comma-separated origins (`https://host[:port]`, no path). Empty allows no cross-origin access. |
+| `DATABASE_URL` | none | **Required.** `postgresql://` URL of the database. The client connects on the first query. |
 | `DEV_AUTH_ACTOR_ID` | none | UUID of the fixed actor of the development auth adapter. Required in `development` and `test`. |
 
 ## Behaviour
@@ -47,5 +48,8 @@ pnpm --filter @devpilot/api openapi [file]  # write the OpenAPI document (defaul
   - Until DG-5 the only adapter is the **development adapter** (`src/auth/dev-auth-adapter.js`): every request is the actor from `DEV_AUTH_ACTOR_ID`, whatever its headers.
   - It runs only when `NODE_ENV` is `development` or `test`. With `NODE_ENV=production` the API **refuses to start** (exit code 1). The real adapter (S8) replaces it in `src/auth/auth-adapter.js` without changing routes or services.
 - **IDs** (ADR-001). Before a query, path and reference IDs go through `src/common/ids.js`: `requireResourceId(id)` gives `404 RESOURCE_NOT_FOUND`; `requireReferenceId(id, notFound)` throws the field's own unknown-reference error (`PROJECT_NOT_FOUND`, `INVALID_REFERENCE`, …). A malformed ID never yields 400 and never reaches PostgreSQL.
-- **Health.** `GET /health/live` and `GET /health/ready` answer `{ "status": "ok" }`. Readiness runs the checks passed to `buildApp({ readinessChecks })` and answers `503 { "status": "unavailable" }` without details when one fails. They are operational endpoints, not part of the business API, so they use no envelope and need no auth.
+- **Database** (`src/plugins/database-plugin.js`). `buildApp({ db })` takes a client from `@devpilot/database` (default: one for `DATABASE_URL`), exposes it as `app.db` to route modules, and disconnects it on close. Only repositories use it; Prisma records are mapped to DTOs before they leave the service (architecture §8.5).
+- **Modules** (`src/modules/<name>/`): `<name>.routes.js` (schemas from `@devpilot/contracts`, thin handlers), `<name>.service.js` (use cases and rules, receives the actor), `<name>.repository.js` (Prisma, every query scoped by `ownerId`), `<name>.mapper.js`, `<name>.errors.js`.
+  - **Projects** (contract §8.1): list (`status` default `active`, `q` on name or description, sort, pagination), create, get, PATCH, archive, restore. PATCH on an archived project and a repeated archive answer `409 ALREADY_ARCHIVED`, a repeated restore `409 NOT_ARCHIVED` (G-07, §12); lifecycle writes are conditional on the current status, so a retry never rewrites timestamps.
+- **Health.** `GET /health/live` and `GET /health/ready` answer `{ "status": "ok" }`. Readiness runs the checks passed to `buildApp({ readinessChecks })` (default: one `SELECT 1` against the database) and answers `503 { "status": "unavailable" }` without details when one fails. They are operational endpoints, not part of the business API, so they use no envelope and need no auth.
 - **CORS.** `@fastify/cors` with the `WEB_ORIGIN` allowlist; `X-Request-Id` is an allowed and exposed header.
