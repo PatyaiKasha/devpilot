@@ -13,8 +13,10 @@
 // - Relations toward user content use onDelete: Restrict.
 
 generator client {
-  provider = "prisma-client-js"
-  output   = "../generated/client"
+  provider        = "prisma-client-js"
+  output          = "../generated/client"
+  // The partial unique index on ai_models (at most one preferred model).
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
@@ -75,4 +77,76 @@ model Task {
   // The foreign key: RESTRICT checks and project-scoped reads.
   @@index([projectId])
   @@map("tasks")
+}
+
+// AI Tools (architecture §6.3, §8.1, contract §7.3): a registry of tools the
+// user tracks. `isEnabled` is a registry preference, never a connection
+// state; no API keys or secrets are stored. No delete in v1.
+// CHECK constraint in the migration SQL: category IN AI_TOOL_CATEGORIES.
+model AiTool {
+  id          String   @id @default(uuid()) @db.Uuid
+  ownerId     String   @map("owner_id") @db.Uuid
+  name        String   @db.VarChar(100)
+  description String?
+  websiteUrl  String?  @map("website_url")
+  category    String   @db.VarChar(32)
+  notes       String?
+  isEnabled   Boolean  @default(true) @map("is_enabled")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  // Lists: owner scope, category / enabled filters, default sort `updatedAt desc` (G-03).
+  @@index([ownerId, updatedAt])
+  @@map("ai_tools")
+}
+
+// AI Providers (architecture §6.4, §8.1, contract §7.4): catalog data only,
+// not a connection or credential record. No delete in v1 (models reference
+// them through a RESTRICT foreign key).
+model AiProvider {
+  id         String    @id @default(uuid()) @db.Uuid
+  ownerId    String    @map("owner_id") @db.Uuid
+  name       String    @db.VarChar(100)
+  websiteUrl String?   @map("website_url")
+  notes      String?
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  models     AiModel[]
+
+  @@index([ownerId, updatedAt])
+  @@map("ai_providers")
+}
+
+// AI Models (architecture §6.4, §8.1, contract §7.5). Prices, capabilities
+// and context window are user-maintained metadata; a null price means
+// unknown, never zero. At most one preferred model per owner: the partial
+// unique index backs the transactional switch in the API.
+// CHECK constraints in the migration SQL:
+// - input/output price >= 0, context_window > 0;
+// - currency ~ '^[A-Z]{3}$' (G-15);
+// - capabilities IS NOT NULL.
+model AiModel {
+  id                    String     @id @default(uuid()) @db.Uuid
+  ownerId               String     @map("owner_id") @db.Uuid
+  providerId            String     @map("provider_id") @db.Uuid
+  provider              AiProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  name                  String     @db.VarChar(120)
+  modelKey              String?    @map("model_key") @db.VarChar(120)
+  description           String?
+  capabilities          String[]   @default([])
+  contextWindow         Int?       @map("context_window")
+  inputPricePerMillion  Decimal?   @map("input_price_per_million") @db.Decimal(14, 6)
+  outputPricePerMillion Decimal?   @map("output_price_per_million") @db.Decimal(14, 6)
+  currency              String     @default("USD") @db.Char(3)
+  notes                 String?
+  isPreferred           Boolean    @default(false) @map("is_preferred")
+  createdAt             DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  // Owner scope with the provider filter; also serves the foreign key.
+  @@index([ownerId, providerId])
+  @@index([ownerId, updatedAt])
+  // Architecture §8.3: at most one preferred model per owner.
+  @@unique([ownerId], map: "ai_models_one_preferred_per_owner_key", where: { isPreferred: true })
+  @@map("ai_models")
 }
