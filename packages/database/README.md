@@ -24,11 +24,11 @@ const db = createDbClient(); // uses DATABASE_URL
 
 | Path | Contents |
 |---|---|
-| `prisma/schema.prisma` | Datasource, generator, the conventions every model follows, and the models: `Project` (S1, issue #19), `Task` (S2, issue #24), `AiTool`, `AiProvider`, `AiModel` (S4, issue #33). |
+| `prisma/schema.prisma` | Datasource, generator, the conventions every model follows, and the models: `Project` (S1, issue #19), `Task` (S2, issue #24), `AiTool`, `AiProvider`, `AiModel` (S4, issue #33), `KnowledgeDocument` (S5, issue #40). |
 | `prisma/migrations/` | Committed migrations. CHECK constraints are hand-written at the end of the generated SQL. |
 | `prisma.config.js` | Prisma CLI config: schema and migrations paths, seed command, `DIRECT_URL` → `DATABASE_URL`. Loads the root `.env` if present. |
 | `src/client.js` | `createDbClient({ connectionString?, log? })` |
-| `src/seed/` | `runSeeds(db, seeds, { ownerId })`, the seed registry and the seeds, in run order: `projects.js` (4 sample projects, one archived), `tasks.js` (11 sample tasks over every status, global and project tasks, one archived), `ai-tools.js` (7 sample tools, one per category, one disabled), `ai-models.js` (3 providers, 3 models; seeded as `ai-providers` then `ai-models`) |
+| `src/seed/` | `runSeeds(db, seeds, { ownerId })`, the seed registry and the seeds, in run order: `projects.js` (4 sample projects, one archived), `tasks.js` (11 sample tasks over every status, global and project tasks, one archived), `ai-tools.js` (7 sample tools, one per category, one disabled), `ai-models.js` (3 providers, 3 models; seeded as `ai-providers` then `ai-models`), `knowledge.js` (10 sample documents, one per category, global and project documents, one archived; seeded as `knowledge-documents`) |
 | `src/testing.js` | `@devpilot/database/testing`: `resetTestDatabase()`, `assertTestDatabaseUrl()`, `getTestDatabaseUrl()` |
 | `../../compose.yaml` | PostgreSQL 17 for local development; creates `devpilot` and `devpilot_test` |
 
@@ -57,10 +57,11 @@ volume is first initialized. If your volume predates it, run
 - Seeds are `{ name, run(db, { ownerId }) }` modules in `src/seed/`: repeatable (upsert by fixed UUIDs; a re-run never overwrites records edited since), starter/reference records only, never real secrets.
 - Seeded records belong to `SEED_OWNER_ID`, else `DEV_AUTH_ACTOR_ID` (the development actor, so the API shows them). The seed refuses to run without a UUID owner.
 - `tech_stack` and `labels` are `NOT NULL` through a CHECK constraint: Prisma maps `String[]` to a nullable column, and a CHECK keeps `migrate dev` free of drift.
+- `knowledge_documents` stores no `scope`: the DTO mapper derives it from `project_id` (`null` → `global`). `content` is Markdown source, stored as-is (the 100,000-character limit is in `@devpilot/contracts`; rendering sanitizes it). `tags` is `NOT NULL` through a CHECK like `labels`.
 - `capabilities` is `NOT NULL` the same way. Model prices are `NUMERIC(14,6)` (`Decimal` in Prisma): `null` means unknown, never zero. Sample models leave prices and `context_window` null: the seed never invents pricing.
 - At most one preferred model per owner: a partial unique index declared in the schema (`@@unique(..., where: ...)`, preview feature `partialIndexes`), so `migrate dev` stays free of drift. No sample model is preferred, so a re-seed never collides with the user's choice.
 - `tasks.due_date` is a `DATE` (`@db.Date`): Prisma reads and writes it as UTC midnight, so convert with `YYYY-MM-DD` + `T00:00:00.000Z`, never through local time.
-- Tests that seed or delete the sample records (fixed IDs) live in `test/seed-database.test.js` only: test files run in parallel, and tasks reference projects (models reference providers) through RESTRICT foreign keys.
+- Tests that seed or delete the sample records (fixed IDs) live in `test/seed-database.test.js` only: test files run in parallel, and tasks and knowledge documents reference projects (models reference providers) through RESTRICT foreign keys.
 - Test resets refuse any database whose name does not end in `_test`.
 
 ## Tests
