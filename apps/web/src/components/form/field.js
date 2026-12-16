@@ -8,8 +8,10 @@ import styles from './form.module.css';
  * Label, control, hint and error for one form control. Used by Input,
  * Textarea and Select: `children(controlProps)` renders the control with the
  * id, `aria-describedby`, `aria-invalid` and `required` wired up.
+ * `hideLabel` keeps the label for assistive technology only, for a control
+ * whose purpose the layout already shows (e.g. a status select in a table row).
  */
-export function Field({ id, label, hint, error, required, className, children }) {
+export function Field({ id, label, hideLabel = false, hint, error, required, className, children }) {
   const generatedId = useId();
   const controlId = id ?? generatedId;
   const hintId = hint ? `${controlId}-hint` : undefined;
@@ -18,7 +20,7 @@ export function Field({ id, label, hint, error, required, className, children })
 
   return (
     <div className={classNames(styles.field, className)}>
-      <label className={styles.label} htmlFor={controlId}>
+      <label className={classNames(styles.label, hideLabel && styles.visuallyHidden)} htmlFor={controlId}>
         {label}
         {required ? (
           <span className={styles.required} aria-hidden="true">

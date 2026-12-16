@@ -43,6 +43,12 @@ describe.each([
     expect(screen.getByRole(role, { name: 'Name' }).required).toBe(true);
   });
 
+  it('keeps a hidden label as the accessible name', () => {
+    render(renderControl({ label: 'Status of “One”', hideLabel: true }));
+    const control = screen.getByRole(role, { name: 'Status of “One”' });
+    expect(document.querySelector(`label[for="${control.id}"]`).className).toMatch(/visuallyHidden/);
+  });
+
   it('gives each instance its own id', () => {
     render(
       <>

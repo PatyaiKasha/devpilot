@@ -10,6 +10,7 @@ import styles from './form.module.css';
 export function Select({
   id,
   label,
+  hideLabel,
   hint,
   error,
   required,
@@ -21,7 +22,7 @@ export function Select({
   ...props
 }) {
   return (
-    <Field id={id} label={label} hint={hint} error={error} required={required} className={className}>
+    <Field id={id} label={label} hideLabel={hideLabel} hint={hint} error={error} required={required} className={className}>
       {(controlProps) => (
         <span className={styles.selectWrapper}>
           <select

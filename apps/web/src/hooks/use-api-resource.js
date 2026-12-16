@@ -13,7 +13,8 @@ import { useCallback, useEffect, useEffectEvent, useState } from 'react';
  * - `status`: `loading`, `success` or `error`;
  * - `reload()` loads the same key again (the "Try again" button);
  * - `setData(value)` replaces the loaded data, e.g. with the project a
- *   mutation returned, without another request.
+ *   mutation returned, without another request. `setData((current) => next)`
+ *   updates it from the latest data, for changes that may overlap.
  */
 export function useApiResource(key, load) {
   const [attempt, setAttempt] = useState(0);
@@ -37,7 +38,15 @@ export function useApiResource(key, load) {
   }, [requestKey]);
 
   const reload = useCallback(() => setAttempt((value) => value + 1), []);
-  const setData = useCallback((data) => setResult((current) => ({ ...current, data, error: null })), []);
+  const setData = useCallback(
+    (data) =>
+      setResult((current) => ({
+        ...current,
+        data: typeof data === 'function' ? data(current.data) : data,
+        error: null,
+      })),
+    [],
+  );
 
   if (requestKey === null || result.requestKey !== requestKey) {
     return { status: 'loading', data: undefined, error: null, reload, setData };

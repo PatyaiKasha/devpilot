@@ -25,7 +25,7 @@ const ROUTES = [
   ['/projects', 'Projects'],
   ['/projects/new', 'New project'],
   ['/projects/{id}', PROJECT_NAME],
-  ['/projects/{id}/tasks', 'Project tasks'],
+  ['/projects/{id}/tasks', PROJECT_NAME, `Tasks · ${PROJECT_NAME}`],
   ['/projects/{id}/knowledge', 'Project knowledge'],
   ['/projects/{id}/settings', 'Project settings', `Settings · ${PROJECT_NAME}`],
   ['/tasks', 'Tasks'],
