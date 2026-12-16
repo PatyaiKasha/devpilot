@@ -25,6 +25,7 @@ import { idSchema, paginationQuerySchema, listResponseSchema, ERROR_CODES, TASK_
 |---|---|
 | `projects/project.schema.js` (S1, #18) | `projectSchema` (DTO), `createProjectInputSchema`, `updateProjectInputSchema`, `listProjectsQuerySchema`, `projectIdParamsSchema`, `projectResponseSchema`, `projectListResponseSchema`, `PROJECT_LIMITS`, `PROJECT_SORT_FIELDS`, `PROJECT_STATUS_FILTERS` |
 | `tasks/task.schema.js` (S2, #23) | `taskSchema` (DTO), `createTaskInputSchema`, `updateTaskInputSchema`, `updateTaskStatusInputSchema`, `listTasksQuerySchema`, `taskIdParamsSchema`, `taskResponseSchema`, `taskListResponseSchema`, `TASK_LIMITS`, `TASK_SORT_FIELDS` |
+| `overview/overview.schema.js` (S3, #28) | `overviewQuerySchema` (`recentProjectsLimit`/`recentTasksLimit`, 1–10, default 5), `overviewSchema` (full Project/Task DTOs, G-01), `overviewMetricsSchema`, `tasksByStatusSchema` (all five statuses in enum order, G-13), `buildTasksByStatus()`, `overviewResponseSchema`, `OVERVIEW_LIMITS` |
 
 Request schemas trim and normalize (the parsed value is what the service stores); response schemas only check the stored shape, so they convert cleanly to OpenAPI. Other resources are added by their slices (S2–S7).
 
