@@ -256,6 +256,30 @@ describe.skipIf(!TEST_DATABASE_URL)('Tasks API', () => {
       expect(await titles('?status=todo&priority=high')).toEqual([]);
     });
 
+    it('combines every filter with a project scope, the sort and the page', async () => {
+      const { project } = await seedList();
+      await createTask({ title: 'Alpha login', projectId: project.id, priority: 'low', dueDate: '2026-12-12' });
+      await createTask({ title: 'Alpha login later', projectId: project.id, priority: 'low', dueDate: '2026-12-30' });
+      await createTask({ title: 'Alpha login global', priority: 'low', dueDate: '2026-12-12' });
+
+      const scope = `?projectId=${project.id}&status=todo&priority=low&q=alpha&dueAfter=2026-12-01&dueBefore=2026-12-20`;
+      expect(await titles(`${scope}&sortBy=dueDate&sortOrder=desc`)).toEqual(['Alpha login', 'Alpha']);
+      const second = await list(`${scope}&sortBy=dueDate&sortOrder=asc&page=2&pageSize=1`);
+      expect(second.data.map((task) => task.title)).toEqual(['Alpha login']);
+      expect(second.meta).toEqual({ page: 2, pageSize: 1, totalItems: 2, totalPages: 2 });
+    });
+
+    it('combines projectId=null with the other filters (G-09)', async () => {
+      const { project } = await seedList();
+      await createTask({ title: 'Login in project', projectId: project.id, priority: 'urgent' });
+      const done = await createTask({ title: 'Login done', priority: 'urgent' });
+      await call('PATCH', `/tasks/${done.id}/status`, { status: 'done' });
+
+      expect(await titles('?projectId=null&q=login&priority=urgent')).toEqual(['Login done', 'Beta']);
+      expect(await titles('?projectId=null&q=login&priority=urgent&status=todo')).toEqual(['Beta']);
+      expect(await titles('?projectId=null&status=in_progress')).toEqual([]);
+    });
+
     it('matches q against title or description, case-insensitively, after trimming', async () => {
       await seedList();
       expect(await titles('?q=%20Login%20')).toEqual(['Gamma login', 'Beta']);
@@ -430,6 +454,14 @@ describe.skipIf(!TEST_DATABASE_URL)('Tasks API', () => {
     ])('rejects %s with 400 VALIDATION_ERROR', async (_case, payload) => {
       const task = await createTask({ title: 'T' });
       expectError(await call('PATCH', `/tasks/${task.id}/status`, payload), 400, 'VALIDATION_ERROR');
+    });
+
+    it('changes the status of a task whose project is archived since (contract §7.2)', async () => {
+      const project = await createProject();
+      const task = await createTask({ title: 'T', projectId: project.id });
+      await db.project.update({ where: { id: project.id }, data: { status: 'archived', archivedAt: new Date() } });
+      const body = expectResponse(await call('PATCH', `/tasks/${task.id}/status`, { status: 'done' }), 200, taskResponseSchema);
+      expect(body.data).toMatchObject({ projectId: project.id, status: 'done', position: task.position });
     });
 
     it('answers 409 ALREADY_ARCHIVED for an archived task (G-07)', async () => {

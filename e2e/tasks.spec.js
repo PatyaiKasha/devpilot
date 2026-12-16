@@ -1,0 +1,96 @@
+// S2 journey (ROADMAP S2, MVP plan Epic 4): create a task in a project and a
+// global task → change a status → filter, through the real web app and API
+// (see playwright.config.js).
+import { expect, test } from '@playwright/test';
+
+import { API_BASE_URL } from './servers.js';
+
+/** Fails the test on any uncaught page error or console error. */
+function collectErrors(page) {
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(`pageerror: ${error.message}`));
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(`console: ${message.text()}`);
+  });
+  return errors;
+}
+
+/** Creates a task from the open "New task" panel. */
+async function createTask(page, { title, priority }) {
+  const panel = page.getByRole('dialog', { name: 'New task' });
+  await panel.getByLabel('Title').fill(title);
+  await panel.getByLabel('Priority').selectOption({ label: priority });
+  await panel.getByRole('button', { name: 'Create task' }).click();
+  await expect(panel).toBeHidden();
+  await expect(page.getByRole('region', { name: 'Notifications' }).getByText('Task created')).toBeVisible();
+}
+
+test('project task + global task → change status → filter', async ({ page, request }) => {
+  const errors = collectErrors(page);
+  // Unique: the `_test` database is shared between runs.
+  const stamp = Date.now();
+  const projectName = `E2E tasks ${stamp}`;
+  const projectTask = `E2E project task ${stamp}`;
+  const globalTask = `E2E global task ${stamp}`;
+
+  // The project comes from the API: the Projects screens have their own journey.
+  const created = await request.post(`${API_BASE_URL}/projects`, { data: { name: projectName } });
+  expect(created.status()).toBe(201);
+  const { id: projectId } = (await created.json()).data;
+
+  // A task in the project, from its Tasks tab: the panel preselects the project.
+  await page.goto(`/projects/${projectId}/tasks`);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(projectName);
+  await page.getByRole('button', { name: 'New task' }).click();
+  await expect(page.getByRole('dialog', { name: 'New task' }).getByLabel('Project')).toHaveValue(projectId);
+  await createTask(page, { title: projectTask, priority: 'High' });
+  await expect(page.getByRole('button', { name: projectTask, exact: true })).toBeVisible();
+
+  // A global task, from the Tasks page.
+  await page.goto('/tasks');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Tasks');
+  await page.getByRole('button', { name: 'New task' }).click();
+  await expect(page.getByRole('dialog', { name: 'New task' }).getByLabel('Project')).toHaveValue('');
+  await createTask(page, { title: globalTask, priority: 'Low' });
+
+  // Both are listed; the Project column tells them apart.
+  const search = page.getByRole('searchbox', { name: 'Search tasks' });
+  await search.fill(`task ${stamp}`);
+  await search.press('Enter');
+  const rows = page.getByRole('row');
+  const projectRow = rows.filter({ has: page.getByRole('button', { name: projectTask, exact: true }) });
+  const globalRow = rows.filter({ has: page.getByRole('button', { name: globalTask, exact: true }) });
+  await expect(projectRow.getByRole('link', { name: projectName })).toBeVisible();
+  await expect(globalRow.getByText('No project')).toBeVisible();
+
+  // Change the status in place; it survives a reload.
+  const status = page.getByLabel(`Status of “${globalTask}”`);
+  await status.selectOption({ label: 'In progress' });
+  await expect(status).toBeEnabled();
+  await expect(status).toHaveValue('in_progress');
+  await page.reload();
+  await expect(page.getByLabel(`Status of “${globalTask}”`)).toHaveValue('in_progress');
+
+  // Filter: by status, then by project scope; the filters live in the URL.
+  await page.getByLabel('Status', { exact: true }).selectOption({ label: 'In progress' });
+  await expect(page).toHaveURL(/status=in_progress/);
+  await expect(page.getByRole('button', { name: globalTask, exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: projectTask, exact: true })).toHaveCount(0);
+
+  await page.getByLabel('Project', { exact: true }).selectOption(projectId);
+  await expect(page.getByRole('heading', { name: 'No tasks match these filters' })).toBeVisible();
+  await page.getByLabel('Status', { exact: true }).selectOption({ label: 'Any status' });
+  await expect(page.getByRole('button', { name: projectTask, exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: globalTask, exact: true })).toHaveCount(0);
+
+  await page.getByLabel('Project', { exact: true }).selectOption({ label: 'No project' });
+  await expect(page).toHaveURL(/projectId=null/);
+  await expect(page.getByRole('button', { name: globalTask, exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: projectTask, exact: true })).toHaveCount(0);
+
+  // Clear filters: the search goes too.
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(page).toHaveURL(/\/tasks$/);
+  await expect(search).toHaveValue('');
+  expect(errors).toEqual([]);
+});

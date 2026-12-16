@@ -1,6 +1,7 @@
 // Unit tests of the Tasks service (architecture §6.2) with an in-memory
 // repository: reference and lifecycle rules, error codes, positions and DTO
 // mapping, no database.
+import { TASK_STATUSES } from '@devpilot/contracts';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '../src/common/errors/api-error.js';
@@ -152,6 +153,21 @@ describe('Tasks service', () => {
       expect(task).toMatchObject({ projectId: ACTIVE_PROJECT, position: 5000 });
     });
 
+    it('appends the task to the global tasks when its project is cleared', async () => {
+      const { service, repository } = setup(record({ projectId: ACTIVE_PROJECT }));
+      const task = await service.updateTask(ACTOR, TASK_ID, { projectId: null });
+      expect(repository.tx.lockProject).not.toHaveBeenCalled();
+      expect(repository.tx.nextPosition).toHaveBeenCalledWith(ACTOR.id, null);
+      expect(task).toMatchObject({ projectId: null, position: 5000 });
+    });
+
+    it('keeps the position of a global task that stays global', async () => {
+      const { service, repository } = setup();
+      const task = await service.updateTask(ACTOR, TASK_ID, { projectId: null, priority: 'high' });
+      expect(repository.tx.nextPosition).not.toHaveBeenCalled();
+      expect(task).toMatchObject({ priority: 'high', position: 1000 });
+    });
+
     it('clears the due date with null', async () => {
       const { service, repository } = setup(record({ dueDate: new Date('2026-12-31T00:00:00.000Z') }));
       expect((await service.updateTask(ACTOR, TASK_ID, { dueDate: null })).dueDate).toBeNull();
@@ -176,9 +192,28 @@ describe('Tasks service', () => {
   });
 
   describe('status and archive', () => {
-    it('changes the status, whatever the current one', async () => {
-      const { service } = setup(record({ status: 'done' }));
-      expect((await service.changeTaskStatus(ACTOR, TASK_ID, 'todo')).status).toBe('todo');
+    const TRANSITIONS = TASK_STATUSES.flatMap((from) => TASK_STATUSES.map((to) => [from, to]));
+
+    // Permissive policy (contract §8.2): every pair, the same status included.
+    it.each(TRANSITIONS)('allows %s → %s and keeps the position', async (from, to) => {
+      const { service, repository } = setup(record({ status: from, position: 3000 }));
+      const task = await service.changeTaskStatus(ACTOR, TASK_ID, to);
+      expect(repository.updateWhereActive).toHaveBeenCalledWith(ACTOR.id, TASK_ID, { status: to });
+      expect(task).toMatchObject({ status: to, position: 3000, updatedAt: NOW.toISOString() });
+    });
+
+    it('allows a status change of a task whose project is archived', async () => {
+      const { service, repository } = setup(record({ projectId: ARCHIVED_PROJECT }));
+      expect((await service.changeTaskStatus(ACTOR, TASK_ID, 'done')).status).toBe('done');
+      expect(repository.projectExists).not.toHaveBeenCalled();
+      expect(repository.tx.lockProject).not.toHaveBeenCalled();
+    });
+
+    it('archives without changing the status or the position', async () => {
+      const { service, repository } = setup(record({ status: 'in_review', position: 3000 }));
+      const task = await service.archiveTask(ACTOR, TASK_ID);
+      expect(repository.updateWhereActive).toHaveBeenCalledWith(ACTOR.id, TASK_ID, { archivedAt: NOW });
+      expect(task).toMatchObject({ status: 'in_review', position: 3000 });
     });
 
     it('archives with the current time', async () => {
