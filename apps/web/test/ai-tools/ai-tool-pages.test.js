@@ -86,7 +86,7 @@ describe('AI Tools page', () => {
     expect(within(cursor).getByText('IDE')).toBeTruthy();
     expect(within(cursor).getByText('Editor.')).toBeTruthy();
     expect(within(cursor).getByText('Enabled')).toBeTruthy();
-    const link = within(cursor).getByRole('link', { name: /cursor\.com/ });
+    const link = within(cursor).getByRole('link', { name: 'cursor.com (opens in a new tab)' });
     expect(link.getAttribute('href')).toBe('https://cursor.com');
     expect(link.getAttribute('rel')).toBe('noopener noreferrer');
     expect(within(rowOf('Old CLI')).getByText('Disabled')).toBeTruthy();
