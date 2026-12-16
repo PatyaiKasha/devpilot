@@ -3,3 +3,10 @@ export { runSeeds, assertSeed } from './seed/runner.js';
 export { seeds } from './seed/index.js';
 export { SAMPLE_PROJECTS, SAMPLE_PROJECT_IDS } from './seed/projects.js';
 export { SAMPLE_TASKS, SAMPLE_TASK_IDS } from './seed/tasks.js';
+export { SAMPLE_AI_TOOLS, SAMPLE_AI_TOOL_IDS } from './seed/ai-tools.js';
+export {
+  SAMPLE_AI_MODELS,
+  SAMPLE_AI_MODEL_IDS,
+  SAMPLE_AI_PROVIDERS,
+  SAMPLE_AI_PROVIDER_IDS,
+} from './seed/ai-models.js';
