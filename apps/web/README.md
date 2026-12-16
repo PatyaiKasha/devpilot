@@ -8,7 +8,7 @@ The DevPilot web app: Next.js **Pages Router** (`src/pages`, no `app/` directory
 pnpm --filter @devpilot/web dev     # http://localhost:3000
 pnpm --filter @devpilot/web build   # production build; needs NEXT_PUBLIC_API_BASE_URL
 pnpm --filter @devpilot/web start
-pnpm --filter @devpilot/web test    # Vitest: configuration, .env loading, design tokens, contrast, components, navigation, preferences, pages, the API client and the Projects screens
+pnpm --filter @devpilot/web test    # Vitest: configuration, .env loading, design tokens, contrast, components, navigation, preferences, pages, the API client and the Projects and Tasks screens
 ```
 
 ## Configuration
@@ -40,8 +40,9 @@ Core UI components live in `src/components/<name>/` (one folder per component fa
 | `ButtonLink` | A Next.js `Link` styled as a Button (`variant`, `size`): use it for navigation such as "New project", and Button for actions. |
 | `IconButton` | Icon only; `label` is required (accessible name and tooltip). Default variant `ghost`. |
 | `Badge`, `StatusIndicator` | `tone`: `neutral`, `accent`, `success`, `warning`, `danger`, `info`. StatusIndicator always shows its text label next to the dot. |
-| `Input`, `Textarea`, `Select` | `label` is required; `hint` and `error` are linked with `aria-describedby`; `error` sets `aria-invalid`. Select takes `options` (`[{ value, label, disabled? }]`) and an optional `placeholder`. |
-| `Dialog` | Native modal `<dialog>`: focus is trapped and the page is inert. Controlled with `open`/`onClose` (Escape, close button, backdrop click). Focus goes to the `data-autofocus` element or the first field, and returns to the trigger on close. `dismissible={false}` blocks closing. |
+| `Input`, `Textarea`, `Select` | `label` is required; `hint` and `error` are linked with `aria-describedby`; `error` sets `aria-invalid`. `hideLabel` keeps the label for screen readers only (a control in a table row). Select takes `options` (`[{ value, label, disabled? }]`) and an optional `placeholder`. |
+| `SearchInput` | A list search box (`role="search"`): `onSearch(q)` gets the trimmed text (undefined when empty) 300 ms after typing stops or at once on Enter, only when it differs from `value`. |
+| `Dialog` | Native modal `<dialog>`: focus is trapped and the page is inert. Controlled with `open`/`onClose` (Escape, close button, backdrop click). Focus goes to the `data-autofocus` element or the first field, and returns to the trigger on close. `dismissible={false}` blocks closing. `placement="side"` shows it as a full-height panel on the right. |
 | `ConfirmationDialog` | Confirm/cancel on top of Dialog; focus starts on Cancel; `tone="danger"` for destructive actions; `pending` shows progress and blocks closing. |
 | `EmptyState` | Title, description, optional icon and action; `headingLevel` defaults to 2. |
 | `Skeleton` | `text` (with `lines`), `block` or `circle`; hidden from assistive technology, so mark the loading region with `aria-busy`. |
@@ -78,7 +79,7 @@ Component tests use Testing Library in jsdom (`// @vitest-environment jsdom` at 
 
 ## Loading data
 
-`useApiResource(key, load)` (`src/hooks/`) loads server data for a page: `load(signal)` runs for each `key` (a string; `null` waits, for example until `router.isReady`), the request of a previous key is aborted and its result never shown. It returns `{ status: 'loading' | 'success' | 'error', data, error, reload, setData }`. There is no client cache or global store (MVP plan §5.4): after a mutation, put the returned resource in with `setData`, or `reload()`.
+`useApiResource(key, load)` (`src/hooks/`) loads server data for a page: `load(signal)` runs for each `key` (a string; `null` waits, for example until `router.isReady`), the request of a previous key is aborted and its result never shown. It returns `{ status: 'loading' | 'success' | 'error', data, error, reload, setData }`. There is no client cache or global store (MVP plan §5.4): after a mutation, put the returned resource in with `setData` (or `setData((current) => next)` for changes that may overlap), or `reload()`.
 
 ## Projects (S1)
 
@@ -95,6 +96,24 @@ Component tests use Testing Library in jsdom (`// @vitest-environment jsdom` at 
 - **Archive and restore** need confirmation. `ALREADY_ARCHIVED` / `NOT_ARCHIVED` mean the page was out of date: it reloads the project and says so in a toast. Other failures stay in the dialog.
 - **Not here (contract §8.1 has no such parameter):** technology filter, grid view, sort by status, and choosing a status on create; Blueprint §6.2 lists them. Recent tasks on the overview come with S2/S3.
 - **Tests.** `test/projects/` runs the pages against an in-memory fake of the six endpoints (`fake-projects-api.js`) behind a fake `fetch`, through the real API client and response schemas. A `RouterContext` provider lets `next/link` fill `[projectId]` as in the app.
+
+## Tasks (S2)
+
+`src/features/tasks/` implements contract §8.2. `TaskWorkspace` (toolbar, list, create/edit panel, archive) serves two pages:
+
+| Route | Page |
+|---|---|
+| `/tasks` | Every task: search (`q`), filters for project (any, **No project** = `projectId=null`, G-09, or one project), status, priority and due date range (`dueAfter`/`dueBefore`, inclusive, G-10), sort (updated, created, due date, priority in both orders), pagination. Filters combine; **Clear filters** resets them and keeps the sort. |
+| `/projects/[projectId]/tasks` | The project's tasks, the same controls without the project filter. **New task** preselects the project. An archived project shows a notice with Restore and no New task (contract §7.2); its tasks stay editable. |
+
+- **List state** is the URL query (`task-list-query.js`), as for Projects. On a project tab the project comes from the route and is never read as a filter.
+- **Projects** for names, the filter and the form come from one `GET /projects` page of 100 (`use-task-projects.js`). The form offers active projects only; a task keeps its current project even if that project was archived.
+- **Create and edit** happen in a side panel (`Dialog placement="side"`). The form validates with `createTaskInputSchema`; edit sends only the changed fields. `PROJECT_NOT_FOUND` / `PROJECT_ARCHIVED` mark the Project field. Status is not in the form: it changes through its own endpoint.
+- **Inline status and priority** in each row (`PATCH /tasks/:id/status`, `PATCH /tasks/:id`): the row updates when the API answers; a failure keeps the old value and shows a toast with the request ID.
+- **Done and cancelled** tasks look the same in both lists (muted, struck through); an open task past its due date is marked Overdue.
+- **Archive** asks first and says there is no restore in v1 (G-06). `ALREADY_ARCHIVED` refreshes the list.
+- **Not here:** board view, drag-and-drop ordering (`sortBy=position` has no UI), task duplication and activity history (Blueprint §6.4), an archived-tasks filter (G-06).
+- **Tests.** `test/tasks/` runs both pages against an in-memory fake of the six Tasks endpoints plus the Projects fake (`fake-tasks-api.js`).
 
 ## Lint
 

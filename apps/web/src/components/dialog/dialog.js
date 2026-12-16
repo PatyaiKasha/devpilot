@@ -19,6 +19,8 @@ const FOCUSABLE = 'button:not(:disabled), [href], input:not(:disabled), select:n
  *   focusable element in the body or footer, else the close button; on close,
  *   the element that had focus before.
  * - `title` names the dialog (`aria-labelledby`), `description` describes it.
+ * - `placement="side"` shows it as a full-height panel on the right (a
+ *   detail or edit panel); the default is centered. `size` sets its width.
  */
 export function Dialog({
   open,
@@ -28,6 +30,7 @@ export function Dialog({
   children,
   footer,
   size = 'md',
+  placement = 'center',
   dismissible = true,
   closeLabel = 'Close',
   className,
@@ -79,7 +82,7 @@ export function Dialog({
   return (
     <dialog
       ref={dialogRef}
-      className={classNames(styles.dialog, styles[size], className)}
+      className={classNames(styles.dialog, styles[size], placement === 'side' && styles.side, className)}
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
       onCancel={handleCancel}

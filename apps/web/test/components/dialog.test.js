@@ -113,6 +113,17 @@ describe('Dialog', () => {
     expect(dialog.open).toBe(true);
   });
 
+  it('is centered by default', async () => {
+    const { dialog } = await openDialog();
+    expect(dialog.className).not.toMatch(/side/);
+  });
+
+  it('shows as a side panel with placement="side"', async () => {
+    const { dialog } = await openDialog({ placement: 'side' });
+    expect(dialog.className).toMatch(/side/);
+    expect(screen.getByRole('dialog', { name: 'Edit project' })).toBe(dialog);
+  });
+
   it('closes the native dialog when unmounted while open', () => {
     const { unmount } = render(<Dialog open title="Edit project" onClose={() => {}} />);
     const close = vi.spyOn(screen.getByRole('dialog'), 'close');

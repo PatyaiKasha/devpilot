@@ -10,6 +10,7 @@ export { Dialog } from './dialog/dialog.js';
 export { EmptyState } from './empty-state/empty-state.js';
 export { ErrorState } from './error-state/error-state.js';
 export { Input } from './form/input.js';
+export { SearchInput } from './form/search-input.js';
 export { Select } from './form/select.js';
 export { Textarea } from './form/textarea.js';
 export { PageHeader } from './page-header/page-header.js';

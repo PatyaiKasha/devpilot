@@ -1,12 +1,20 @@
-import { PlaceholderPage } from '../layouts/placeholder-page.js';
+import Head from 'next/head';
 
-export default function Page() {
+import { PageHeader } from '../components/page-header/page-header.js';
+import { TaskWorkspace } from '../features/tasks/components/task-workspace.js';
+
+export default function TasksPage() {
   return (
-    <PlaceholderPage
-      title="Tasks"
-      description="Tasks across all projects."
-      emptyTitle="No tasks yet"
-      emptyDescription="Tasks from every project will be listed here."
-    />
+    <>
+      <Head>
+        <title>Tasks · DevPilot</title>
+      </Head>
+      <TaskWorkspace
+        pathname="/tasks"
+        header={(newTaskButton) => (
+          <PageHeader title="Tasks" description="Tasks across all projects." actions={newTaskButton} />
+        )}
+      />
+    </>
   );
 }

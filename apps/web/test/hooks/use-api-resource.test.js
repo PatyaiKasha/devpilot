@@ -73,4 +73,15 @@ describe('useApiResource', () => {
     expect(result.current).toMatchObject({ status: 'success', data: 'second' });
     expect(load).toHaveBeenCalledOnce();
   });
+
+  it('setData with a function updates from the latest data', async () => {
+    const { result } = renderHook(() => useApiResource('a', async () => [1]));
+    await waitFor(() => expect(result.current.data).toEqual([1]));
+
+    act(() => {
+      result.current.setData((current) => [...current, 2]);
+      result.current.setData((current) => [...current, 3]);
+    });
+    expect(result.current.data).toEqual([1, 2, 3]);
+  });
 });
