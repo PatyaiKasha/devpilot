@@ -51,6 +51,7 @@ export function navItemState(href, pathname) {
 // `[param]` segments are filled from the router query.
 const PROJECT = { label: 'Project', href: '/projects/[projectId]' };
 const PROJECTS = { label: 'Projects', href: '/projects' };
+const KNOWLEDGE_HUB = { label: 'Knowledge Hub', href: '/knowledge' };
 const TRAILS = {
   '/': [{ label: 'Overview', href: '/' }],
   '/projects': [PROJECTS],
@@ -71,7 +72,9 @@ const TRAILS = {
   '/agents': [{ label: 'Agents', href: '/agents' }],
   '/models': [{ label: 'AI Models', href: '/models' }],
   '/tools': [{ label: 'AI Tools', href: '/tools' }],
-  '/knowledge': [{ label: 'Knowledge Hub', href: '/knowledge' }],
+  '/knowledge': [KNOWLEDGE_HUB],
+  '/knowledge/new': [KNOWLEDGE_HUB, { label: 'New document', href: '/knowledge/new' }],
+  '/knowledge/[documentId]': [KNOWLEDGE_HUB, { label: 'Document', href: '/knowledge/[documentId]' }],
 };
 
 /**

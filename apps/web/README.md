@@ -108,7 +108,7 @@ Component tests use Testing Library in jsdom (`// @vitest-environment jsdom` at 
 | `/projects/[projectId]/tasks` | The project's tasks, the same controls without the project filter. **New task** preselects the project. An archived project shows a notice with Restore and no New task (contract §7.2); its tasks stay editable. |
 
 - **List state** is the URL query (`task-list-query.js`), as for Projects. On a project tab the project comes from the route and is never read as a filter.
-- **Projects** for names, the filter and the form come from one `GET /projects` page of 100 (`use-task-projects.js`). The form offers active projects only; a task keeps its current project even if that project was archived.
+- **Projects** for names, the filter and the form come from one `GET /projects` page of 100 (`features/projects/use-project-choices.js`, shared with Knowledge and Overview). The form offers active projects only; a task keeps its current project even if that project was archived.
 - **Create and edit** happen in a side panel (`Dialog placement="side"`). The form validates with `createTaskInputSchema`; edit sends only the changed fields. `PROJECT_NOT_FOUND` / `PROJECT_ARCHIVED` mark the Project field. Status is not in the form: it changes through its own endpoint.
 - **Inline status and priority** in each row (`PATCH /tasks/:id/status`, `PATCH /tasks/:id`): the row updates when the API answers; a failure keeps the old value and shows a toast with the request ID.
 - **Done and cancelled** tasks look the same in both lists (muted, struck through); an open task past its due date is marked Overdue.
@@ -140,6 +140,24 @@ Component tests use Testing Library in jsdom (`// @vitest-environment jsdom` at 
 - **Shared form flow:** `use-catalog-form.js` (validate, submit, map API errors to fields, focus the first invalid field) serves both forms.
 - **Not here:** delete (none in v1), a single-model page.
 - **Tests.** `test/ai-models/` runs the page against an in-memory fake of both catalogs (`fake-ai-catalog-api.js`), which keeps one preferred model as the API does.
+
+## Knowledge (S5)
+
+`src/features/knowledge/` implements contract §8.7. `KnowledgeWorkspace` (toolbar, list, archive) serves the two lists; a document is read and edited on its own page:
+
+| Route | Page |
+|---|---|
+| `/knowledge` | Knowledge Hub: every document, global and project ones. Search (`q`, title or content), filters for scope (all, **Global only** = `projectId=null`, or one project) and category, sort (updated, created, title), pagination. |
+| `/projects/[projectId]/knowledge` | The project's documents, the same controls without the scope filter. **New document** preselects the project; an archived project shows a notice and no New document. |
+| `/knowledge/new` | The editor. `?projectId=…` preselects a project; otherwise the document starts global. Creating opens the document page. |
+| `/knowledge/[documentId]` | The rendered document with its details (scope, category, tags, created, updated), **Edit** (the same form, in place) and **Archive**. An archived document is read-only. |
+
+- **Scope** is never sent: the form's Scope field sets `projectId` (null = global), and `scope` follows from it (contract §6). New documents go to active projects only; a document keeps its current project even if that project was archived.
+- **Markdown** is stored as source and rendered by `MarkdownView` (`react-markdown` + `remark-gfm` + `rehype-sanitize`): no HTML string is ever injected, raw HTML in the source is dropped, unsafe URLs (`javascript:`, `data:`) are removed, ids are prefixed, external links open in a new tab without the opener. Document headings start at `<h2>`, below the page title. The editor has a Write / Preview switch that uses the same renderer.
+- **Form:** validated with `createKnowledgeDocumentInputSchema`; edit sends only the changed fields. `PROJECT_NOT_FOUND` / `PROJECT_ARCHIVED` mark the Scope field.
+- **Archive** asks first and says there is no restore in v1 (G-06). From the document page it returns to the document's list.
+- **Not here:** delete (none in v1), an archived-documents filter, links from agent profiles (S6), global search (S7).
+- **Tests.** `test/knowledge/` runs the four pages against an in-memory fake of the Knowledge endpoints plus the Projects fake (`fake-knowledge-api.js`); `markdown-view.test.js` checks the sanitized rendering.
 
 ## Lint
 

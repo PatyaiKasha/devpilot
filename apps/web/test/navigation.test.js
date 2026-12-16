@@ -78,6 +78,15 @@ describe('breadcrumbsFor', () => {
     ]);
   });
 
+  it('puts the document pages under the Knowledge Hub', () => {
+    expect(breadcrumbsFor('/knowledge/[documentId]', { documentId: 'd1' })).toEqual([
+      { label: 'Knowledge Hub', href: { pathname: '/knowledge', query: {} } },
+      { label: 'Document', href: { pathname: '/knowledge/[documentId]', query: { documentId: 'd1' } } },
+    ]);
+    expect(breadcrumbsFor('/knowledge/new').map((crumb) => crumb.label)).toEqual(['Knowledge Hub', 'New document']);
+    expect(navItemState('/knowledge', '/knowledge/[documentId]')).toBe('section');
+  });
+
   it('gives an empty trail for unknown pages', () => {
     expect(breadcrumbsFor('/404')).toEqual([]);
   });
