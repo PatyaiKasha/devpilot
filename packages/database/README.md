@@ -29,6 +29,7 @@ const db = createDbClient(); // uses DATABASE_URL
 | `prisma.config.js` | Prisma CLI config: schema and migrations paths, seed command, `DIRECT_URL` → `DATABASE_URL`. Loads the root `.env` if present. |
 | `src/client.js` | `createDbClient({ connectionString?, log? })` |
 | `src/seed/` | `runSeeds(db, seeds, { ownerId })`, the seed registry and the seeds, in run order: `projects.js` (4 sample projects, one archived), `tasks.js` (11 sample tasks over every status, global and project tasks, one archived), `ai-tools.js` (7 sample tools, one per category, one disabled), `ai-models.js` (3 providers, 3 models; seeded as `ai-providers` then `ai-models`), `knowledge.js` (10 sample documents, one per category, global and project documents, one archived; seeded as `knowledge-documents`), `agent-profiles.js` (the 6 starter profiles: Architect, Planner, Developer, Code Reviewer, QA Engineer, Researcher; one disabled; references to sample tools, models, active projects and non-archived documents) |
+| `src/search.js` | `SEARCH_INDEXES`: per search type (contract §8.9) the table, the GIN index and the `to_tsvector` expression it indexes, and the partial-index predicate; `SEARCH_TEXT_CONFIG` (`simple`) |
 | `src/testing.js` | `@devpilot/database/testing`: `resetTestDatabase()`, `assertTestDatabaseUrl()`, `getTestDatabaseUrl()` |
 | `../../compose.yaml` | PostgreSQL 17 for local development; creates `devpilot` and `devpilot_test` |
 
@@ -63,6 +64,7 @@ volume is first initialized. If your volume predates it, run
 - At most one preferred model per owner: a partial unique index declared in the schema (`@@unique(..., where: ...)`, preview feature `partialIndexes`), so `migrate dev` stays free of drift. No sample model is preferred, so a re-seed never collides with the user's choice.
 - `tasks.due_date` is a `DATE` (`@db.Date`): Prisma reads and writes it as UTC midnight, so convert with `YYYY-MM-DD` + `T00:00:00.000Z`, never through local time.
 - Tests that seed or delete the sample records (fixed IDs) live in `test/seed-database.test.js` only: test files run in parallel, and tasks and knowledge documents reference projects (models reference providers, agent profiles reference tools, models, projects and documents) through RESTRICT foreign keys.
+- Search (S7, issue #50): one GIN index per search type on a weighted `to_tsvector('simple', …)` expression (title field `A`, other fields `B`, knowledge `content` `C`), created by hand-written SQL in the `add_search_indexes` migration. Prisma does not manage expression indexes, so they cause no drift. PostgreSQL uses one only when the query repeats its expression exactly: build the match from `SEARCH_INDEXES[type].vector` (and add its `predicate`: archived projects, tasks and documents are not indexed). `simple` means whole-word or prefix (`:*`) matching without stemming, in any language. Agent profile `instructions` are not indexed. Changing an expression needs a new migration that drops and recreates the index; `test/search-indexes.test.js` checks the migration and the plans.
 - Test resets refuse any database whose name does not end in `_test`.
 
 ## Tests
