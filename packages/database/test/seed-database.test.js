@@ -1,12 +1,15 @@
 // The seeds against the test database, in one file so they run in order: the
-// sample tasks and knowledge documents reference the sample projects and the
-// sample models the sample providers (fixed IDs, RESTRICT foreign keys), so parallel files seeding or
-// deleting them would race. Each seed is checked
+// sample tasks and knowledge documents reference the sample projects, the
+// sample models the sample providers, and the starter agent profiles tools,
+// models, projects and documents (fixed IDs, RESTRICT foreign keys), so
+// parallel files seeding or deleting them would race. Each seed is checked
 // for its records, repeatability, and keeping edits made after the first run.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   createDbClient,
   runSeeds,
+  SAMPLE_AGENT_PROFILE_IDS,
+  SAMPLE_AGENT_PROFILES,
   SAMPLE_AI_MODEL_IDS,
   SAMPLE_AI_MODELS,
   SAMPLE_AI_PROVIDER_IDS,
@@ -34,6 +37,7 @@ describe.skipIf(!url)('seeds against the test database', () => {
   const providerIds = Object.values(SAMPLE_AI_PROVIDER_IDS);
   const modelIds = Object.values(SAMPLE_AI_MODEL_IDS);
   const documentIds = Object.values(SAMPLE_KNOWLEDGE_DOCUMENT_IDS);
+  const profileIds = Object.values(SAMPLE_AGENT_PROFILE_IDS);
 
   const readProjects = () => db.project.findMany({ where: { id: { in: projectIds } }, orderBy: { id: 'asc' } });
   const readTasks = () => db.task.findMany({ where: { id: { in: taskIds } }, orderBy: { id: 'asc' } });
@@ -41,6 +45,19 @@ describe.skipIf(!url)('seeds against the test database', () => {
   const readProviders = () => db.aiProvider.findMany({ where: { id: { in: providerIds } }, orderBy: { id: 'asc' } });
   const readModels = () => db.aiModel.findMany({ where: { id: { in: modelIds } }, orderBy: { id: 'asc' } });
   const readDocuments = () => db.knowledgeDocument.findMany({ where: { id: { in: documentIds } }, orderBy: { id: 'asc' } });
+  /** Profiles with their reference rows as ID arrays, like the DTO. */
+  const readProfiles = async () =>
+    (
+      await db.agentProfile.findMany({
+        where: { id: { in: profileIds } },
+        orderBy: { id: 'asc' },
+        include: { projects: true, knowledgeDocuments: true },
+      })
+    ).map(({ projects, knowledgeDocuments, ...profile }) => ({
+      ...profile,
+      projectIds: projects.map((row) => row.projectId).toSorted(),
+      knowledgeDocumentIds: knowledgeDocuments.map((row) => row.knowledgeDocumentId).toSorted(),
+    }));
   const readAll = async () => ({
     projects: await readProjects(),
     tasks: await readTasks(),
@@ -48,11 +65,13 @@ describe.skipIf(!url)('seeds against the test database', () => {
     providers: await readProviders(),
     models: await readModels(),
     documents: await readDocuments(),
+    profiles: await readProfiles(),
   });
   const runAll = () => runSeeds(db, seeds, { log: () => {}, ownerId: OWNER_ID });
 
   // Referencing records first: what they reference cannot be deleted before them.
   const cleanUp = async () => {
+    await db.agentProfile.deleteMany({ where: { id: { in: profileIds } } });
     await db.task.deleteMany({ where: { id: { in: taskIds } } });
     await db.knowledgeDocument.deleteMany({ where: { id: { in: documentIds } } });
     await db.project.deleteMany({ where: { id: { in: projectIds } } });
@@ -93,6 +112,20 @@ describe.skipIf(!url)('seeds against the test database', () => {
       expect(rows).toHaveLength(samples.length);
       for (const row of rows) expect(row).toMatchObject({ ...samples.find((s) => s.id === row.id), ownerId: OWNER_ID });
     }
+
+    const profiles = await readProfiles();
+    expect(profiles).toHaveLength(SAMPLE_AGENT_PROFILES.length);
+    for (const row of profiles) {
+      const sample = SAMPLE_AGENT_PROFILES.find((p) => p.id === row.id);
+      expect(row).toEqual({
+        ...sample,
+        projectIds: sample.projectIds.toSorted(),
+        knowledgeDocumentIds: sample.knowledgeDocumentIds.toSorted(),
+        ownerId: OWNER_ID,
+        createdAt: expect.any(Date),
+        updatedAt: expect.any(Date),
+      });
+    }
   });
 
   it('is repeatable and keeps edits made after the first run', async () => {
@@ -107,6 +140,10 @@ describe.skipIf(!url)('seeds against the test database', () => {
       where: { id: SAMPLE_AI_MODEL_IDS.claudeSonnet },
       data: { isPreferred: true, inputPricePerMillion: '3.5' },
     });
+    await db.agentProfile.update({
+      where: { id: SAMPLE_AGENT_PROFILE_IDS.developer },
+      data: { isEnabled: false, projects: { deleteMany: {} }, knowledgeDocuments: { deleteMany: {} } },
+    });
     const before = await readAll();
 
     await runAll();
@@ -117,6 +154,8 @@ describe.skipIf(!url)('seeds against the test database', () => {
     expect(before.documents.find((d) => d.id === SAMPLE_KNOWLEDGE_DOCUMENT_IDS.codingRules))
       .toMatchObject({ content: 'Edited.', tags: ['edited'] });
     expect(before.tools.find((t) => t.id === SAMPLE_AI_TOOL_IDS.warp).isEnabled).toBe(true);
+    expect(before.profiles.find((p) => p.id === SAMPLE_AGENT_PROFILE_IDS.developer))
+      .toMatchObject({ isEnabled: false, projectIds: [], knowledgeDocumentIds: [] });
     const sonnet = before.models.find((m) => m.id === SAMPLE_AI_MODEL_IDS.claudeSonnet);
     expect({ isPreferred: sonnet.isPreferred, price: sonnet.inputPricePerMillion.toFixed(1) }).toEqual({ isPreferred: true, price: '3.5' });
   });

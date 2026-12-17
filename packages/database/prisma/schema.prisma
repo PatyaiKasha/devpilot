@@ -29,19 +29,20 @@ datasource db {
 // - status IN ('active', 'archived') (PROJECT_STATUSES);
 // - (status = 'archived') = (archived_at IS NOT NULL).
 model Project {
-  id                 String              @id @default(uuid()) @db.Uuid
-  ownerId            String              @map("owner_id") @db.Uuid
-  name               String              @db.VarChar(100)
+  id                 String                @id @default(uuid()) @db.Uuid
+  ownerId            String                @map("owner_id") @db.Uuid
+  name               String                @db.VarChar(100)
   description        String?
-  status             String              @default("active") @db.VarChar(16)
-  techStack          String[]            @default([]) @map("tech_stack")
-  repositoryUrl      String?             @map("repository_url")
+  status             String                @default("active") @db.VarChar(16)
+  techStack          String[]              @default([]) @map("tech_stack")
+  repositoryUrl      String?               @map("repository_url")
   instructions       String?
-  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
-  archivedAt         DateTime?           @map("archived_at") @db.Timestamptz(3)
+  createdAt          DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+  archivedAt         DateTime?             @map("archived_at") @db.Timestamptz(3)
   tasks              Task[]
   knowledgeDocuments KnowledgeDocument[]
+  agentProfiles      AgentProfileProject[]
 
   @@index([ownerId, status, updatedAt])
   @@map("projects")
@@ -85,16 +86,17 @@ model Task {
 // state; no API keys or secrets are stored. No delete in v1.
 // CHECK constraint in the migration SQL: category IN AI_TOOL_CATEGORIES.
 model AiTool {
-  id          String   @id @default(uuid()) @db.Uuid
-  ownerId     String   @map("owner_id") @db.Uuid
-  name        String   @db.VarChar(100)
-  description String?
-  websiteUrl  String?  @map("website_url")
-  category    String   @db.VarChar(32)
-  notes       String?
-  isEnabled   Boolean  @default(true) @map("is_enabled")
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id            String         @id @default(uuid()) @db.Uuid
+  ownerId       String         @map("owner_id") @db.Uuid
+  name          String         @db.VarChar(100)
+  description   String?
+  websiteUrl    String?        @map("website_url")
+  category      String         @db.VarChar(32)
+  notes         String?
+  isEnabled     Boolean        @default(true) @map("is_enabled")
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  agentProfiles AgentProfile[]
 
   // Lists: owner scope, category / enabled filters, default sort `updatedAt desc` (G-03).
   @@index([ownerId, updatedAt])
@@ -127,22 +129,23 @@ model AiProvider {
 // - currency ~ '^[A-Z]{3}$' (G-15);
 // - capabilities IS NOT NULL.
 model AiModel {
-  id                    String     @id @default(uuid()) @db.Uuid
-  ownerId               String     @map("owner_id") @db.Uuid
-  providerId            String     @map("provider_id") @db.Uuid
-  provider              AiProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
-  name                  String     @db.VarChar(120)
-  modelKey              String?    @map("model_key") @db.VarChar(120)
+  id                    String         @id @default(uuid()) @db.Uuid
+  ownerId               String         @map("owner_id") @db.Uuid
+  providerId            String         @map("provider_id") @db.Uuid
+  provider              AiProvider     @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  name                  String         @db.VarChar(120)
+  modelKey              String?        @map("model_key") @db.VarChar(120)
   description           String?
-  capabilities          String[]   @default([])
-  contextWindow         Int?       @map("context_window")
-  inputPricePerMillion  Decimal?   @map("input_price_per_million") @db.Decimal(14, 6)
-  outputPricePerMillion Decimal?   @map("output_price_per_million") @db.Decimal(14, 6)
-  currency              String     @default("USD") @db.Char(3)
+  capabilities          String[]       @default([])
+  contextWindow         Int?           @map("context_window")
+  inputPricePerMillion  Decimal?       @map("input_price_per_million") @db.Decimal(14, 6)
+  outputPricePerMillion Decimal?       @map("output_price_per_million") @db.Decimal(14, 6)
+  currency              String         @default("USD") @db.Char(3)
   notes                 String?
-  isPreferred           Boolean    @default(false) @map("is_preferred")
-  createdAt             DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt             DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  isPreferred           Boolean        @default(false) @map("is_preferred")
+  createdAt             DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  agentProfiles         AgentProfile[]
 
   // Architecture §8.3: at most one preferred model per owner.
   @@unique([ownerId], map: "ai_models_one_preferred_per_owner_key", where: { isPreferred: true })
@@ -161,17 +164,18 @@ model AiModel {
 // - category IN KNOWLEDGE_CATEGORIES;
 // - tags IS NOT NULL.
 model KnowledgeDocument {
-  id         String    @id @default(uuid()) @db.Uuid
-  ownerId    String    @map("owner_id") @db.Uuid
-  projectId  String?   @map("project_id") @db.Uuid
-  project    Project?  @relation(fields: [projectId], references: [id], onDelete: Restrict)
-  title      String    @db.VarChar(200)
-  category   String    @db.VarChar(32)
-  content    String
-  tags       String[]  @default([])
-  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
-  archivedAt DateTime? @map("archived_at") @db.Timestamptz(3)
+  id            String                          @id @default(uuid()) @db.Uuid
+  ownerId       String                          @map("owner_id") @db.Uuid
+  projectId     String?                         @map("project_id") @db.Uuid
+  project       Project?                        @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  title         String                          @db.VarChar(200)
+  category      String                          @db.VarChar(32)
+  content       String
+  tags          String[]                        @default([])
+  createdAt     DateTime                        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime                        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  archivedAt    DateTime?                       @map("archived_at") @db.Timestamptz(3)
+  agentProfiles AgentProfileKnowledgeDocument[]
 
   // Architecture §8.3: the project filter (one project or global only),
   // archived excluded, default sort `updatedAt desc` (G-03, G-06).
@@ -181,4 +185,67 @@ model KnowledgeDocument {
   // The foreign key: RESTRICT checks and project-scoped reads.
   @@index([projectId])
   @@map("knowledge_documents")
+}
+
+// Agent Profiles (architecture §6.5, §8.1, contract §7.6): saved
+// configurations, never running agents; `isEnabled` means selectable, not an
+// execution state. No archive or delete in v1. The preferred tool and model
+// are nullable references (RESTRICT). `projectIds` and
+// `knowledgeDocumentIds` live in join tables so that every reference keeps
+// foreign-key integrity; the API replaces a whole set in one transaction.
+// Lengths other than `name` and `role` are validated by @devpilot/contracts.
+// CHECK constraint in the migration SQL: capabilities IS NOT NULL.
+model AgentProfile {
+  id                 String                          @id @default(uuid()) @db.Uuid
+  ownerId            String                          @map("owner_id") @db.Uuid
+  name               String                          @db.VarChar(100)
+  description        String?
+  role               String                          @db.VarChar(80)
+  instructions       String
+  preferredToolId    String?                         @map("preferred_tool_id") @db.Uuid
+  preferredTool      AiTool?                         @relation(fields: [preferredToolId], references: [id], onDelete: Restrict)
+  preferredModelId   String?                         @map("preferred_model_id") @db.Uuid
+  preferredModel     AiModel?                        @relation(fields: [preferredModelId], references: [id], onDelete: Restrict)
+  capabilities       String[]                        @default([])
+  isEnabled          Boolean                         @default(true) @map("is_enabled")
+  createdAt          DateTime                        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime                        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  projects           AgentProfileProject[]
+  knowledgeDocuments AgentProfileKnowledgeDocument[]
+
+  // Lists: owner scope, `isEnabled` / `role` filters, default sort `updatedAt desc` (G-03).
+  @@index([ownerId, updatedAt])
+  // The foreign keys: RESTRICT checks.
+  @@index([preferredToolId])
+  @@index([preferredModelId])
+  @@map("agent_profiles")
+}
+
+// `projectIds` of an agent profile (architecture §8.1). Rows go with their
+// profile (CASCADE); a referenced project cannot be deleted (RESTRICT).
+// Archiving a project keeps the row (G-08).
+model AgentProfileProject {
+  agentProfileId String       @map("agent_profile_id") @db.Uuid
+  agentProfile   AgentProfile @relation(fields: [agentProfileId], references: [id], onDelete: Cascade)
+  projectId      String       @map("project_id") @db.Uuid
+  project        Project      @relation(fields: [projectId], references: [id], onDelete: Restrict)
+
+  @@id([agentProfileId, projectId])
+  // The foreign key: RESTRICT checks and "profiles of a project".
+  @@index([projectId])
+  @@map("agent_profile_projects")
+}
+
+// `knowledgeDocumentIds` of an agent profile (architecture §8.1), like
+// AgentProfileProject: CASCADE with the profile, RESTRICT toward the
+// document; archiving a document keeps the row (G-08).
+model AgentProfileKnowledgeDocument {
+  agentProfileId      String            @map("agent_profile_id") @db.Uuid
+  agentProfile        AgentProfile      @relation(fields: [agentProfileId], references: [id], onDelete: Cascade)
+  knowledgeDocumentId String            @map("knowledge_document_id") @db.Uuid
+  knowledgeDocument   KnowledgeDocument @relation(fields: [knowledgeDocumentId], references: [id], onDelete: Restrict)
+
+  @@id([agentProfileId, knowledgeDocumentId])
+  @@index([knowledgeDocumentId])
+  @@map("agent_profile_knowledge_documents")
 }
