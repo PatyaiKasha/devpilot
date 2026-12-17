@@ -42,6 +42,36 @@ describe('MarkdownView', () => {
     expect(image === null || !/^javascript:/i.test(image.getAttribute('src') ?? '')).toBe(true);
   });
 
+  it.each([
+    ['mixed case', '[x](JaVaScRiPt:alert(1))'],
+    ['leading whitespace', '[x]( javascript:alert(1))'],
+    ['an encoded scheme', '[x](&#106;avascript:alert(1))'],
+    ['a tab inside the scheme', '[x](java&#9;script:alert(1))'],
+    ['an autolink', '<javascript:alert(1)>'],
+    ['a reference link', '[x][ref]\n\n[ref]: javascript:alert(1)'],
+    ['an image reference', '![x][img]\n\n[img]: javascript:alert(1)'],
+    ['a data URL image', '![x](data:image/svg+xml,<svg onload=alert(1)>)'],
+  ])('leaves no script URL in the page for %s', (_case, source) => {
+    const view = renderMarkdown(source);
+    for (const element of view.querySelectorAll('[href], [src]')) {
+      // Browsers ignore whitespace and control characters in a URL scheme.
+      const raw = element.getAttribute('href') ?? element.getAttribute('src');
+      const url = [...raw].filter((character) => character.charCodeAt(0) > 0x20).join('');
+      expect(url).not.toMatch(/^(javascript|data|vbscript):/i);
+    }
+  });
+
+  it('renders no raw SVG, style, form or event-handler markup', () => {
+    const view = renderMarkdown(
+      '<svg><script>window.pwned = true</script></svg>\n\n<style>body { display: none }</style>\n\n<form action="https://evil.example"><input name="password"></form>\n\n<a href="https://example.com" onmouseover="window.pwned = true">hover</a>\n\n<details open ontoggle="window.pwned = true">x</details>',
+    );
+    expect(view.querySelector('svg, script, style, form, input, details')).toBeNull();
+    for (const element of view.querySelectorAll('*')) {
+      expect([...element.attributes].filter((attribute) => attribute.name.startsWith('on'))).toEqual([]);
+    }
+    expect(window.pwned).toBeUndefined();
+  });
+
   it('opens external links in a new tab without the opener', () => {
     const view = renderMarkdown('[out](https://example.com) [in](/tasks)');
     const [out, inside] = view.querySelectorAll('a');

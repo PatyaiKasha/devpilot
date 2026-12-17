@@ -429,6 +429,70 @@ describe.skipIf(!TEST_DATABASE_URL)('Knowledge API', () => {
     });
   });
 
+  describe('scope across the lists (contract §7.7, G-09)', () => {
+    const listIds = async (query) =>
+      expectResponse(await call('GET', `/knowledge${query}`), 200, knowledgeDocumentListResponseSchema).data;
+    const ids = (documents) => documents.map((document) => document.id).toSorted();
+
+    it('lists a document in exactly the lists of its scope, and scope always follows projectId', async () => {
+      const website = await createProject({ name: 'Website' });
+      const mobile = await createProject({ name: 'Mobile' });
+      const global = await createDocument(minimal({ title: 'Rules' }));
+      const web = await createDocument(minimal({ title: 'Web spec', projectId: website.id }));
+      const mobileSpec = await createDocument(minimal({ title: 'App spec', projectId: mobile.id }));
+
+      const all = await listIds('');
+      expect(ids(all)).toEqual(ids([global, web, mobileSpec]));
+      for (const document of all) {
+        expect(document.scope).toBe(document.projectId === null ? 'global' : 'project');
+      }
+      expect(ids(await listIds('?projectId=null'))).toEqual([global.id]);
+      expect(ids(await listIds(`?projectId=${website.id}`))).toEqual([web.id]);
+      expect(ids(await listIds(`?projectId=${mobile.id}`))).toEqual([mobileSpec.id]);
+    });
+
+    it('moves a document between the lists when its project changes', async () => {
+      const website = await createProject({ name: 'Website' });
+      const mobile = await createProject({ name: 'Mobile' });
+      const document = await createDocument(minimal({ projectId: website.id }));
+
+      await call('PATCH', `/knowledge/${document.id}`, { projectId: mobile.id });
+      expect(ids(await listIds(`?projectId=${website.id}`))).toEqual([]);
+      expect(ids(await listIds(`?projectId=${mobile.id}`))).toEqual([document.id]);
+
+      await call('PATCH', `/knowledge/${document.id}`, { projectId: null });
+      expect(ids(await listIds(`?projectId=${mobile.id}`))).toEqual([]);
+      const [moved] = await listIds('?projectId=null');
+      expect(moved).toMatchObject({ id: document.id, projectId: null, scope: 'global' });
+    });
+
+    it('keeps the project scope when the project is archived: the document never leaks into the global list', async () => {
+      const project = await createProject();
+      const document = await createDocument(minimal({ projectId: project.id }));
+      await archiveProject(project);
+
+      expect(await listIds('?projectId=null')).toEqual([]);
+      const [listed] = await listIds('');
+      expect(listed).toMatchObject({ id: document.id, projectId: project.id, scope: 'project' });
+      const read = expectResponse(await call('GET', `/knowledge/${document.id}`), 200, knowledgeDocumentResponseSchema);
+      expect(read.data.scope).toBe('project');
+    });
+
+    it("never lists another owner's global or project documents, in any scope", async () => {
+      const foreignProject = await db.project.create({ data: { ownerId: OTHER_OWNER, name: 'Theirs' } });
+      await foreignDocument();
+      await db.knowledgeDocument.create({
+        data: { ownerId: OTHER_OWNER, projectId: foreignProject.id, title: 'Their spec', category: 'notes', content: 'x' },
+      });
+      const mine = await createDocument();
+
+      expect(ids(await listIds(''))).toEqual([mine.id]);
+      expect(ids(await listIds('?projectId=null'))).toEqual([mine.id]);
+      expect(ids(await listIds('?q=Their'))).toEqual([]);
+      expect(ids(await listIds('?q=Secret'))).toEqual([]);
+    });
+  });
+
   it('has no delete endpoint (contract §8.7)', async () => {
     const document = await createDocument();
     expectError(await call('DELETE', `/knowledge/${document.id}`), 404, 'RESOURCE_NOT_FOUND');
