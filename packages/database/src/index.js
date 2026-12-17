@@ -12,3 +12,4 @@ export {
 } from './seed/ai-models.js';
 export { SAMPLE_KNOWLEDGE_DOCUMENTS, SAMPLE_KNOWLEDGE_DOCUMENT_IDS } from './seed/knowledge.js';
 export { SAMPLE_AGENT_PROFILES, SAMPLE_AGENT_PROFILE_IDS } from './seed/agent-profiles.js';
+export { SEARCH_INDEXES, SEARCH_TEXT_CONFIG, searchIndexSql } from './search.js';
