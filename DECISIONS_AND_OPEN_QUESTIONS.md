@@ -19,6 +19,8 @@ This document distinguishes explicit user decisions from proposed defaults. Do n
 | D-009 | **Design reference (13 December 2026):** Product Blueprint §5 is the design baseline (Linear-inspired, neutral, compact, light and dark themes); `DESIGN_SPEC.md` is not required (issue #2). | Closes ROADMAP gate DG-8; unblocks #13 (web design tokens). |
 | D-010 | **Contract gaps found in S1 (14 December 2026):** G-16 (empty or blank nullable text → `null`) and G-17 (Project `instructions` ≤ 20,000, URLs ≤ 2,048, list `q` trimmed ≤ 200, empty `q` = absent) accepted by the owner (issue #18). | Added to `04-API_CONTRACTS.md` v1.0.3 §19; implemented in `packages/contracts`. |
 | D-011 | **Contract gap found in S4 (16 December 2026):** G-18 (AI Model prices ≤ 99,999,999.999999 with at most 6 decimal places, `contextWindow` ≤ 2,147,483,647, matching `NUMERIC(14,6)` and `INTEGER`) accepted by the owner (issue #32). | Added to `04-API_CONTRACTS.md` v1.0.4 §19; implemented in `packages/contracts`. |
+| D-012 | **Authentication adapter (17 December 2026):** Supabase Auth. The web app sends the access token as `Authorization: Bearer`, and the API verifies the JWT locally against the project JWKS (`iss`, `aud`, `exp`, UUID `sub`). See `docs/adr/ADR-002-authentication.md` (issue #3). | Closes ROADMAP gate DG-5. Production uses only the `supabase` adapter, and the development adapter stays limited to development and test. Implemented in S8 (#54). |
+| D-013 | **Single user at launch (17 December 2026):** one account, signup disabled in Supabase, and no signup or account screens. `owner_id` holds the Supabase user ID (JWT `sub`), with no workspace table. Every query keeps its owner scope, so another subject's records are `404` (issue #5, ADR-002). | Closes ROADMAP gate DG-7 and questions 1–2 in §6. No schema change. |
 
 ## 2. Technical constraints/preferences
 
@@ -73,17 +75,17 @@ The documents now use these contract defaults as **working assumptions**. They a
 - support for global tasks (`projectId = null`);
 - one preferred model association;
 - permissive task status transitions;
-- every record scoped by `owner_id` (actor/workspace);
+- every record scoped by `owner_id` (confirmed by D-013: the auth subject);
 - no project-name uniqueness;
-- selected authentication approach/provider;
+- ~~selected authentication approach/provider~~: resolved by D-012 (Supabase Auth);
 - database host and deployment platform;
 - knowledge document version history (currently: none);
 - first external provider/integration.
 
 ## 6. Questions to settle before implementation
 
-1. Is the first deployment strictly single-user, or should the data model support multiple accounts from day one? (The schema includes `owner_id` either way.)
-2. Which authentication approach will be used?
+1. ~~Single user or multiple accounts at launch~~: resolved by D-013 (single user, `owner_id` = auth subject).
+2. ~~Authentication approach~~: resolved by D-012 (Supabase Auth, ADR-002).
 3. Where will PostgreSQL be hosted?
 4. Where will frontend and backend be deployed?
 5. Are global tasks required in the first MVP?
