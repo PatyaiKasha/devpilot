@@ -52,6 +52,7 @@ export function navItemState(href, pathname) {
 const PROJECT = { label: 'Project', href: '/projects/[projectId]' };
 const PROJECTS = { label: 'Projects', href: '/projects' };
 const KNOWLEDGE_HUB = { label: 'Knowledge Hub', href: '/knowledge' };
+const AGENTS = { label: 'Agents', href: '/agents' };
 const TRAILS = {
   '/': [{ label: 'Overview', href: '/' }],
   '/projects': [PROJECTS],
@@ -69,7 +70,9 @@ const TRAILS = {
     { label: 'Settings', href: '/projects/[projectId]/settings' },
   ],
   '/tasks': [{ label: 'Tasks', href: '/tasks' }],
-  '/agents': [{ label: 'Agents', href: '/agents' }],
+  '/agents': [AGENTS],
+  '/agents/new': [AGENTS, { label: 'New profile', href: '/agents/new' }],
+  '/agents/[profileId]': [AGENTS, { label: 'Profile', href: '/agents/[profileId]' }],
   '/models': [{ label: 'AI Models', href: '/models' }],
   '/tools': [{ label: 'AI Tools', href: '/tools' }],
   '/knowledge': [KNOWLEDGE_HUB],
