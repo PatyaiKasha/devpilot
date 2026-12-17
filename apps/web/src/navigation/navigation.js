@@ -78,6 +78,7 @@ const TRAILS = {
   '/knowledge': [KNOWLEDGE_HUB],
   '/knowledge/new': [KNOWLEDGE_HUB, { label: 'New document', href: '/knowledge/new' }],
   '/knowledge/[documentId]': [KNOWLEDGE_HUB, { label: 'Document', href: '/knowledge/[documentId]' }],
+  '/search': [{ label: 'Search', href: '/search' }],
 };
 
 /**

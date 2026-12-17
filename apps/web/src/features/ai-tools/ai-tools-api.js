@@ -11,6 +11,10 @@ export function listAiTools(query, { signal } = {}) {
   return getApiClient().list('/ai-tools', { itemSchema: aiToolSchema, query, signal });
 }
 
+export function getAiTool(toolId, { signal } = {}) {
+  return getApiClient().get(apiPath`/ai-tools/${toolId}`, { schema: aiToolSchema, signal });
+}
+
 export function createAiTool(input) {
   return getApiClient().post('/ai-tools', { schema: aiToolSchema, body: input });
 }

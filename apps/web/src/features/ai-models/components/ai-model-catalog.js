@@ -9,7 +9,8 @@ import { Pagination } from '../../../components/pagination/pagination.js';
 import { Skeleton } from '../../../components/skeleton/skeleton.js';
 import { useToast } from '../../../components/toast/toast-provider.js';
 import { useApiResource } from '../../../hooks/use-api-resource.js';
-import { listAiModels, listAiProviders, PROVIDERS_QUERY, updateAiModel } from '../ai-catalog-api.js';
+import { useLinkedRecord } from '../../../hooks/use-linked-record.js';
+import { getAiModel, listAiModels, listAiProviders, PROVIDERS_QUERY, updateAiModel } from '../ai-catalog-api.js';
 import { clearFilters, DEFAULT_LIST_PARAMS, hasFilters, parseListParams, toRouterQuery } from '../ai-model-list-query.js';
 
 import { AiModelGroups } from './ai-model-groups.js';
@@ -43,6 +44,13 @@ export function AiModelCatalog({ header }) {
   const [providerPanel, setProviderPanel] = useState(null);
   const [modelPanel, setModelPanel] = useState(null);
   const [pendingIds, setPendingIds] = useState(() => new Set());
+  // A search result links here as `/models?modelId=…` (G-21): open that model.
+  useLinkedRecord({
+    param: 'modelId',
+    load: (modelId, signal) => getAiModel(modelId, { signal }),
+    onOpen: (model) => setModelPanel({ mode: 'edit', model }),
+    failureTitle: 'The model could not be opened',
+  });
 
   function navigate(next, { replace = false } = {}) {
     const go = replace ? router.replace : router.push;
