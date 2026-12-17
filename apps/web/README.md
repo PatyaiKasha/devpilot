@@ -70,7 +70,7 @@ Core UI components live in `src/components/<name>/` (one folder per component fa
 ## Shell, navigation and preferences
 
 - **Routes.** `src/navigation/navigation.js` holds the sidebar (`NAVIGATION`: MVP routes only, MVP plan §7, grouped as in Blueprint §4) and the breadcrumb trail of each page pattern (`breadcrumbsFor(pathname, query)`). Add a page there when you add a route.
-- **Pages.** Every MVP route has a page in `src/pages`. Pages whose feature is not built yet render `PlaceholderPage` (`src/layouts/`): a title and an empty state, no actions. Unknown paths render `404.js` inside the shell.
+- **Pages.** Every MVP route has a page in `src/pages`; all of them are built. A future route whose feature is not built must not offer actions that do nothing. Unknown paths render `404.js` inside the shell.
 - **Features.** A built feature lives in `src/features/<name>/` (MVP plan §5.3): its API calls, helpers and components. Pages compose them.
 - **Preferences.** `src/preferences/preferences.js` defines the theme (`data-theme`: `system`, `light`, `dark`) and sidebar (`data-sidebar`: `expanded`, `collapsed`) preferences. Each is stored in `localStorage` (`devpilot.theme`, `devpilot.sidebar`) and mirrored as an attribute on `<html>` that CSS reads. An inline script in `_document.js` applies the stored values before the first paint, so a reload shows them without a flash; read and change them in components with `usePreference()`.
 
@@ -158,6 +158,21 @@ Component tests use Testing Library in jsdom (`// @vitest-environment jsdom` at 
 - **Archive** asks first and says there is no restore in v1 (G-06). From the document page it returns to the document's list.
 - **Not here:** delete (none in v1), an archived-documents filter, links from agent profiles (S6), global search (S7).
 - **Tests.** `test/knowledge/` runs the four pages against an in-memory fake of the Knowledge endpoints plus the Projects fake (`fake-knowledge-api.js`); `markdown-view.test.js` checks the sanitized rendering.
+
+## Agent Profiles (S6)
+
+`src/features/agent-profiles/` implements contract §8.6. A profile is a saved configuration, never a running agent: every screen says so (`CONFIGURATION_NOTICE`), **Enabled** means "can be selected", and no control starts, runs or stops anything.
+
+| Route | Page |
+|---|---|
+| `/agents` | The profiles. Search (`q`: name, description, instructions), filters for role (exact and case-sensitive, G-20) and state, sort (updated, created, name), pagination. **Duplicate** and **Enable / Disable** work in place. |
+| `/agents/new` | The editor. **Start from** fills it from an existing profile, such as a starter profile (`?from=<profileId>`): the name is left empty, the copy starts enabled, and references that cannot be added (archived projects or documents, unknown tool or model) are dropped. Creating opens the profile page. |
+| `/agents/[profileId]` | The configuration: instructions (plain text), projects and documents by name, and details (role, state, preferred tool and model, capabilities, dates). **Edit** (the same form, in place), **Duplicate** (opens the copy), **Enable / Disable**, **Use as template**. |
+
+- **References.** `useReferenceChoices()` loads tools, models (with provider names), projects and non-archived knowledge documents, one page of 100 each. The form offers active projects only (G-08); a stored reference that is no longer offered (an archived project, an archived document) stays ticked and named as such until the user unticks it, so saving never drops it silently. Reference arrays are compared as sets: ticking the same items in another order is no change.
+- **Form:** validated with `createAgentProfileInputSchema`; edit sends only the changed fields, a changed array whole (contract §7.6). `INVALID_REFERENCE` details (`projectIds.2`, `not_found` / `archived`) mark the field and the refused items.
+- **Not here:** archive or delete (none in v1), anything that runs an agent (post-MVP), global search (S7).
+- **Tests.** `test/agent-profiles/` runs the three pages against an in-memory fake of the Agent Profiles endpoints with the tools, catalog, knowledge and projects fakes behind it (`fake-agent-profiles-api.js`).
 
 ## Lint
 

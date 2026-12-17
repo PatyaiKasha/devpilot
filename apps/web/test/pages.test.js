@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, within } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const router = vi.hoisted(() => ({ pathname: '/', query: {}, asPath: '/' }));
@@ -7,34 +7,12 @@ vi.mock('next/router', () => ({ useRouter: () => router }));
 
 const { default: App } = await import('../src/pages/_app.js');
 
-// MVP routes (MVP plan §7) whose feature is not built yet, with their page
-// module. Built pages have their own tests (test/projects/, test/tasks/, test/overview/, test/ai-tools/, test/ai-models/, test/knowledge/).
-const PAGES = [
-  ['/agents', () => import('../src/pages/agents.js'), 'Agents'],
-];
-
 afterEach(() => {
   router.pathname = '/';
   router.query = {};
 });
 
-describe('MVP routes', () => {
-  it.each(PAGES)('%s renders a placeholder empty state inside the shell', async (pathname, load, title) => {
-    router.pathname = pathname;
-    router.query = pathname.includes('[projectId]') ? { projectId: 'p1' } : {};
-    const { default: Page } = await load();
-    render(<App Component={Page} pageProps={{}} />);
-
-    const main = screen.getByRole('main');
-    expect(within(main).getByRole('heading', { level: 1, name: title })).toBeTruthy();
-    expect(within(main).getAllByRole('heading', { level: 2 })).toHaveLength(1);
-    // No actions: a feature that is not built must not look like it works.
-    expect(within(main).queryAllByRole('button')).toHaveLength(0);
-    expect(screen.getByRole('navigation', { name: 'Main' })).toBeTruthy();
-    expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toBeTruthy();
-    expect(screen.getByRole('group', { name: 'Theme' })).toBeTruthy();
-  });
-
+describe('App shell pages', () => {
   it('renders the 404 page inside the shell without breadcrumbs', async () => {
     router.pathname = '/404';
     const { default: NotFound } = await import('../src/pages/404.js');

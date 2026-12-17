@@ -87,6 +87,15 @@ describe('breadcrumbsFor', () => {
     expect(navItemState('/knowledge', '/knowledge/[documentId]')).toBe('section');
   });
 
+  it('puts the profile pages under Agents', () => {
+    expect(breadcrumbsFor('/agents/[profileId]', { profileId: 'a1' })).toEqual([
+      { label: 'Agents', href: { pathname: '/agents', query: {} } },
+      { label: 'Profile', href: { pathname: '/agents/[profileId]', query: { profileId: 'a1' } } },
+    ]);
+    expect(breadcrumbsFor('/agents/new').map((crumb) => crumb.label)).toEqual(['Agents', 'New profile']);
+    expect(navItemState('/agents', '/agents/[profileId]')).toBe('section');
+  });
+
   it('gives an empty trail for unknown pages', () => {
     expect(breadcrumbsFor('/404')).toEqual([]);
   });
