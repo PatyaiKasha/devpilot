@@ -6,7 +6,8 @@
 `API_CONTRACTS.md` v1.0.1 on 13 December 2026\
 **Scope:** MVP foundation + extensible post-MVP architecture\
 **Related documents:** `MVP_IMPLEMENTATION_PLAN.md`, `API_CONTRACTS.md`
-(authoritative for all API-level details), `adr/ADR-001-identifiers.md`.
+(authoritative for all API-level details), `adr/ADR-001-identifiers.md`,
+`adr/ADR-002-authentication.md`.
 `DESIGN_SPEC.md` is referenced by earlier drafts but is not part of the
 handoff package
 
@@ -1046,11 +1047,11 @@ backend validation is authoritative.
 DevPilot must not be deployed as a publicly accessible, unauthenticated
 personal dashboard.
 
-Choose one authentication strategy before deployment:
-
--   Supabase Auth with server-side token verification; or
--   a trusted identity provider/session strategy compatible with the
-    hosting environment.
+The strategy is decided in `adr/ADR-002-authentication.md` (D-012,
+D-013): Supabase Auth, with the access token sent as
+`Authorization: Bearer` and the JWT verified on the server against the
+project JWKS. The launch has a single user, and `owner_id` holds the
+Supabase user ID.
 
 The backend must verify identity on every protected request. Never trust
 a user ID supplied in the request body as proof of identity.
