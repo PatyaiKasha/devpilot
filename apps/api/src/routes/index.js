@@ -8,6 +8,7 @@ import aiToolRoutes from '../modules/ai-tools/ai-tool.routes.js';
 import knowledgeRoutes from '../modules/knowledge/knowledge.routes.js';
 import projectRoutes from '../modules/projects/project.routes.js';
 import overviewRoutes from '../modules/overview/overview.routes.js';
+import searchRoutes from '../modules/search/search.routes.js';
 import taskRoutes from '../modules/tasks/task.routes.js';
 import authPlugin from '../plugins/auth-plugin.js';
 import { requireResponseSchema } from '../plugins/zod-plugin.js';
@@ -15,7 +16,7 @@ import { requireResponseSchema } from '../plugins/zod-plugin.js';
 export const API_PREFIX = '/api/v1';
 
 /** Route modules of the business API (projects, tasks, …), added as their slices land. */
-export const API_MODULES = Object.freeze([projectRoutes, taskRoutes, overviewRoutes, aiToolRoutes, aiProviderRoutes, aiModelRoutes, knowledgeRoutes, agentProfileRoutes]);
+export const API_MODULES = Object.freeze([projectRoutes, taskRoutes, overviewRoutes, aiToolRoutes, aiProviderRoutes, aiModelRoutes, knowledgeRoutes, agentProfileRoutes, searchRoutes]);
 
 /**
  * Registers the versioned business API under `/api/v1` (contract §3).
