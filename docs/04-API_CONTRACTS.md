@@ -1,6 +1,6 @@
 # DevPilot — API Contracts
 
-**Version:** 1.0.6  
+**Version:** 1.0.7  
 **Status:** Proposed MVP contract baseline (authoritative)  
 **Date:** 17 December 2026  
 **Related documents:** `BACKEND_ARCHITECTURE.md`, `MVP_IMPLEMENTATION_PLAN.md`
@@ -547,7 +547,7 @@ Response:
 }
 ```
 
-Search result fields: `type`, `id`, `title`, nullable `excerpt`, frontend `url`, and `updatedAt`. Enforce normal access/archive visibility rules. Never return secrets, full private instructions, or entire document bodies as excerpts.
+Search result fields: `type`, `id`, `title`, nullable `excerpt`, frontend `url`, and `updatedAt`. Enforce normal access/archive visibility rules. Never return secrets, full private instructions, or entire document bodies as excerpts. Query parsing, result limits and `url` paths: G-21 (§19).
 
 ## 9. Validation and PATCH semantics
 
@@ -773,6 +773,7 @@ G-01…G-15 were accepted by the project owner on 13 December 2026 (GitHub issue
 | G-18 | AI Model numeric bounds | `inputPricePerMillion` and `outputPricePerMillion`: at most 99,999,999.999999, with at most 6 decimal places. `contextWindow`: at most 2,147,483,647. These match the stored `NUMERIC(14,6)` and `INTEGER` columns; a value outside them returns `400 VALIDATION_ERROR`, never a rounded or failed write. |
 | G-19 | `INVALID_MODEL_METADATA` | Every AI Model field rule (§7.5, G-04, G-15, G-18) is request validation and returns `400 VALIDATION_ERROR`. v1 has no cross-field model rule, so `422 INVALID_MODEL_METADATA` is reserved and never sent in v1; a future cross-field rule may use it as an additive change. Clients still handle it (§10). |
 | G-20 | Agent Profile `role` filter | The `role` query value of `GET /agent-profiles` is trimmed and 1–80 characters. It selects profiles whose stored `role` is exactly that value (case-sensitive, after trimming). Substring search stays the job of `q`. |
+| G-21 | Search query and results | `types`: comma-separated, each value trimmed; only the six values of §8.9. An unknown, empty (`types=`, `a,,b`) or repeated value returns `400 VALIDATION_ERROR`; omitted means all six. No `sortBy` / `sortOrder` (order per G-14); unknown parameters return `400 VALIDATION_ERROR`. `title`: 1–200 characters. `excerpt`: `null` or plain text of at most 200 characters, never a full body; an agent profile's excerpt is its `description`, never its `instructions`. `url` is an app-relative path: `/projects/<id>`, `/knowledge/<id>`, `/agents/<id>`; records without their own page: `/tasks?taskId=<id>`, `/tools?toolId=<id>`, `/models?modelId=<id>`. Archived projects, tasks and knowledge documents are left out; disabled tools, models and agent profiles are included. |
 
 ## 20. Revision history
 
@@ -785,3 +786,4 @@ G-01…G-15 were accepted by the project owner on 13 December 2026 (GitHub issue
 | 1.0.4 | 2026-12-16 | Clarification G-18 (AI Model price and `contextWindow` upper bounds, price decimal places), accepted by the owner in issue #32. Tightens previously unbounded inputs; no field, enum or envelope change. |
 | 1.0.5 | 2026-12-16 | Clarification G-19 (`INVALID_MODEL_METADATA` reserved in v1; model field rules return `400 VALIDATION_ERROR`), accepted by the owner in issue #35. No field, enum, code or envelope change. |
 | 1.0.6 | 2026-12-17 | Clarification G-20 (exact, case-sensitive `role` filter of `GET /agent-profiles`), accepted by the owner in issue #46. No field, enum, code or envelope change. |
+| 1.0.7 | 2026-12-17 | Clarification G-21 (Search `types` parsing, result field limits, `url` paths, archive visibility), accepted by the owner in issue #49. No field, enum, code or envelope change. |
