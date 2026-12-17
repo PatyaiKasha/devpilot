@@ -52,7 +52,10 @@ function PrivatePage() {
   return <h1>Private content</h1>;
 }
 
+const RETURN_PATH_KEY = 'devpilot.signInReturnPath';
+
 afterEach(() => {
+  window.sessionStorage.clear();
   router.pathname = '/projects';
   router.query = {};
   router.asPath = '/projects?status=active';
@@ -68,14 +71,10 @@ describe('auth gate', () => {
     expect(screen.queryByText('Private content')).toBeNull();
   });
 
-  it('sends a signed-out user to sign-in with the current path as next', async () => {
+  it('sends a signed-out user to sign-in and remembers the current path outside the URL', async () => {
     render(<App Component={PrivatePage} pageProps={{}} authClient={fakeAuthClient()} />);
-    await waitFor(() =>
-      expect(router.replace).toHaveBeenCalledWith({
-        pathname: '/sign-in',
-        query: { next: '/projects?status=active' },
-      }),
-    );
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/sign-in'));
+    expect(window.sessionStorage.getItem(RETURN_PATH_KEY)).toBe('/projects?status=active');
     expect(screen.queryByText('Private content')).toBeNull();
     expect(screen.queryByRole('navigation', { name: 'Main' })).toBeNull();
   });
@@ -95,7 +94,7 @@ describe('auth gate', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
     expect(client.auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
     await waitFor(() => expect(screen.queryByText('Private content')).toBeNull());
-    expect(router.replace).toHaveBeenCalledWith(expect.objectContaining({ pathname: '/sign-in' }));
+    expect(router.replace).toHaveBeenCalledWith('/sign-in');
   });
 
   it('leaves the app as is when the session ends elsewhere (401, expiry)', async () => {
@@ -104,7 +103,7 @@ describe('auth gate', () => {
     await screen.findByText('Private content');
     client.emit('SIGNED_OUT', null);
     await waitFor(() => expect(screen.queryByText('Private content')).toBeNull());
-    expect(router.replace).toHaveBeenCalledWith(expect.objectContaining({ pathname: '/sign-in' }));
+    expect(router.replace).toHaveBeenCalledWith('/sign-in');
   });
 
   it('renders the app without a session when sign-in is off', () => {
@@ -144,15 +143,22 @@ describe('sign-in page', () => {
     expect(screen.getByRole('button', { name: 'Sign in' }).disabled).toBe(false);
   });
 
-  it('goes on to the next path after signing in', async () => {
-    router.query = { next: '/tasks?taskId=1' };
+  it('returns to the remembered path after signing in, once', async () => {
+    window.sessionStorage.setItem(RETURN_PATH_KEY, '/tasks?taskId=1');
     renderSignIn(fakeAuthClient());
     await fillIn('correct horse');
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/tasks?taskId=1'));
+    expect(window.sessionStorage.getItem(RETURN_PATH_KEY)).toBeNull();
   });
 
-  it('never follows a next path to another origin', async () => {
-    router.query = { next: '//evil.example/phish' };
+  it('ignores a next query parameter: links cannot choose the destination', async () => {
+    router.query = { next: '/tasks' };
+    renderSignIn(fakeAuthClient({ session: sessionFor('me@example.com') }));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/'));
+  });
+
+  it('never returns to another origin', async () => {
+    window.sessionStorage.setItem(RETURN_PATH_KEY, '//evil.example/phish');
     renderSignIn(fakeAuthClient({ session: sessionFor('me@example.com') }));
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/'));
   });

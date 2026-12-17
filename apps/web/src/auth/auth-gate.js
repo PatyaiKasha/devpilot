@@ -3,12 +3,13 @@ import { useEffect } from 'react';
 
 import styles from './auth-gate.module.css';
 import { AUTH_STATUS, useAuth } from './auth-provider.js';
+import { rememberReturnPath } from './return-path.js';
 
 /**
  * Renders `children` (the app shell) only for a signed-in user, or when
  * sign-in is off. While the session loads it shows a status screen; when
- * signed out it sends the browser to `/sign-in?next=<current path>`, and back
- * there after a `401` ends the session.
+ * signed out it remembers the current path (see return-path.js) and sends the
+ * browser to `/sign-in`, also after a `401` ends the session.
  */
 export function AuthGate({ children }) {
   const { status } = useAuth();
@@ -16,7 +17,9 @@ export function AuthGate({ children }) {
   const signedOut = status === AUTH_STATUS.SIGNED_OUT;
 
   useEffect(() => {
-    if (signedOut) router.replace({ pathname: '/sign-in', query: { next: router.asPath } });
+    if (!signedOut) return;
+    rememberReturnPath(router.asPath);
+    router.replace('/sign-in');
   }, [signedOut, router]);
 
   if (status === AUTH_STATUS.SIGNED_IN || status === AUTH_STATUS.DISABLED) return children;

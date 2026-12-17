@@ -4,23 +4,23 @@ import { useEffect } from 'react';
 
 import { AuthScreenStatus } from '../auth/auth-gate.js';
 import { AUTH_STATUS, useAuth } from '../auth/auth-provider.js';
-import { safeNextPath } from '../auth/safe-next-path.js';
+import { takeReturnPath } from '../auth/return-path.js';
 import { SignInForm } from '../features/auth/components/sign-in-form.js';
 import styles from '../features/auth/components/sign-in-page.module.css';
 
 /**
  * `/sign-in` (ADR-002): outside the app shell. A signed-in user, or any user
- * when sign-in is off, goes on to `next` (a same-origin path) or the Overview.
+ * when sign-in is off, goes back to the page the gate remembered, or the
+ * Overview.
  */
 export default function SignInPage() {
   const { status } = useAuth();
   const router = useRouter();
   const proceed = status === AUTH_STATUS.SIGNED_IN || status === AUTH_STATUS.DISABLED;
-  const nextPath = safeNextPath(router.query.next);
 
   useEffect(() => {
-    if (proceed && router.isReady) router.replace(nextPath);
-  }, [proceed, nextPath, router]);
+    if (proceed) router.replace(takeReturnPath());
+  }, [proceed, router]);
 
   return (
     <>
