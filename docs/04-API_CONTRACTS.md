@@ -1,8 +1,8 @@
 # DevPilot — API Contracts
 
-**Version:** 1.0.5  
+**Version:** 1.0.6  
 **Status:** Proposed MVP contract baseline (authoritative)  
-**Date:** 16 December 2026  
+**Date:** 17 December 2026  
 **Related documents:** `BACKEND_ARCHITECTURE.md`, `MVP_IMPLEMENTATION_PLAN.md`
 
 ## 1. Purpose and source of truth
@@ -135,7 +135,7 @@ Where resource existence must not be disclosed, return `404` for inaccessible ID
 
 ## 4. Query conventions
 
-Accepted clarifications for defaults, array limits, query encoding and similar details are listed in §19 (G-01…G-17) and are part of this contract.
+Accepted clarifications for defaults, array limits, query encoding and similar details are listed in §19 (G-01…G-20) and are part of this contract.
 
 ### Pagination
 
@@ -747,9 +747,9 @@ Ready for implementation when:
 
 **Implementation rule:** frontend and backend implement this contract; neither side independently redefines it.
 
-## 19. Accepted clarifications (v1.0.2–v1.0.5)
+## 19. Accepted clarifications (v1.0.2–v1.0.6)
 
-G-01…G-15 were accepted by the project owner on 13 December 2026 (GitHub issue #1), G-16 and G-17 on 14 December 2026 (GitHub issue #18), G-18 on 16 December 2026 (GitHub issue #32), G-19 on 16 December 2026 (GitHub issue #35). Each item closes a gap where the v1.0 contract was silent. They are additive: no field, enum or envelope changes.
+G-01…G-15 were accepted by the project owner on 13 December 2026 (GitHub issue #1), G-16 and G-17 on 14 December 2026 (GitHub issue #18), G-18 on 16 December 2026 (GitHub issue #32), G-19 on 16 December 2026 (GitHub issue #35), G-20 on 17 December 2026 (GitHub issue #46). Each item closes a gap where the v1.0 contract was silent. They are additive: no field, enum or envelope changes.
 
 | ID | Topic | Rule |
 |---|---|---|
@@ -772,6 +772,7 @@ G-01…G-15 were accepted by the project owner on 13 December 2026 (GitHub issue
 | G-17 | Unspecified lengths | Project `instructions`: at most 20,000 characters. URL fields (`repositoryUrl`): at most 2,048 characters. List `q` filters (Projects and later list endpoints): trimmed, at most 200 characters; an empty `q` is the same as no `q`. Global search `q` keeps its own 2–200 rule (§8.9). |
 | G-18 | AI Model numeric bounds | `inputPricePerMillion` and `outputPricePerMillion`: at most 99,999,999.999999, with at most 6 decimal places. `contextWindow`: at most 2,147,483,647. These match the stored `NUMERIC(14,6)` and `INTEGER` columns; a value outside them returns `400 VALIDATION_ERROR`, never a rounded or failed write. |
 | G-19 | `INVALID_MODEL_METADATA` | Every AI Model field rule (§7.5, G-04, G-15, G-18) is request validation and returns `400 VALIDATION_ERROR`. v1 has no cross-field model rule, so `422 INVALID_MODEL_METADATA` is reserved and never sent in v1; a future cross-field rule may use it as an additive change. Clients still handle it (§10). |
+| G-20 | Agent Profile `role` filter | The `role` query value of `GET /agent-profiles` is trimmed and 1–80 characters. It selects profiles whose stored `role` is exactly that value (case-sensitive, after trimming). Substring search stays the job of `q`. |
 
 ## 20. Revision history
 
@@ -783,3 +784,4 @@ G-01…G-15 were accepted by the project owner on 13 December 2026 (GitHub issue
 | 1.0.3 | 2026-12-14 | Clarifications G-16 (empty optional text → null) and G-17 (lengths for Project `instructions`, URLs, list `q`), accepted by the owner in issue #18. Tightens previously unbounded inputs; no field, enum or envelope change. |
 | 1.0.4 | 2026-12-16 | Clarification G-18 (AI Model price and `contextWindow` upper bounds, price decimal places), accepted by the owner in issue #32. Tightens previously unbounded inputs; no field, enum or envelope change. |
 | 1.0.5 | 2026-12-16 | Clarification G-19 (`INVALID_MODEL_METADATA` reserved in v1; model field rules return `400 VALIDATION_ERROR`), accepted by the owner in issue #35. No field, enum, code or envelope change. |
+| 1.0.6 | 2026-12-17 | Clarification G-20 (exact, case-sensitive `role` filter of `GET /agent-profiles`), accepted by the owner in issue #46. No field, enum, code or envelope change. |
