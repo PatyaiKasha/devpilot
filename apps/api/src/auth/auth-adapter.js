@@ -1,11 +1,11 @@
 import { ConfigError } from '../config/env.js';
 
 import { createDevAuthAdapter } from './dev-auth-adapter.js';
+import { createSupabaseAuthAdapter } from './supabase-auth-adapter.js';
 
 /**
  * An auth adapter turns a request into an actor, or `null` when the request
- * is not authenticated. The real adapter (DG-5, S8) replaces the dev one
- * without changing routes or services.
+ * is not authenticated. Routes and services never depend on which one runs.
  *
  * @typedef {object} AuthAdapter
  * @property {string} name
@@ -14,23 +14,37 @@ import { createDevAuthAdapter } from './dev-auth-adapter.js';
  */
 
 /**
- * Picks the adapter for the configuration. Throws `ConfigError`, so the
- * process refuses to start, when no adapter is allowed:
- * - production: the dev adapter is disabled there and no real one exists yet;
- * - development/test without `DEV_AUTH_ACTOR_ID`.
+ * Picks the adapter for the configuration (ADR-002). Throws `ConfigError`, so
+ * the process refuses to start, when the configuration allows none:
+ * - `supabase` (always in production) needs `AUTH_ISSUER_URL` and
+ *   `AUTH_AUDIENCE`; in production the issuer must use https;
+ * - `dev` runs only in development and test and needs `DEV_AUTH_ACTOR_ID`.
  *
+ * @param {ReturnType<import('../config/env.js').loadConfig>} config
+ * @param {{ keySet?: Parameters<typeof createSupabaseAuthAdapter>[0]['keySet'] }} [options]
  * @returns {AuthAdapter}
  */
-export function createAuthAdapter(config) {
+export function createAuthAdapter(config, { keySet } = {}) {
+  const { adapter, devActorId, issuer, audience } = config.auth;
+
+  if (adapter === 'supabase') {
+    const issues = [];
+    if (!issuer) issues.push('AUTH_ISSUER_URL: required by the Supabase auth adapter');
+    else if (config.isProduction && !issuer.startsWith('https:')) {
+      issues.push('AUTH_ISSUER_URL: must use https in production');
+    }
+    if (!audience) issues.push('AUTH_AUDIENCE: required by the Supabase auth adapter (authenticated)');
+    if (issues.length > 0) throw new ConfigError(issues);
+    return createSupabaseAuthAdapter({ issuer, audience, keySet });
+  }
+
   if (config.isProduction) {
     throw new ConfigError([
-      'NODE_ENV: no authentication adapter is available in production yet (DG-5); the development auth adapter runs only in development and test',
+      'AUTH_ADAPTER: the development auth adapter runs only in development and test; production uses supabase',
     ]);
   }
-  if (!config.auth.devActorId) {
-    throw new ConfigError([
-      'DEV_AUTH_ACTOR_ID: required by the development auth adapter (a UUID)',
-    ]);
+  if (!devActorId) {
+    throw new ConfigError(['DEV_AUTH_ACTOR_ID: required by the development auth adapter (a UUID)']);
   }
-  return createDevAuthAdapter({ actorId: config.auth.devActorId });
+  return createDevAuthAdapter({ actorId: devActorId });
 }

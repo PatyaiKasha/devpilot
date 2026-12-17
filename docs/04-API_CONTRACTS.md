@@ -1,6 +1,6 @@
 # DevPilot — API Contracts
 
-**Version:** 1.0.7  
+**Version:** 1.0.8  
 **Status:** Proposed MVP contract baseline (authoritative)  
 **Date:** 17 December 2026  
 **Related documents:** `BACKEND_ARCHITECTURE.md`, `MVP_IMPLEMENTATION_PLAN.md`
@@ -59,7 +59,7 @@ All routes are prefixed with `/api/v1`.
 |---|---|
 | `Accept: application/json` | Required |
 | `Content-Type: application/json` | Required for JSON bodies |
-| `Authorization` or session cookie | Depends on selected auth adapter |
+| `Authorization: Bearer <access token>` | Required on every `/api/v1` request: the Supabase Auth access token of the signed-in user (§11) |
 | `X-Request-Id` | Optional caller correlation ID |
 
 The server generates a request ID when none is provided. Include the effective ID in error responses and preferably the `X-Request-Id` response header.
@@ -590,7 +590,7 @@ Clients must branch on codes, not parse message text.
 
 ## 11. Authentication and authorization
 
-The MVP is a protected single-user workspace. Exact auth adapter (for example Supabase Auth or deployment-level single-user protection) remains to be selected.
+The MVP is a protected single-user workspace. The auth adapter is Supabase Auth (ADR-002, D-012): the client sends the Supabase access token as `Authorization: Bearer <token>`, and the API verifies the JWT locally against the project JWKS (signature, `iss`, `aud`, `exp`, `nbf`, and a UUID `sub`). The API sets no session cookie. A missing, malformed, expired or otherwise invalid token gets `401 UNAUTHORIZED`; the error never says which check failed. The actor is the token subject, and `owner_id` holds it (D-013).
 
 - Every business endpoint requires an authenticated actor.
 - Actor identity is derived from verified request context; clients never submit `ownerId` to select records.
@@ -787,3 +787,4 @@ G-01…G-15 were accepted by the project owner on 13 December 2026 (GitHub issue
 | 1.0.5 | 2026-12-16 | Clarification G-19 (`INVALID_MODEL_METADATA` reserved in v1; model field rules return `400 VALIDATION_ERROR`), accepted by the owner in issue #35. No field, enum, code or envelope change. |
 | 1.0.6 | 2026-12-17 | Clarification G-20 (exact, case-sensitive `role` filter of `GET /agent-profiles`), accepted by the owner in issue #46. No field, enum, code or envelope change. |
 | 1.0.7 | 2026-12-17 | Clarification G-21 (Search `types` parsing, result field limits, `url` paths, archive visibility), accepted by the owner in issue #49. No field, enum, code or envelope change. |
+| 1.0.8 | 2026-12-17 | Documentation clarification only, no schema change: the auth adapter is Supabase Auth with `Authorization: Bearer` (§3 headers, §11), as accepted in ADR-002 (D-012, D-013) and implemented in issue #54. |

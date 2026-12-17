@@ -52,6 +52,19 @@ export const OPENAPI_INFO = Object.freeze({
 });
 
 /**
+ * Every `/api/v1` operation needs a Supabase access token (ADR-002, contract
+ * §11). Health endpoints are not in the document.
+ */
+export const OPENAPI_SECURITY_SCHEMES = Object.freeze({
+  bearerAuth: Object.freeze({
+    type: 'http',
+    scheme: 'bearer',
+    bearerFormat: 'JWT',
+    description: 'Supabase Auth access token of the signed-in user.',
+  }),
+});
+
+/**
  * Collects every route registered after it into an OpenAPI 3.1 document
  * (`app.swagger()`). With `expose`, the document is also served at
  * `GET /openapi.json` (development and test only, outside `/api/v1`).
@@ -64,6 +77,8 @@ async function openapiPlugin(app, { prefix, expose }) {
     openapi: {
       openapi: '3.1.0',
       info: { ...OPENAPI_INFO },
+      components: { securitySchemes: structuredClone(OPENAPI_SECURITY_SCHEMES) },
+      security: [{ bearerAuth: [] }],
     },
     transform: createTransform(prefix),
   });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { runSeeds, seeds } from '../src/index.js';
+import { runSeeds, seedOwnerId, seeds } from '../src/index.js';
 
 const OWNER_ID = '00000000-0000-4000-8000-0000000000aa';
 const silent = { log: () => {}, ownerId: OWNER_ID };
@@ -59,5 +59,27 @@ describe('runSeeds owner', () => {
 
   it('needs no owner when there is nothing to seed', async () => {
     await expect(runSeeds({}, [], { log: () => {} })).resolves.toEqual([]);
+  });
+});
+
+describe('seedOwnerId', () => {
+  const SEED = '11111111-1111-4111-8111-111111111111';
+  const DEV = '00000000-0000-4000-8000-000000000001';
+
+  it('prefers SEED_OWNER_ID, else the development actor outside production', () => {
+    for (const NODE_ENV of [undefined, 'development', 'test']) {
+      expect(seedOwnerId({ NODE_ENV, SEED_OWNER_ID: SEED, DEV_AUTH_ACTOR_ID: DEV })).toBe(SEED);
+      expect(seedOwnerId({ NODE_ENV, SEED_OWNER_ID: '', DEV_AUTH_ACTOR_ID: DEV })).toBe(DEV);
+    }
+  });
+
+  it('never falls back to the development actor in production', () => {
+    expect(seedOwnerId({ NODE_ENV: 'production', SEED_OWNER_ID: SEED, DEV_AUTH_ACTOR_ID: DEV })).toBe(SEED);
+    expect(seedOwnerId({ NODE_ENV: 'production', DEV_AUTH_ACTOR_ID: DEV })).toBeUndefined();
+  });
+
+  it('is undefined when nothing is set, so runSeeds refuses to run', async () => {
+    expect(seedOwnerId({})).toBeUndefined();
+    await expect(runSeeds({}, seeds, { log: () => {}, ownerId: seedOwnerId({}) })).rejects.toThrow(/ownerId/);
   });
 });

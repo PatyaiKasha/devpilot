@@ -23,7 +23,10 @@ pnpm --filter @devpilot/api openapi [file]  # write the OpenAPI document (defaul
 | `LOG_LEVEL` | `info` | pino levels, or `silent` |
 | `WEB_ORIGIN` | empty | CORS allowlist: comma-separated origins (`https://host[:port]`, no path). Empty allows no cross-origin access. |
 | `DATABASE_URL` | none | **Required.** `postgresql://` URL of the database. The client connects on the first query. |
-| `DEV_AUTH_ACTOR_ID` | none | UUID of the fixed actor of the development auth adapter. Required in `development` and `test`. |
+| `AUTH_ADAPTER` | `supabase` in production, else `dev` | `dev` or `supabase`. Production accepts only `supabase`. |
+| `AUTH_ISSUER_URL` | none | Supabase Auth issuer, `https://<project-ref>.supabase.co/auth/v1` (no trailing slash). Required by the `supabase` adapter; https in production. The JWKS is read from `<issuer>/.well-known/jwks.json`. |
+| `AUTH_AUDIENCE` | none | Expected `aud` claim, `authenticated` for Supabase. Required by the `supabase` adapter. |
+| `DEV_AUTH_ACTOR_ID` | none | UUID of the fixed actor of the development auth adapter. Required when that adapter runs. |
 
 ## Behaviour
 
@@ -45,8 +48,9 @@ pnpm --filter @devpilot/api openapi [file]  # write the OpenAPI document (defaul
   - Unknown route: `404 RESOURCE_NOT_FOUND`.
   - Anything else: `500 INTERNAL_ERROR` with a generic message.
 - **Authentication** (contract §11, ROADMAP §3). Everything under `/api/v1` is authenticated, including unknown paths. The adapter turns a request into an actor (`request.actor`, read with `getActor(request)`); no actor → `401 UNAUTHORIZED` before any handler runs. Handlers pass the actor to services, which scope records by `actor.id` (`owner_id`).
-  - Until DG-5 the only adapter is the **development adapter** (`src/auth/dev-auth-adapter.js`): every request is the actor from `DEV_AUTH_ACTOR_ID`, whatever its headers.
-  - It runs only when `NODE_ENV` is `development` or `test`. With `NODE_ENV=production` the API **refuses to start** (exit code 1). The real adapter (S8) replaces it in `src/auth/auth-adapter.js` without changing routes or services.
+  - The adapter is chosen in `src/auth/auth-adapter.js` (ADR-002). A configuration that allows none stops the process at startup (exit code 1).
+  - **Supabase adapter** (`src/auth/supabase-auth-adapter.js`, the only one in production): reads `Authorization: Bearer <token>` and verifies the JWT locally with `jose` against the issuer JWKS (fetched once, cached, refetched for an unknown key ID). It checks the signature (`ES256` or `RS256`; never `HS256`), `iss`, `aud`, `exp`, `nbf`, and requires a UUID `sub`, which becomes the actor and `owner_id` (D-013). A rejected token is `401` with the same message for every reason (logged at debug level, never the token). When the JWKS cannot be fetched the request fails with `500 INTERNAL_ERROR`, not `401`.
+  - **Development adapter** (`src/auth/dev-auth-adapter.js`, `development` and `test` only): every request is the actor from `DEV_AUTH_ACTOR_ID`, whatever its headers.
 - **IDs** (ADR-001). Before a query, path and reference IDs go through `src/common/ids.js`: `requireResourceId(id)` gives `404 RESOURCE_NOT_FOUND`; `requireReferenceId(id, notFound)` throws the field's own unknown-reference error (`PROJECT_NOT_FOUND`, `INVALID_REFERENCE`, …). A malformed ID never yields 400 and never reaches PostgreSQL.
 - **Database** (`src/plugins/database-plugin.js`). `buildApp({ db })` takes a client from `@devpilot/database` (default: one for `DATABASE_URL`), exposes it as `app.db` to route modules, and disconnects it on close. Only repositories use it; Prisma records are mapped to DTOs before they leave the service (architecture §8.5).
 - **Modules** (`src/modules/<name>/`): `<name>.routes.js` (schemas from `@devpilot/contracts`, thin handlers), `<name>.service.js` (use cases and rules, receives the actor), `<name>.repository.js` (Prisma, every query scoped by `ownerId`), `<name>.mapper.js`, `<name>.errors.js`.
