@@ -170,6 +170,8 @@ describe('Supabase auth adapter', () => {
   it.each([
     ['a JWKS timeout', () => new errors.JWKSTimeout()],
     ['an invalid JWKS', () => new errors.JWKSInvalid()],
+    ['a JWKS HTTP error (plain JOSEError)', () => new errors.JOSEError('Expected 200 OK from the JSON Web Key Set HTTP response')],
+    ['an invalid key in the set', () => new errors.JWKInvalid()],
     ['a network failure', () => new TypeError('fetch failed')],
   ])('rethrows %s instead of answering 401', async (_case, makeError) => {
     const failing = createSupabaseAuthAdapter({
@@ -290,39 +292,75 @@ describe('/api/v1 with the Supabase adapter', () => {
 
 describe('remote JWKS', () => {
   let server;
+  let origin;
   let jwksRequests = 0;
-  let serverIssuer;
+
+  /** `/<mode>/auth/v1/.well-known/jwks.json`: `ok`, `down` (503), `html` (200, not JSON), `invalid` (200, not a key set). */
+  const issuerFor = (mode) => `${origin}/${mode}/auth/v1`;
 
   beforeAll(async () => {
     server = createServer((request, response) => {
-      if (request.url === '/auth/v1/.well-known/jwks.json') {
+      const mode = /^\/(\w+)\/auth\/v1\/\.well-known\/jwks\.json$/.exec(request.url)?.[1];
+      if (mode === 'ok') {
         jwksRequests += 1;
-        response.writeHead(200, { 'content-type': 'application/json' });
-        response.end(JSON.stringify(issuer.jwks));
+        response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(issuer.jwks));
+      } else if (mode === 'down') {
+        response.writeHead(503, { 'content-type': 'text/plain' }).end('Service Unavailable');
+      } else if (mode === 'html') {
+        response.writeHead(200, { 'content-type': 'text/html' }).end('<html>maintenance</html>');
+      } else if (mode === 'invalid') {
+        response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ keys: 'none' }));
       } else {
         response.writeHead(404).end();
       }
     });
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-    serverIssuer = `http://127.0.0.1:${server.address().port}/auth/v1`;
+    origin = `http://127.0.0.1:${server.address().port}`;
   });
   afterAll(() => new Promise((resolve) => server.close(resolve)));
 
+  const adapterFor = (issuerUrl) => createAuthAdapter(testConfig({ ...SUPABASE_ENV, AUTH_ISSUER_URL: issuerUrl }));
+
   it('fetches the issuer JWKS once and verifies tokens against it', async () => {
-    const config = testConfig({ ...SUPABASE_ENV, AUTH_ISSUER_URL: serverIssuer });
-    const adapter = createAuthAdapter(config);
+    const adapter = adapterFor(issuerFor('ok'));
     for (const alg of ['ES256', 'RS256']) {
-      const token = await issuer.sign({ iss: serverIssuer, sub: SUBJECT }, { alg });
+      const token = await issuer.sign({ iss: issuerFor('ok'), sub: SUBJECT }, { alg });
       expect(await adapter.authenticate(requestWith(bearer(token)))).toEqual({ id: SUBJECT });
     }
     expect(jwksRequests).toBe(1);
   });
 
-  it('fails with a server error when the JWKS cannot be fetched', async () => {
-    const unreachable = 'http://127.0.0.1:9/auth/v1';
-    const adapter = createAuthAdapter(testConfig({ ...SUPABASE_ENV, AUTH_ISSUER_URL: unreachable }));
-    const token = await issuer.sign({ iss: unreachable });
-    await expect(adapter.authenticate(requestWith(bearer(token)))).rejects.toBeInstanceOf(Error);
+  const failures = [
+    ['answers 503', () => issuerFor('down')],
+    ['answers 200 with a body that is not JSON', () => issuerFor('html')],
+    ['answers 200 with JSON that is not a key set', () => issuerFor('invalid')],
+    ['is not found (wrong issuer path)', () => issuerFor('missing')],
+    ['cannot be reached', () => 'http://127.0.0.1:9/auth/v1'],
+  ];
+
+  it.each(failures)('rethrows, never returns null, when the JWKS %s', async (_case, issuerUrl) => {
+    const token = await issuer.sign({ iss: issuerUrl() });
+    const outcome = await adapterFor(issuerUrl())
+      .authenticate(requestWith(bearer(token)))
+      .then((actor) => ({ actor }), (error) => ({ error }));
+    expect(outcome).not.toHaveProperty('actor');
+    expect(outcome.error).toBeInstanceOf(Error);
+  });
+
+  it.each(failures)('answers 500 INTERNAL_ERROR, not 401, when the JWKS %s', async (_case, issuerUrl) => {
+    const env = { ...SUPABASE_ENV, AUTH_ISSUER_URL: issuerUrl() };
+    const app = await createTestApp({ env, readinessChecks: [] });
+    try {
+      const response = await app.inject({
+        method: 'GET',
+        url: '/api/v1/projects',
+        headers: bearer(await issuer.sign({ iss: issuerUrl() })),
+      });
+      expect(response.statusCode, response.body).toBe(500);
+      expect(response.json().error.code).toBe('INTERNAL_ERROR');
+    } finally {
+      await app.close();
+    }
   });
 });
 

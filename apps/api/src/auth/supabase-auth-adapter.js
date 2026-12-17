@@ -14,11 +14,24 @@ export const ACCEPTED_ALGORITHMS = Object.freeze(['ES256', 'RS256']);
 const BEARER_PATTERN = /^Bearer ([\w-]+\.[\w-]+\.[\w-]+)$/i;
 
 /**
- * Key-set failures that mean the API cannot verify any token right now (the
- * JWKS endpoint is down, slow or serves garbage). They are server errors,
- * never a `401`: the token may be valid.
+ * Errors that mean this token is not acceptable: malformed, badly signed, not
+ * signed by a key of the set, wrong algorithm, or failed claims (`exp`, `nbf`,
+ * `iss`, `aud`). Only these become `401`. Every other error, including a
+ * plain `JOSEError` for a JWKS response that is not 200 or not JSON, means the
+ * API cannot verify any token right now: it is rethrown and becomes `500`, so
+ * an outage never looks like a bad session.
  */
-const KEY_SET_FAILURES = [errors.JWKSTimeout, errors.JWKSInvalid];
+const TOKEN_REJECTIONS = [
+  errors.JOSEAlgNotAllowed,
+  errors.JOSENotSupported,
+  errors.JWSInvalid,
+  errors.JWSSignatureVerificationFailed,
+  errors.JWTInvalid,
+  errors.JWTClaimValidationFailed,
+  errors.JWTExpired, // not a subclass of JWTClaimValidationFailed in jose 6
+  errors.JWKSNoMatchingKey,
+  errors.JWKSMultipleMatchingKeys,
+];
 
 /** The JWKS of a Supabase Auth issuer: `<issuer>/.well-known/jwks.json`. */
 export function jwksUrlFor(issuer) {
@@ -32,7 +45,7 @@ export function bearerToken(header) {
 }
 
 function isTokenRejection(error) {
-  return error instanceof errors.JOSEError && !KEY_SET_FAILURES.some((type) => error instanceof type);
+  return TOKEN_REJECTIONS.some((type) => error instanceof type);
 }
 
 /**
@@ -44,7 +57,8 @@ function isTokenRejection(error) {
  *
  * A missing, malformed or rejected token yields `null`, so the auth plugin
  * answers `401` without saying why; the reason is logged at debug level only.
- * A key-set failure is rethrown and becomes `500 INTERNAL_ERROR`.
+ * Any other failure (the JWKS cannot be fetched, answers an HTTP error or is
+ * not a valid key set) is rethrown and becomes `500 INTERNAL_ERROR`.
  *
  * @param {object} options
  * @param {string} options.issuer Expected `iss`; also locates the JWKS.
