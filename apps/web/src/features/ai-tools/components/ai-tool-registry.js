@@ -9,8 +9,9 @@ import { Pagination } from '../../../components/pagination/pagination.js';
 import { Skeleton } from '../../../components/skeleton/skeleton.js';
 import { useToast } from '../../../components/toast/toast-provider.js';
 import { useApiResource } from '../../../hooks/use-api-resource.js';
+import { useLinkedRecord } from '../../../hooks/use-linked-record.js';
 import { clearFilters, DEFAULT_LIST_PARAMS, hasFilters, parseListParams, toRouterQuery } from '../ai-tool-list-query.js';
-import { listAiTools, updateAiTool } from '../ai-tools-api.js';
+import { getAiTool, listAiTools, updateAiTool } from '../ai-tools-api.js';
 
 import { AiToolListToolbar } from './ai-tool-list-toolbar.js';
 import { AiToolPanel } from './ai-tool-panel.js';
@@ -35,6 +36,13 @@ export function AiToolRegistry({ header }) {
   const list = useApiResource(key, (signal) => listAiTools(params, { signal }));
   const [panel, setPanel] = useState(null);
   const [pendingIds, setPendingIds] = useState(() => new Set());
+  // A search result links here as `/tools?toolId=…` (G-21): open that tool.
+  useLinkedRecord({
+    param: 'toolId',
+    load: (toolId, signal) => getAiTool(toolId, { signal }),
+    onOpen: (tool) => setPanel({ mode: 'edit', tool }),
+    failureTitle: 'The tool could not be opened',
+  });
 
   function navigate(next, { replace = false } = {}) {
     const go = replace ? router.replace : router.push;

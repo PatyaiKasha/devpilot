@@ -9,8 +9,9 @@ import { Pagination } from '../../../components/pagination/pagination.js';
 import { Skeleton } from '../../../components/skeleton/skeleton.js';
 import { useToast } from '../../../components/toast/toast-provider.js';
 import { useApiResource } from '../../../hooks/use-api-resource.js';
+import { useLinkedRecord } from '../../../hooks/use-linked-record.js';
 import { clearFilters, DEFAULT_LIST_PARAMS, hasFilters, parseListParams, toRouterQuery } from '../task-list-query.js';
-import { changeTaskStatus, listTasks, updateTask } from '../tasks-api.js';
+import { changeTaskStatus, getTask, listTasks, updateTask } from '../tasks-api.js';
 import { useProjectChoices } from '../../projects/use-project-choices.js';
 
 import { TaskArchiveDialog } from './task-archive-dialog.js';
@@ -41,6 +42,13 @@ export function TaskWorkspace({ pathname, projectId, canCreate = true, header })
   const [panel, setPanel] = useState(null);
   const [archiving, setArchiving] = useState(null);
   const [pendingIds, setPendingIds] = useState(() => new Set());
+  // A search result links here as `/tasks?taskId=…` (G-21): open that task.
+  useLinkedRecord({
+    param: 'taskId',
+    load: (taskId, signal) => getTask(taskId, { signal }),
+    onOpen: (task) => setPanel({ mode: 'edit', task }),
+    failureTitle: 'The task could not be opened',
+  });
 
   /** Shows the list with `changes` applied; any change but the page starts at page 1. */
   function navigate(next, { replace = false } = {}) {

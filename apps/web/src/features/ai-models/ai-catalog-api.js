@@ -29,6 +29,10 @@ export function listAiModels(query, { signal } = {}) {
   return getApiClient().list('/ai-models', { itemSchema: aiModelSchema, query, signal });
 }
 
+export function getAiModel(modelId, { signal } = {}) {
+  return getApiClient().get(apiPath`/ai-models/${modelId}`, { schema: aiModelSchema, signal });
+}
+
 export function createAiModel(input) {
   return getApiClient().post('/ai-models', { schema: aiModelSchema, body: input });
 }
