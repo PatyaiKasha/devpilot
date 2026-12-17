@@ -183,6 +183,44 @@ describe.skipIf(!TEST_DATABASE_URL)('Search API', () => {
     );
   });
 
+  it('follows writes through the API: create, rename, archive and restore', async () => {
+    const write = async (method, url, payload, status) => {
+      const response = await app.inject({ method, url: `/api/v1${url}`, payload });
+      expect(response.statusCode, response.body).toBe(status);
+      return response.json().data;
+    };
+    const created = {
+      projects: await write('POST', '/projects', { name: 'Nebula project' }, 201),
+      tasks: await write('POST', '/tasks', { title: 'Nebula task' }, 201),
+      knowledge: await write('POST', '/knowledge', { title: 'Nebula notes', category: 'notes', content: 'Body' }, 201),
+    };
+    const found = async (q, types) =>
+      (await search(types ? { q, types } : { q })).data.map((result) => [result.type, result.id]).sort();
+    const all = Object.entries(created)
+      .map(([type, record]) => [type, record.id])
+      .sort();
+
+    expect(await found('nebula')).toEqual(all);
+
+    // A rename is searchable at once, under the new title only.
+    await write('PATCH', `/knowledge/${created.knowledge.id}`, { title: 'Quasar notes' }, 200);
+    expect(await found('nebula')).toEqual(all.filter(([type]) => type !== 'knowledge'));
+    const [renamed] = (await search({ q: 'quasar' })).data;
+    expect(renamed).toMatchObject({ type: 'knowledge', id: created.knowledge.id, title: 'Quasar notes' });
+
+    // Archived through the API: gone, also when its type is asked for.
+    await write('POST', `/projects/${created.projects.id}/archive`, undefined, 200);
+    await write('POST', `/tasks/${created.tasks.id}/archive`, undefined, 200);
+    await write('POST', `/knowledge/${created.knowledge.id}/archive`, undefined, 200);
+    expect(await found('nebula')).toEqual([]);
+    expect(await found('quasar', 'knowledge')).toEqual([]);
+    expect(await found('nebula', 'projects,tasks')).toEqual([]);
+
+    // A restored project is found again.
+    await write('POST', `/projects/${created.projects.id}/restore`, undefined, 200);
+    expect(await found('nebula')).toEqual([['projects', created.projects.id]]);
+  });
+
   it('shows only the actor’s records', async () => {
     const own = await project({ name: 'Pulsar' });
     await project({ ownerId: OTHER_OWNER, name: 'Pulsar' });
