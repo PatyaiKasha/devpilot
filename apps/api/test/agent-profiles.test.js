@@ -418,6 +418,56 @@ describe.skipIf(!TEST_DATABASE_URL)('Agent Profiles API', () => {
       expect(stored.projects.map((link) => link.projectId)).toEqual([kept.id]);
     });
 
+    it('replaces only the array that is sent; its join rows follow, in ascending order', async () => {
+      const { projects, documents } = await references();
+      const profile = await createProfile(
+        minimal({ projectIds: projects.map((p) => p.id), knowledgeDocumentIds: [documents[0].id] }),
+      );
+      const reversed = documents.map((d) => d.id).sort(byId).reverse();
+      const updated = expectResponse(
+        await call('PATCH', `/agent-profiles/${profile.id}`, { knowledgeDocumentIds: reversed }),
+        200,
+        agentProfileResponseSchema,
+      ).data;
+      expect(updated.projectIds).toEqual(profile.projectIds);
+      expect(updated.knowledgeDocumentIds).toEqual([...reversed].sort(byId));
+      const links = await db.agentProfileKnowledgeDocument.findMany({ where: { agentProfileId: profile.id } });
+      expect(links.map((link) => link.knowledgeDocumentId).sort(byId)).toEqual([...reversed].sort(byId));
+      expect(await db.agentProfileProject.count({ where: { agentProfileId: profile.id } })).toBe(2);
+    });
+
+    it('answers 422 INVALID_REFERENCE for bad preferred references and an archived document, and writes nothing', async () => {
+      const { tool, model, projects, documents } = await references();
+      const profile = await createProfile(
+        minimal({
+          preferredToolId: tool.id,
+          preferredModelId: model.id,
+          projectIds: [projects[0].id],
+          knowledgeDocumentIds: [documents[0].id],
+        }),
+      );
+      const archivedDocument = await archiveDocument(await createDocument());
+      const error = expectError(
+        await call('PATCH', `/agent-profiles/${profile.id}`, {
+          name: 'Renamed',
+          isEnabled: false,
+          preferredToolId: (await createTool(OTHER_OWNER)).id,
+          preferredModelId: UNKNOWN_ID,
+          projectIds: [projects[1].id],
+          knowledgeDocumentIds: [documents[1].id, archivedDocument.id],
+        }),
+        422,
+        'INVALID_REFERENCE',
+      );
+      expect(error.details.map(({ field, code }) => [field, code])).toEqual([
+        ['preferredToolId', 'not_found'],
+        ['preferredModelId', 'not_found'],
+        ['knowledgeDocumentIds.1', 'archived'],
+      ]);
+      const read = await call('GET', `/agent-profiles/${profile.id}`);
+      expect(expectResponse(read, 200, agentProfileResponseSchema).data).toEqual(profile);
+    });
+
     it('answers 404 before checking references', async () => {
       expectError(
         await call('PATCH', `/agent-profiles/${UNKNOWN_ID}`, { preferredToolId: UNKNOWN_ID }),
@@ -474,6 +524,33 @@ describe.skipIf(!TEST_DATABASE_URL)('Agent Profiles API', () => {
       expect((await duplicate(source.id)).name).toBe('Code Reviewer — Copy 2');
       expect((await duplicate(source.id, { name: '  Code Reviewer — Copy  ' })).name).toBe('Code Reviewer — Copy');
       expect((await duplicate(source.id)).name).toBe('Code Reviewer — Copy 3');
+    });
+
+    it("reuses a freed copy name, copies a copy, and ignores another owner's names", async () => {
+      const source = await createProfile();
+      await db.agentProfile.create({
+        data: { ownerId: OTHER_OWNER, name: 'Code Reviewer — Copy', role: 'reviewer', instructions: 'x' },
+      });
+      const first = await duplicate(source.id);
+      expect(first.name).toBe('Code Reviewer — Copy');
+      expect((await duplicate(source.id)).name).toBe('Code Reviewer — Copy 2');
+      await call('PATCH', `/agent-profiles/${first.id}`, { name: 'Renamed copy' });
+      expect((await duplicate(source.id)).name).toBe('Code Reviewer — Copy');
+      expect((await duplicate(first.id)).name).toBe('Renamed copy — Copy');
+    });
+
+    it('keeps a disabled preferred tool; the copy and the source change independently', async () => {
+      const tool = await createTool();
+      const source = await createProfile(minimal({ preferredToolId: tool.id, capabilities: ['a'] }));
+      await db.aiTool.update({ where: { id: tool.id }, data: { isEnabled: false } });
+      const copy = await duplicate(source.id);
+      expect(copy).toMatchObject({ preferredToolId: tool.id, isEnabled: true });
+
+      await call('PATCH', `/agent-profiles/${copy.id}`, { isEnabled: false, capabilities: ['b'] });
+      const read = async (id) =>
+        expectResponse(await call('GET', `/agent-profiles/${id}`), 200, agentProfileResponseSchema).data;
+      expect(await read(source.id)).toEqual(source);
+      expect(await read(copy.id)).toMatchObject({ isEnabled: false, capabilities: ['b'] });
     });
 
     it('shortens a long name so the copy name fits 100 characters', async () => {
