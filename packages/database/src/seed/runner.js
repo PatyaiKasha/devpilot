@@ -16,6 +16,18 @@ export function assertSeed(seed) {
 
 const UUID_PATTERN = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
 
+/**
+ * The owner of seeded records, from the environment (ADR-002): `SEED_OWNER_ID`,
+ * else `DEV_AUTH_ACTOR_ID`, the actor of the development auth adapter. In
+ * production only `SEED_OWNER_ID` counts (the owner's Supabase user ID): the
+ * development actor never owns production data. Returns undefined when unset,
+ * which `runSeeds` rejects.
+ */
+export function seedOwnerId(env = process.env) {
+  if (env.NODE_ENV === 'production') return env.SEED_OWNER_ID || undefined;
+  return env.SEED_OWNER_ID || env.DEV_AUTH_ACTOR_ID || undefined;
+}
+
 /** Runs seeds in order, one at a time. Returns the names that ran. */
 export async function runSeeds(db, seeds, { log = console.log, ownerId } = {}) {
   const names = new Set();

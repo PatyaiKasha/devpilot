@@ -15,7 +15,7 @@ describe('loadConfig', () => {
       logLevel: 'info',
       corsOrigins: [],
       databaseUrl: DATABASE_URL,
-      auth: { devActorId: null },
+      auth: { adapter: 'dev', devActorId: null, issuer: null, audience: null },
     });
     expect(Object.isFrozen(config)).toBe(true);
   });
@@ -41,7 +41,28 @@ describe('loadConfig', () => {
 
   it('reads DEV_AUTH_ACTOR_ID', () => {
     const id = '00000000-0000-4000-8000-000000000001';
-    expect(loadConfig({ DEV_AUTH_ACTOR_ID: id, DATABASE_URL }).auth).toEqual({ devActorId: id });
+    expect(loadConfig({ DEV_AUTH_ACTOR_ID: id, DATABASE_URL }).auth.devActorId).toBe(id);
+  });
+
+  it('defaults AUTH_ADAPTER to supabase in production and to dev elsewhere', () => {
+    expect(loadConfig({ NODE_ENV: 'production', DATABASE_URL }).auth.adapter).toBe('supabase');
+    expect(loadConfig({ NODE_ENV: 'test', DATABASE_URL }).auth.adapter).toBe('dev');
+    expect(loadConfig({ NODE_ENV: 'test', AUTH_ADAPTER: 'supabase', DATABASE_URL }).auth.adapter).toBe('supabase');
+  });
+
+  it('reads the Supabase issuer and audience', () => {
+    const config = loadConfig({
+      AUTH_ADAPTER: 'supabase',
+      AUTH_ISSUER_URL: ' https://project.supabase.co/auth/v1 ',
+      AUTH_AUDIENCE: 'authenticated',
+      DATABASE_URL,
+    });
+    expect(config.auth).toEqual({
+      adapter: 'supabase',
+      devActorId: null,
+      issuer: 'https://project.supabase.co/auth/v1',
+      audience: 'authenticated',
+    });
   });
 
   it('ignores variables the API does not own', () => {
@@ -67,6 +88,12 @@ describe('loadConfig', () => {
     ['WEB_ORIGIN', '*'],
     ['DEV_AUTH_ACTOR_ID', 'not-a-uuid'],
     ['DEV_AUTH_ACTOR_ID', '00000000000040008000000000000001'],
+    ['AUTH_ADAPTER', 'basic'],
+    ['AUTH_ISSUER_URL', 'not a url'],
+    ['AUTH_ISSUER_URL', 'https://ref.supabase.co/auth/v1/'],
+    ['AUTH_ISSUER_URL', 'https://user:pw@ref.supabase.co/auth/v1'],
+    ['AUTH_ISSUER_URL', 'https://ref.supabase.co/auth/v1?x=1'],
+    ['AUTH_ISSUER_URL', 'ftp://ref.supabase.co/auth/v1'],
   ])('fails fast on invalid %s=%s, naming the variable but not the value', (key, value) => {
     let error;
     try {

@@ -5,6 +5,7 @@
 import { errorResponseSchema, listResponseSchema, successResponseSchema } from '@devpilot/contracts';
 import { z } from 'zod';
 
+import { endSession, getAccessToken } from '../auth/auth-client.js';
 import { getApiBaseUrl } from '../config/api-config.js';
 
 import { ApiError, InvalidResponseError, NetworkError } from './api-errors.js';
@@ -74,9 +75,24 @@ function issuesOf(zodError) {
  * Options: `query` (see buildQueryString), `body` (sent as JSON), `signal`,
  * `requestId` (default: a new `req_<uuid>`).
  *
- * @param {{ baseUrl: string, fetch?: typeof globalThis.fetch }} options
+ * Authentication (ADR-002): `getAccessToken()` is awaited before every
+ * request; a token is sent as `Authorization: Bearer <token>`, and none is
+ * sent when it resolves to null. `onUnauthorized()` runs, without being
+ * awaited, when the API answers `401`, before the `ApiError` is thrown.
+ *
+ * @param {{
+ *   baseUrl: string,
+ *   fetch?: typeof globalThis.fetch,
+ *   getAccessToken?: () => Promise<string | null>,
+ *   onUnauthorized?: () => unknown,
+ * }} options
  */
-export function createApiClient({ baseUrl, fetch: fetchImpl = (...args) => globalThis.fetch(...args) }) {
+export function createApiClient({
+  baseUrl,
+  fetch: fetchImpl = (...args) => globalThis.fetch(...args),
+  getAccessToken: accessToken = async () => null,
+  onUnauthorized = () => {},
+}) {
   const root = baseUrl.replace(/\/+$/, '');
 
   async function request(method, path, { query, body, signal, requestId = newRequestId(), responseSchema }) {
@@ -87,6 +103,14 @@ export function createApiClient({ baseUrl, fetch: fetchImpl = (...args) => globa
     const headers = { Accept: 'application/json' };
     if (requestId) headers[REQUEST_ID_HEADER] = requestId;
     const init = { method, headers, signal };
+
+    let token;
+    try {
+      token = await accessToken();
+    } catch (error) {
+      throw new NetworkError({ requestId, cause: error });
+    }
+    if (token) headers.Authorization = `Bearer ${token}`;
     if (body !== undefined) {
       headers['Content-Type'] = 'application/json';
       init.body = JSON.stringify(body);
@@ -125,6 +149,7 @@ export function createApiClient({ baseUrl, fetch: fetchImpl = (...args) => globa
       }
       const { code, message, details, requestId: envelopeRequestId } = parsed.data.error;
       effectiveRequestId = envelopeRequestId;
+      if (status === 401) notifyUnauthorized();
       throw new ApiError({ status, code, message, details, requestId: effectiveRequestId });
     }
 
@@ -137,6 +162,14 @@ export function createApiClient({ baseUrl, fetch: fetchImpl = (...args) => globa
       });
     }
     return parsed.data;
+  }
+
+  function notifyUnauthorized() {
+    try {
+      Promise.resolve(onUnauthorized()).catch(() => {});
+    } catch {
+      // A failing handler must not hide the 401 from the caller.
+    }
   }
 
   async function single(method, path, { schema = anyData, ...options } = {}) {
@@ -156,8 +189,16 @@ export function createApiClient({ baseUrl, fetch: fetchImpl = (...args) => globa
 
 let defaultClient;
 
-/** The client for the configured API (NEXT_PUBLIC_API_BASE_URL), created on first use. */
+/**
+ * The client for the configured API (NEXT_PUBLIC_API_BASE_URL), created on
+ * first use. It signs requests with the Supabase session, when sign-in is on,
+ * and ends the session when the API answers 401.
+ */
 export function getApiClient() {
-  defaultClient ??= createApiClient({ baseUrl: getApiBaseUrl() });
+  defaultClient ??= createApiClient({
+    baseUrl: getApiBaseUrl(),
+    getAccessToken: () => getAccessToken(),
+    onUnauthorized: () => endSession(),
+  });
   return defaultClient;
 }

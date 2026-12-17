@@ -56,6 +56,15 @@ describe('OpenAPI document', () => {
 
     expect(document.openapi).toBe('3.1.0');
     expect(document.info.title).toBe('DevPilot API');
+    expect(document.security).toEqual([{ bearerAuth: [] }]);
+    expect(document.components.securitySchemes).toEqual({
+      bearerAuth: {
+        type: 'http',
+        scheme: 'bearer',
+        bearerFormat: 'JWT',
+        description: 'Supabase Auth access token of the signed-in user.',
+      },
+    });
 
     const create = document.paths['/api/v1/items'].post;
     expect(create.summary).toBe('Create an item');

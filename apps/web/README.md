@@ -18,6 +18,7 @@ pnpm --filter @devpilot/web test    # Vitest: configuration, .env loading, desig
 | Variable | Default | Notes |
 |---|---|---|
 | `NEXT_PUBLIC_API_BASE_URL` | `http://localhost:4000/api/v1` outside production; **required** in production | Absolute `http(s)` URL of the API including `/api/v1`, no credentials, query or fragment. A trailing slash is removed. Inlined into the browser bundle at build time. |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | empty: sign-in off | Supabase project URL (origin only, https in production) and anon key, both public. Set both or neither. With neither, the app sends no token and relies on the API's development adapter (local development, E2E). Never the service-role key. |
 
 Code reads it with `getApiBaseUrl()` from `src/config/api-config.js`.
 
@@ -62,6 +63,7 @@ Core UI components live in `src/components/<name>/` (one folder per component fa
 
 - **Calls.** `getApiClient()` returns the shared client; `createApiClient({ baseUrl, fetch })` makes one for tests. `get`, `post`, `patch` and `delete(path, { schema, query, body, signal, requestId })` resolve to `data` of the `{ data }` envelope (or `undefined` on 204); `list(path, { itemSchema, … })` resolves to `{ data, meta }`. Pass the response schemas from `@devpilot/contracts`: never define DTOs in the web app. A response that does not match its schema is an error, not a silent pass.
 - **Paths and queries.** Build paths with ``apiPath`/projects/${id}/archive` ``, which encodes each value as one segment. `query` takes strings, numbers, booleans and `null` (sent as the literal `null`, G-09); `undefined` is left out; arrays are rejected (no repeated parameters in v1).
+- **Authentication** (ADR-002). `getApiClient()` sends the Supabase access token as `Authorization: Bearer <token>` and, when the API answers `401`, ends the local session so the app returns to sign-in. `createApiClient({ getAccessToken, onUnauthorized })` takes both as options.
 - **Request ID.** Every request sends `X-Request-Id: req_<uuid>`; the API reuses it in its logs, the response header and the error envelope. Every error carries the effective `requestId`.
 - **Errors.** Failures reject with an `ApiClientError` subclass: `ApiError` (the error envelope: `status`, `code`, `details`, `requestId`), `NetworkError` (no response) or `InvalidResponseError` (not JSON, wrong envelope or data shape, unknown error code). An aborted request rejects with the `AbortError` itself. Branch with `isApiError(error, 'PROJECT_ARCHIVED')`, never on `message`.
 - **Error UI.** `describeError(error)` returns `{ message, requestId }`: the message comes from `ERROR_CODE_MESSAGES` (one per contract code; a test fails when a code has none) or from the error kind. Show it with `ErrorState`, or in a toast with the request ID in the description.
@@ -75,6 +77,10 @@ Core UI components live in `src/components/<name>/` (one folder per component fa
 - **Preferences.** `src/preferences/preferences.js` defines the theme (`data-theme`: `system`, `light`, `dark`) and sidebar (`data-sidebar`: `expanded`, `collapsed`) preferences. Each is stored in `localStorage` (`devpilot.theme`, `devpilot.sidebar`) and mirrored as an attribute on `<html>` that CSS reads. An inline script in `_document.js` applies the stored values before the first paint, so a reload shows them without a flash; read and change them in components with `usePreference()`.
 
 Keyboard focus is shown by the global `:focus-visible` ring (`globals.css`). An open modal dialog makes everything outside it inert, toasts included: report a failure of an action started in a dialog inside the dialog, not with a toast.
+
+## Sign-in
+
+`src/auth/` (ADR-002, D-013). `AuthProvider` in `_app.js` holds the Supabase session (`useAuth()`: `status`, `email`, `signIn`, `signOut`); the Supabase client (`auth-client.js`) is only used for `auth`, never for data. `AuthGate` renders the shell only for a signed-in user, and sends anyone else to `/sign-in`, remembering the current path in `sessionStorage` (`return-path.js`), so no link can choose where sign-in redirects. The sign-in page (`publicPage`, outside the shell) has email and password only: no signup or password reset, since the single account is managed in Supabase. After sign-in it returns to that path when it is a same-origin path (`safeNextPath`), else the Overview. "Sign out" in the Topbar ends the local session. With sign-in off (no Supabase settings) the gate lets everything through and the sign-in page redirects to the Overview.
 
 Component tests use Testing Library in jsdom (`// @vitest-environment jsdom` at the top of the file). jsdom has no `HTMLDialogElement.showModal()`; `test/setup.js` adds a minimal shim, so the browser's own focus trapping and Escape handling are not covered by these tests.
 
