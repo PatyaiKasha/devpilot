@@ -10,7 +10,7 @@ import { idSchema, paginationQuerySchema, listResponseSchema, ERROR_CODES, TASK_
 
 | Module | Contents |
 |---|---|
-| `common/id.schema.js` | `idSchema`: opaque non-empty string (ADR-001; no format check) |
+| `common/id.schema.js` | `idSchema`: opaque non-empty string (ADR-001; no format check); `referenceIdArraySchema`: unique IDs, at most 50 (G-05), `REFERENCE_ARRAY_LIMITS` |
 | `common/timestamp.schema.js` | `dateTimeSchema` (ISO 8601 UTC, `Z`), `dateOnlySchema` (`YYYY-MM-DD`, real calendar date) |
 | `common/query.schema.js` | Strict query parsing: `queryIntSchema`, `queryBooleanSchema` (G-11), `queryNullableIdSchema` (G-09), `sortQueryShape()` (G-03) |
 | `common/pagination.schema.js` | `paginationQueryShape`/`paginationQuerySchema` (defaults 1/20, max 100), `paginationMetaSchema`, `buildPaginationMeta()` |
@@ -30,8 +30,9 @@ import { idSchema, paginationQuerySchema, listResponseSchema, ERROR_CODES, TASK_
 | `ai-providers/ai-provider.schema.js` (S4, #32) | `aiProviderSchema` (DTO), `createAiProviderInputSchema`, `updateAiProviderInputSchema`, `listAiProvidersQuerySchema`, `aiProviderIdParamsSchema`, `aiProviderResponseSchema`, `aiProviderListResponseSchema`, `AI_PROVIDER_LIMITS`, `AI_PROVIDER_SORT_FIELDS` |
 | `ai-models/ai-model.schema.js` (S4, #32) | `aiModelSchema` (DTO; null price = unknown, never 0), `createAiModelInputSchema`, `updateAiModelInputSchema`, `listAiModelsQuerySchema` (`providerId`, `isPreferred`, G-11), `aiModelIdParamsSchema`, `aiModelResponseSchema`, `aiModelListResponseSchema`, `currencySchema` (G-15), `DEFAULT_CURRENCY`, `AI_MODEL_LIMITS` (price and `contextWindow` bounds, G-18), `AI_MODEL_SORT_FIELDS` |
 | `knowledge/knowledge.schema.js` (S5, #39) | `knowledgeDocumentSchema` (DTO; `scope` must match `projectId`), `createKnowledgeDocumentInputSchema`, `updateKnowledgeDocumentInputSchema` (no `scope` from the client), `listKnowledgeDocumentsQuerySchema` (`projectId` omitted / `null` / ID, G-09; `category`; no archived filter, G-06), `knowledgeDocumentIdParamsSchema`, `knowledgeDocumentResponseSchema`, `knowledgeDocumentListResponseSchema`, `KNOWLEDGE_LIMITS`, `KNOWLEDGE_SORT_FIELDS` |
+| `agent-profiles/agent-profile.schema.js` (S6, #44) | `agentProfileSchema` (DTO; a configuration, not a running agent), `createAgentProfileInputSchema`, `updateAgentProfileInputSchema` (arrays replaced whole), `duplicateAgentProfileInputSchema` (optional body and `name`), `listAgentProfilesQuerySchema` (`isEnabled`, G-11; `role`), `agentProfileIdParamsSchema`, `agentProfileResponseSchema`, `agentProfileListResponseSchema`, `AGENT_PROFILE_LIMITS`, `AGENT_PROFILE_SORT_FIELDS` |
 
-Request schemas trim and normalize (the parsed value is what the service stores); response schemas only check the stored shape, so they convert cleanly to OpenAPI. Other resources are added by their slices (S6–S7).
+Request schemas trim and normalize (the parsed value is what the service stores); response schemas only check the stored shape, so they convert cleanly to OpenAPI. Other resources are added by their slices (S7).
 
 ## Rules
 
