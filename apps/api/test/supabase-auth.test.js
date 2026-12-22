@@ -13,6 +13,7 @@ import { createAuthAdapter } from '../src/auth/auth-adapter.js';
 import {
   bearerToken,
   createSupabaseAuthAdapter,
+  JWKS_TIMEOUT_MS,
   jwksUrlFor,
 } from '../src/auth/supabase-auth-adapter.js';
 import { buildApp } from '../src/app.js';
@@ -295,7 +296,7 @@ describe('remote JWKS', () => {
   let origin;
   let jwksRequests = 0;
 
-  /** `/<mode>/auth/v1/.well-known/jwks.json`: `ok`, `down` (503), `html` (200, not JSON), `invalid` (200, not a key set). */
+  /** `/<mode>/auth/v1/.well-known/jwks.json`: `ok`, `hang` (no answer), `down` (503), `html` (200, not JSON), `invalid` (200, not a key set). */
   const issuerFor = (mode) => `${origin}/${mode}/auth/v1`;
 
   beforeAll(async () => {
@@ -304,6 +305,8 @@ describe('remote JWKS', () => {
       if (mode === 'ok') {
         jwksRequests += 1;
         response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(issuer.jwks));
+      } else if (mode === 'hang') {
+        request.on('close', () => response.destroy()); // never answers
       } else if (mode === 'down') {
         response.writeHead(503, { 'content-type': 'text/plain' }).end('Service Unavailable');
       } else if (mode === 'html') {
@@ -320,6 +323,17 @@ describe('remote JWKS', () => {
   afterAll(() => new Promise((resolve) => server.close(resolve)));
 
   const adapterFor = (issuerUrl) => createAuthAdapter(testConfig({ ...SUPABASE_ENV, AUTH_ISSUER_URL: issuerUrl }));
+
+  it('gives up on a JWKS that does not answer after JWKS_TIMEOUT_MS', async () => {
+    const token = await issuer.sign({ iss: issuerFor('hang') });
+    const start = performance.now();
+    await expect(adapterFor(issuerFor('hang')).authenticate(requestWith(bearer(token)))).rejects.toBeInstanceOf(
+      errors.JWKSTimeout,
+    );
+    const elapsed = performance.now() - start;
+    expect(elapsed).toBeGreaterThan(JWKS_TIMEOUT_MS - 100);
+    expect(elapsed).toBeLessThan(JWKS_TIMEOUT_MS + 1000);
+  }, 10_000);
 
   it('fetches the issuer JWKS once and verifies tokens against it', async () => {
     const adapter = adapterFor(issuerFor('ok'));

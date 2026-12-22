@@ -17,10 +17,27 @@ export class AuthConfigError extends Error {
 }
 
 /**
+ * True for a key that bypasses row security and must stay on a server: a new
+ * `sb_secret_…` key, or a legacy JWT key whose role is not `anon`.
+ */
+function isSecretKey(key) {
+  if (key.startsWith('sb_secret_')) return true;
+  const parts = key.split('.');
+  if (parts.length !== 3) return false;
+  try {
+    const payload = JSON.parse(atob(parts[1].replaceAll('-', '+').replaceAll('_', '/')));
+    return payload.role !== 'anon';
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Validates the Supabase settings. Returns `{ url, anonKey }`, or `null` when
  * both are unset (sign-in off). Setting only one of them is an error. The URL
  * must be the project origin (http(s), no path, credentials, query or
- * fragment); https is required in production. Messages never include values.
+ * fragment); https is required in production. A secret (service-role) key is
+ * refused, because the value ends up in the browser bundle. Messages never include values.
  */
 export function resolveAuthConfig({ url, anonKey } = {}, { nodeEnv = 'development' } = {}) {
   const rawUrl = typeof url === 'string' ? url.trim() : '';
@@ -29,6 +46,9 @@ export function resolveAuthConfig({ url, anonKey } = {}, { nodeEnv = 'developmen
   if (rawUrl === '' && rawKey === '') return null;
   if (rawUrl === '') throw new AuthConfigError('NEXT_PUBLIC_SUPABASE_URL is required with NEXT_PUBLIC_SUPABASE_ANON_KEY');
   if (rawKey === '') throw new AuthConfigError('NEXT_PUBLIC_SUPABASE_ANON_KEY is required with NEXT_PUBLIC_SUPABASE_URL');
+  if (isSecretKey(rawKey)) {
+    throw new AuthConfigError('NEXT_PUBLIC_SUPABASE_ANON_KEY must be the public anon or publishable key, never a secret or service-role key');
+  }
 
   let parsed;
   try {

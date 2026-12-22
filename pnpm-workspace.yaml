@@ -8,3 +8,6 @@ allowBuilds:
 # 3.22.1). Remove once Prisma ships a patched pin. See packages/database/README.md.
 overrides:
   effect: '>=3.22.1 <4'
+  # Security override: prisma 7 pulls in mysql2 3.24.x (SQL injection, GHSA-f763-mv98-7rv9,
+  # fixed in 3.25.0). DevPilot never connects to MySQL. See packages/database/README.md.
+  mysql2: '>=3.25.0 <4'

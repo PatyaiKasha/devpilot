@@ -1,3 +1,5 @@
+import { isIP } from 'node:net';
+
 import { z } from 'zod';
 
 import { UUID_PATTERN } from '../common/ids.js';
@@ -28,6 +30,38 @@ const originListSchema = z
       .filter(Boolean),
   )
   .pipe(z.array(originSchema));
+
+/** Address ranges Fastify's `trustProxy` knows by name. */
+const PROXY_RANGE_NAMES = new Set(['loopback', 'linklocal', 'uniquelocal']);
+
+/** An IP address, a CIDR range (never `/0`, which would trust everyone) or a range name. */
+function isProxyAddress(value) {
+  if (PROXY_RANGE_NAMES.has(value)) return true;
+  const [address, prefix, ...rest] = value.split('/');
+  const version = isIP(address);
+  if (version === 0 || rest.length > 0) return false;
+  if (prefix === undefined) return true;
+  return /^\d{1,3}$/.test(prefix) && Number(prefix) >= 1 && Number(prefix) <= (version === 4 ? 32 : 128);
+}
+
+/** Comma-separated proxies whose `X-Forwarded-For` is believed; empty means none. */
+const trustedProxiesSchema = z
+  .string()
+  .default('')
+  .transform((value) =>
+    value
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean),
+  )
+  .pipe(
+    z.array(
+      z.string().refine(isProxyAddress, 'must list IP addresses, CIDR ranges, loopback, linklocal or uniquelocal'),
+    ),
+  );
+
+/** Requests per client IP and minute. */
+const rateLimitSchema = z.coerce.number().int().min(1).max(1_000_000);
 
 export const AUTH_ADAPTERS = ['dev', 'supabase'];
 
@@ -62,6 +96,9 @@ const envSchema = z
     API_PORT: z.coerce.number().int().min(0).max(65_535).default(4000),
     LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
     WEB_ORIGIN: originListSchema,
+    TRUST_PROXY: trustedProxiesSchema,
+    RATE_LIMIT_MAX: rateLimitSchema.default(300),
+    RATE_LIMIT_SEARCH_MAX: rateLimitSchema.default(120),
     DATABASE_URL: z
       .string()
       .trim()
@@ -81,6 +118,10 @@ const envSchema = z
     AUTH_ISSUER_URL: issuerSchema.optional(),
     AUTH_AUDIENCE: z.string().trim().min(1).optional(),
   })
+  .refine(
+    (env) => env.NODE_ENV !== 'production' || env.WEB_ORIGIN.every((origin) => origin.startsWith('https:')),
+    { path: ['WEB_ORIGIN'], message: 'must use https in production' },
+  )
   .transform((env) => ({
     nodeEnv: env.NODE_ENV,
     isProduction: env.NODE_ENV === 'production',
@@ -88,6 +129,8 @@ const envSchema = z
     port: env.API_PORT,
     logLevel: env.LOG_LEVEL,
     corsOrigins: env.WEB_ORIGIN,
+    trustedProxies: env.TRUST_PROXY,
+    rateLimit: Object.freeze({ max: env.RATE_LIMIT_MAX, searchMax: env.RATE_LIMIT_SEARCH_MAX }),
     databaseUrl: env.DATABASE_URL,
     auth: Object.freeze({
       // Production always uses the Supabase adapter (ADR-002); elsewhere the dev one unless chosen.
@@ -104,6 +147,9 @@ const ENV_KEYS = [
   'API_PORT',
   'LOG_LEVEL',
   'WEB_ORIGIN',
+  'TRUST_PROXY',
+  'RATE_LIMIT_MAX',
+  'RATE_LIMIT_SEARCH_MAX',
   'DATABASE_URL',
   'DEV_AUTH_ACTOR_ID',
   'AUTH_ADAPTER',

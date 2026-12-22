@@ -80,6 +80,7 @@ describe('OpenAPI document', () => {
       name: { type: 'string', minLength: 1 },
     });
     const errorBody = create.responses['400'].content['application/json'].schema;
+    expect(create.responses['429'].content['application/json'].schema).toEqual(errorBody);
     expect(errorBody.properties.error.required).toEqual(['code', 'message', 'requestId']);
 
     const read = document.paths['/api/v1/items/{itemId}'].get;

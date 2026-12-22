@@ -14,6 +14,12 @@ overrides it to `>=3.22.1 <4` (issue #81). Remove the override once the Prisma
 version in use pins a patched `effect`; `pnpm why -r effect` shows the version
 in use.
 
+**Override: `mysql2`.** Prisma 7 depends on `mysql2` 3.24.x, which has a SQL
+injection advisory (GHSA-f763-mv98-7rv9, fixed in 3.25.0). DevPilot never
+connects to MySQL, but `pnpm-workspace.yaml` overrides it to `>=3.25.0 <4`
+(issue #55) so that `pnpm audit` stays clean. Remove it once Prisma depends on a
+patched version.
+
 ```js
 import { createDbClient } from '@devpilot/database';
 

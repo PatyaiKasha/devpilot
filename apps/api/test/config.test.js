@@ -14,6 +14,8 @@ describe('loadConfig', () => {
       port: 4000,
       logLevel: 'info',
       corsOrigins: [],
+      trustedProxies: [],
+      rateLimit: { max: 300, searchMax: 120 },
       databaseUrl: DATABASE_URL,
       auth: { adapter: 'dev', devActorId: null, issuer: null, audience: null },
     });
@@ -26,7 +28,10 @@ describe('loadConfig', () => {
       API_HOST: '127.0.0.1',
       API_PORT: '8080',
       LOG_LEVEL: 'warn',
-      WEB_ORIGIN: 'http://localhost:3000, https://app.example.com',
+      WEB_ORIGIN: 'https://app.example.com, https://admin.example.com:8443',
+      TRUST_PROXY: 'loopback, 10.0.0.0/8,2001:db8::1',
+      RATE_LIMIT_MAX: '50',
+      RATE_LIMIT_SEARCH_MAX: '10',
       DATABASE_URL,
     });
     expect(config).toMatchObject({
@@ -35,8 +40,18 @@ describe('loadConfig', () => {
       host: '127.0.0.1',
       port: 8080,
       logLevel: 'warn',
-      corsOrigins: ['http://localhost:3000', 'https://app.example.com'],
+      corsOrigins: ['https://app.example.com', 'https://admin.example.com:8443'],
+      trustedProxies: ['loopback', '10.0.0.0/8', '2001:db8::1'],
+      rateLimit: { max: 50, searchMax: 10 },
     });
+  });
+
+  it('accepts http origins only outside production', () => {
+    const WEB_ORIGIN = 'https://app.example.com,http://localhost:3000';
+    expect(loadConfig({ WEB_ORIGIN, DATABASE_URL }).corsOrigins).toHaveLength(2);
+    expect(() => loadConfig({ NODE_ENV: 'production', WEB_ORIGIN, DATABASE_URL })).toThrow(
+      /WEB_ORIGIN: must use https in production/,
+    );
   });
 
   it('reads DEV_AUTH_ACTOR_ID', () => {
@@ -86,6 +101,13 @@ describe('loadConfig', () => {
     ['WEB_ORIGIN', 'https://app.example.com/path'],
     ['WEB_ORIGIN', 'ftp://files.example.com'],
     ['WEB_ORIGIN', '*'],
+    ['TRUST_PROXY', 'true'],
+    ['TRUST_PROXY', 'proxy.internal'],
+    ['TRUST_PROXY', '0.0.0.0/0'],
+    ['TRUST_PROXY', '10.0.0.0/33'],
+    ['RATE_LIMIT_MAX', '0'],
+    ['RATE_LIMIT_MAX', 'unlimited'],
+    ['RATE_LIMIT_SEARCH_MAX', '1.5'],
     ['DEV_AUTH_ACTOR_ID', 'not-a-uuid'],
     ['DEV_AUTH_ACTOR_ID', '00000000000040008000000000000001'],
     ['AUTH_ADAPTER', 'basic'],

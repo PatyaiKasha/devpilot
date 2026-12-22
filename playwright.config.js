@@ -6,7 +6,7 @@
 // process.env.
 import { defineConfig, devices } from '@playwright/test';
 
-import { API_BASE_URL, API_ORIGIN, API_PORT, WEB_ORIGIN, WEB_PORT } from './e2e/servers.js';
+import { API_BASE_URL, API_ORIGIN, API_PORT, SERVER_SECRET_CANARIES, WEB_ORIGIN, WEB_PORT } from './e2e/servers.js';
 
 const CI = Boolean(process.env.CI);
 
@@ -52,6 +52,9 @@ export default defineConfig({
         API_PORT: String(API_PORT),
         LOG_LEVEL: 'warn',
         WEB_ORIGIN,
+        // Every test shares one IP, so the default limits do not fit the suite.
+        RATE_LIMIT_MAX: '100000',
+        RATE_LIMIT_SEARCH_MAX: '100000',
         DEV_AUTH_ACTOR_ID: '00000000-0000-4000-8000-000000000001',
         // A `_test` database (run `pnpm db:reset:test` first); never the development one.
         DATABASE_URL: E2E_DATABASE_URL,
@@ -66,6 +69,8 @@ export default defineConfig({
       reuseExistingServer: false,
       timeout: 300_000,
       env: {
+        // Server-only variables with recognizable values: client-bundle.spec.js looks for them.
+        ...SERVER_SECRET_CANARIES,
         NEXT_PUBLIC_API_BASE_URL: API_BASE_URL,
         NEXT_TELEMETRY_DISABLED: '1',
       },
