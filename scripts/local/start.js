@@ -17,7 +17,11 @@ const STOP_TIMEOUT_MS = 12_000;
 /** Opens an empty `<name>.log`, keeping the log of the previous run as `<name>.previous.log`. */
 function openLog(logsDir, name) {
   const file = path.join(logsDir, `${name}.log`);
-  if (existsSync(file)) renameSync(file, path.join(logsDir, `${name}.previous.log`));
+  try {
+    renameSync(file, path.join(logsDir, `${name}.previous.log`));
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error; // the first run has no log yet
+  }
   return { file, fd: openSync(file, 'a', 0o600) };
 }
 
