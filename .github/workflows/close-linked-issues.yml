@@ -1,0 +1,43 @@
+name: Close linked issues
+
+# A merge done by auto-merge with GITHUB_TOKEN neither closes the `Closes #N`
+# issues nor triggers `pull_request: closed` or `push` workflows. The PR's own
+# checks do complete around the merge, so their completion starts this sweep of
+# recently merged PRs. The daily run catches a merge that came after all of them.
+on:
+  # Runs from `main`. Never check out or execute PR head code in this workflow.
+  workflow_run:
+    workflows: [CI, AI review, CodeQL, Auto-merge]
+    types: [completed]
+  schedule:
+    - cron: '43 5 * * *' # daily, 05:43 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: write
+
+# One sweep at a time, so two runs do not comment on the same issue.
+concurrency:
+  group: close-linked-issues
+
+jobs:
+  close-linked-issues:
+    name: Close linked issues
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - name: Close issues of merged PRs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: node scripts/github/close-linked-issues.js
