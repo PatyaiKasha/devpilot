@@ -8,7 +8,7 @@ The DevPilot HTTP API: Fastify, JavaScript ESM. The contract is [`docs/04-API_CO
 pnpm --filter @devpilot/api dev     # node --watch, reads the root .env
 pnpm --filter @devpilot/api start
 pnpm --filter @devpilot/api test    # Vitest: app.inject tests plus a real process start/stop
-pnpm --filter @devpilot/api openapi [file]  # write the OpenAPI document (default openapi.json)
+pnpm --filter @devpilot/api openapi [file]  # write the OpenAPI document (default docs/openapi.json)
 ```
 
 ## Configuration
@@ -41,7 +41,8 @@ pnpm --filter @devpilot/api openapi [file]  # write the OpenAPI document (defaul
   - The app refuses to start when a route uses a hand-written JSON Schema, or when a route under `/api/v1` has no `schema.response`.
 - **OpenAPI.** `@fastify/swagger` builds an OpenAPI 3.1 document from the same Zod schemas (`z.toJSONSchema`; request parts as input, responses as output) in `src/plugins/openapi-plugin.js`. It covers `/api/v1` only. Route `summary`, `description` and `tags` go into it as written.
   - Served at `GET /openapi.json` when `NODE_ENV` is not `production` (outside `/api/v1`, no auth).
-  - `pnpm openapi [file]` writes it without starting a server; CI uploads it as the `openapi` artifact of every run.
+  - Published as [`docs/openapi.json`](../../docs/openapi.json). After a change of a route or schema run `pnpm openapi` and commit the file: `test/openapi.test.js` fails while it is out of date, or when its version, endpoints or success statuses differ from contract §8. CI also uploads it as the `openapi` artifact of every run.
+  - Every error status refers to one shared response, `#/components/responses/Error`.
 - **Request IDs.** A well-formed caller `X-Request-Id` (`[A-Za-z0-9_.:-]`, 1–128 chars) is reused; anything else is replaced by `req_<uuid>`. The effective ID is in the `X-Request-Id` response header, in every error body and in every log line (`requestId`).
 - **Logs.** JSON (pino) with `service: devpilot-api`. `Authorization`, `Cookie` and `Set-Cookie` headers are redacted. Unexpected errors are logged with their stack; expected rejections at `info` with their `errorCode`.
 - **Errors.** One handler sends the contract envelope `{ error: { code, message, details?, requestId } }` for every non-2xx response:

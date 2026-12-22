@@ -79,8 +79,9 @@ describe('OpenAPI document', () => {
       id: { type: 'string', minLength: 1 },
       name: { type: 'string', minLength: 1 },
     });
-    const errorBody = create.responses['400'].content['application/json'].schema;
-    expect(create.responses['429'].content['application/json'].schema).toEqual(errorBody);
+    expect(create.responses['400']).toEqual({ $ref: '#/components/responses/Error' });
+    expect(create.responses['429']).toEqual(create.responses['400']);
+    const errorBody = document.components.responses.Error.content['application/json'].schema;
     expect(errorBody.properties.error.required).toEqual(['code', 'message', 'requestId']);
 
     const read = document.paths['/api/v1/items/{itemId}'].get;
@@ -121,9 +122,48 @@ describe('OpenAPI document', () => {
   });
 });
 
-describe('export script', () => {
-  const apiRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const apiRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const docsDir = path.resolve(apiRoot, '../../docs');
 
+/** `METHOD /path → success status` of every endpoint that contract §8 lists. */
+function contractEndpoints(contract) {
+  const section = contract.slice(contract.indexOf('\n## 8. '), contract.indexOf('\n## 9. '));
+  const rows = [...section.matchAll(/^\| `([A-Z]+) (\/\S+)` \|.*\| (\d{3}) [^|]*\|$/gm)];
+  // Overview and Search have a section of their own instead of a table row.
+  const single = [...section.matchAll(/^`([A-Z]+) (\/\S+)`$/gm)].map((match) => [...match, '200']);
+  return [...rows, ...single].map(
+    ([, method, url, status]) => `${method} /api/v1${url.replaceAll(/:(\w+)/g, '{$1}')} → ${status}`,
+  );
+}
+
+function documentedEndpoints(document) {
+  return Object.entries(document.paths).flatMap(([url, operations]) =>
+    Object.entries(operations).map(([method, { responses }]) => {
+      const success = Object.keys(responses).filter((status) => status.startsWith('2'));
+      return `${method.toUpperCase()} ${url} → ${success.join(', ')}`;
+    }),
+  );
+}
+
+describe('published document (docs/openapi.json)', () => {
+  it('is up to date with the routes; after a change run `pnpm openapi`', async () => {
+    app = await createTestApp();
+    const published = JSON.parse(await readFile(path.join(docsDir, 'openapi.json'), 'utf8'));
+    expect(published).toEqual(JSON.parse(JSON.stringify(app.swagger())));
+  });
+
+  it('has the version, the endpoints and the success statuses of the contract', async () => {
+    app = await createTestApp();
+    const document = app.swagger();
+    const contract = await readFile(path.join(docsDir, '04-API_CONTRACTS.md'), 'utf8');
+    expect(document.info.version).toBe(contract.match(/^\*\*Version:\*\* (\S+)/m)[1]);
+    const endpoints = contractEndpoints(contract);
+    expect(endpoints).toHaveLength(35);
+    expect(documentedEndpoints(document).sort()).toEqual(endpoints.sort());
+  });
+});
+
+describe('export script', () => {
   it('writes the document of the real app to a file', async () => {
     const dir = await mkdtemp(path.join(tmpdir(), 'devpilot-openapi-'));
     try {

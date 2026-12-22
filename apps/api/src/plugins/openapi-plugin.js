@@ -1,3 +1,4 @@
+import { errorResponseSchema } from '@devpilot/contracts';
 import swagger from '@fastify/swagger';
 import fp from 'fastify-plugin';
 import { z } from 'zod';
@@ -42,13 +43,37 @@ export function createTransform(prefix) {
   };
 }
 
-/** The OpenAPI document's `info` block. */
+const ERROR_RESPONSE_REF = '#/components/responses/Error';
+
+/**
+ * `@fastify/swagger` transformObject: every error has the same envelope
+ * (contract §5), so the operations refer to one shared response instead of
+ * repeating it.
+ */
+export function shareErrorResponse({ openapiObject }) {
+  const envelope = JSON.stringify(toJsonSchema(errorResponseSchema, 'output'));
+  const { components, paths } = openapiObject;
+  for (const operation of Object.values(paths).flatMap((item) => Object.values(item))) {
+    for (const [status, response] of Object.entries(operation.responses)) {
+      const schema = response.content?.['application/json']?.schema;
+      if (JSON.stringify(schema) !== envelope) continue;
+      components.responses ??= {
+        Error: { ...response, description: 'The error envelope; `error.code` says what went wrong (contract §10).' },
+      };
+      operation.responses[status] = { $ref: ERROR_RESPONSE_REF };
+    }
+  }
+  return openapiObject;
+}
+
+/** The OpenAPI document's `info` block. `version` is the version of the contract document. */
 export const OPENAPI_INFO = Object.freeze({
   title: 'DevPilot API',
-  version: '1.0.0',
+  version: '1.0.9',
   description:
     'Generated from the shared Zod schemas (@devpilot/contracts). ' +
-    'The authoritative contract is docs/04-API_CONTRACTS.md.',
+    'The authoritative contract is docs/04-API_CONTRACTS.md. ' +
+    'A local installation needs no token and answers 403 FORBIDDEN to a foreign Host or Origin (contract §11).',
 });
 
 /**
@@ -81,6 +106,7 @@ async function openapiPlugin(app, { prefix, expose }) {
       security: [{ bearerAuth: [] }],
     },
     transform: createTransform(prefix),
+    transformObject: shareErrorResponse,
   });
 
   if (expose) {

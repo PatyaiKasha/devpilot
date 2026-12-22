@@ -183,16 +183,16 @@ Goal: an empty but real system. The shell is navigable, the API answers with doc
 ### S8 — Hardening & release (M6)
 
 - **Auth and security**
-  - [ ] Real auth adapter (DG-5). `owner_id` semantics (DG-7).
-  - [ ] CORS allowlist, rate limiting, secure cookies if used. Check that no secrets reach the client bundle.
+  - [x] Real auth adapter (DG-5). `owner_id` semantics (DG-7).
+  - [x] CORS allowlist, rate limiting, secure cookies if used. Check that no secrets reach the client bundle.
 - **Infrastructure**
-  - [ ] Local installation (DG-6, ADR-003): `local` auth adapter, production env config, migrations as an update step. Backup/restore procedure.
+  - [x] Local installation (DG-6, ADR-003): `local` auth adapter, production env config, migrations as an update step. Backup/restore procedure.
 - **Quality**
-  - [ ] Full E2E suite (MVP plan §11 journeys and edge cases).
-  - [ ] Keyboard and focus checks, narrower desktop widths.
-  - [ ] OpenAPI published and consistent with the routes.
+  - [x] Full E2E suite (MVP plan §11 journeys and edge cases).
+  - [x] Keyboard and focus checks, narrower desktop widths.
+  - [x] OpenAPI published and consistent with the routes.
 - **Release**
-  - [ ] Known-limitations doc, deployment instructions, release smoke test (MVP plan §12).
+  - [x] Known-limitations doc, deployment instructions, release smoke test (MVP plan §12).
 
 **Exit:** MVP plan §12 release checklist passes in the deployed environment. No UI implies unsupported AI execution.
 

@@ -2,7 +2,7 @@
 
 **Your Personal AI Development Workspace**: a project-centric control plane around AI-assisted software development. It does not replace your IDE: it keeps projects, tasks, AI tool/model registries, agent profiles (configuration only) and project knowledge in one place.
 
-**Status:** MVP in development. Plan: [`ROADMAP.md`](ROADMAP.md) (vertical slices S0–S8). Progress: [GitHub Project “DevPilot MVP”](https://github.com/users/PatyaiKasha/projects/1).
+**Status:** MVP complete; see the [known limitations](docs/06-KNOWN_LIMITATIONS.md). Plan: [`ROADMAP.md`](ROADMAP.md) (vertical slices S0–S8). Progress: [GitHub Project “DevPilot MVP”](https://github.com/users/PatyaiKasha/projects/1).
 
 ## Requirements
 
@@ -35,7 +35,7 @@ To use DevPilot rather than develop it, see [`docs/05-LOCAL_INSTALLATION.md`](do
 | `pnpm test:repo` | Repository-level tests in `test/` (Claude Code hooks) |
 | `pnpm test:e2e` | Playwright E2E tests in `e2e/` (builds and starts the API and web app itself) |
 | `pnpm lint` | ESLint (JS) and Stylelint (CSS Modules) across the repo |
-| `pnpm openapi [file]` | Write the API's OpenAPI document (default `apps/api/openapi.json`, gitignored) |
+| `pnpm openapi [file]` | Regenerate the published OpenAPI document [`docs/openapi.json`](docs/openapi.json), or write it to another file |
 | `pnpm local:install` | Install or update DevPilot on this computer ([guide](docs/05-LOCAL_INSTALLATION.md)) |
 | `pnpm local:start` / `pnpm local:status` | Run the installed DevPilot until Ctrl+C / check its health |
 | `pnpm local:restore [dump]` | Replace the installed DevPilot's data with a backup, or list the backups |
@@ -117,6 +117,8 @@ Details: [`packages/database/README.md`](packages/database/README.md).
 | [`ROADMAP.md`](ROADMAP.md) | **The single plan**: slices, decision gates, Definition of Done |
 | [`docs/04-API_CONTRACTS.md`](docs/04-API_CONTRACTS.md) | **Authoritative** HTTP API contract and DTOs |
 | [`docs/05-LOCAL_INSTALLATION.md`](docs/05-LOCAL_INSTALLATION.md) | Installing, starting and updating DevPilot on the owner's computer |
+| [`docs/06-KNOWN_LIMITATIONS.md`](docs/06-KNOWN_LIMITATIONS.md) | What the MVP does not do, or does with a catch |
+| [`docs/openapi.json`](docs/openapi.json) | OpenAPI 3.1 document, generated from the routes (`pnpm openapi`) |
 | [`docs/03-BACKEND_ARCHITECTURE.md`](docs/03-BACKEND_ARCHITECTURE.md) | Backend architecture, data model, DTO mapping |
 | [`docs/02-MVP_IMPLEMENTATION_PLAN.md`](docs/02-MVP_IMPLEMENTATION_PLAN.md) | MVP scope, epics, screen checklists, QA plan |
 | [`docs/01-PRODUCT_BLUEPRINT.md`](docs/01-PRODUCT_BLUEPRINT.md) | Product vision and UX direction |
