@@ -27,8 +27,8 @@
   "devDependencies": {
     "@devpilot/contracts": "workspace:*",
     "@eslint/js": "^10.0.1",
-    "@next/eslint-plugin-next": "16.5.1",
-    "@playwright/test": "^1.66.0",
+    "@next/eslint-plugin-next": "16.5.3",
+    "@playwright/test": "^1.66.1",
     "eslint": "^10.17.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-unicorn": "^80.0.0",
