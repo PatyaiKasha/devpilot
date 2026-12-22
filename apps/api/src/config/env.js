@@ -29,6 +29,32 @@ const originListSchema = z
   )
   .pipe(z.array(originSchema));
 
+export const AUTH_ADAPTERS = ['dev', 'supabase'];
+
+/**
+ * The token issuer (`iss`), such as https://<project>.supabase.co/auth/v1.
+ * An http(s) URL without credentials, query or fragment; a trailing slash is
+ * kept out because tokens carry the issuer without one.
+ */
+const issuerSchema = z
+  .string()
+  .trim()
+  .refine((value) => {
+    try {
+      const url = new URL(value);
+      return (
+        (url.protocol === 'http:' || url.protocol === 'https:') &&
+        !url.username &&
+        !url.password &&
+        !url.search &&
+        !url.hash &&
+        !value.endsWith('/')
+      );
+    } catch {
+      return false;
+    }
+  }, 'must be an http(s) URL without a trailing slash, such as https://project.supabase.co/auth/v1');
+
 const envSchema = z
   .strictObject({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -51,6 +77,9 @@ const envSchema = z
       .trim()
       .regex(UUID_PATTERN, 'must be a UUID such as 00000000-0000-4000-8000-000000000001')
       .optional(),
+    AUTH_ADAPTER: z.enum(AUTH_ADAPTERS).optional(),
+    AUTH_ISSUER_URL: issuerSchema.optional(),
+    AUTH_AUDIENCE: z.string().trim().min(1).optional(),
   })
   .transform((env) => ({
     nodeEnv: env.NODE_ENV,
@@ -60,10 +89,27 @@ const envSchema = z
     logLevel: env.LOG_LEVEL,
     corsOrigins: env.WEB_ORIGIN,
     databaseUrl: env.DATABASE_URL,
-    auth: Object.freeze({ devActorId: env.DEV_AUTH_ACTOR_ID ?? null }),
+    auth: Object.freeze({
+      // Production always uses the Supabase adapter (ADR-002); elsewhere the dev one unless chosen.
+      adapter: env.AUTH_ADAPTER ?? (env.NODE_ENV === 'production' ? 'supabase' : 'dev'),
+      devActorId: env.DEV_AUTH_ACTOR_ID ?? null,
+      issuer: env.AUTH_ISSUER_URL ?? null,
+      audience: env.AUTH_AUDIENCE ?? null,
+    }),
   }));
 
-const ENV_KEYS = ['NODE_ENV', 'API_HOST', 'API_PORT', 'LOG_LEVEL', 'WEB_ORIGIN', 'DATABASE_URL', 'DEV_AUTH_ACTOR_ID'];
+const ENV_KEYS = [
+  'NODE_ENV',
+  'API_HOST',
+  'API_PORT',
+  'LOG_LEVEL',
+  'WEB_ORIGIN',
+  'DATABASE_URL',
+  'DEV_AUTH_ACTOR_ID',
+  'AUTH_ADAPTER',
+  'AUTH_ISSUER_URL',
+  'AUTH_AUDIENCE',
+];
 
 export class ConfigError extends Error {
   constructor(issues) {

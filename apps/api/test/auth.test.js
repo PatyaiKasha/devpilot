@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { createAuthAdapter } from '../src/auth/auth-adapter.js';
 import { createDevAuthAdapter } from '../src/auth/dev-auth-adapter.js';
-import { buildApp } from '../src/app.js';
 import { ConfigError } from '../src/config/env.js';
 import authPlugin, { getActor } from '../src/plugins/auth-plugin.js';
 import { createTestApp, TEST_ACTOR_ID, testConfig } from './helpers.js';
@@ -25,25 +24,22 @@ function expectUnauthorized(response) {
 }
 
 describe('createAuthAdapter', () => {
-  it('uses the dev adapter in development and test', () => {
+  it('uses the dev adapter in development and test by default', () => {
     for (const NODE_ENV of ['development', 'test']) {
       expect(createAuthAdapter(testConfig({ NODE_ENV })).name).toBe('dev');
     }
   });
 
-  it('refuses production, even when DEV_AUTH_ACTOR_ID is set', () => {
+  it('never uses the dev adapter in production, even when DEV_AUTH_ACTOR_ID is set', () => {
     expect(() => createAuthAdapter(testConfig({ NODE_ENV: 'production' }))).toThrow(ConfigError);
+    expect(() => createAuthAdapter(testConfig({ NODE_ENV: 'production', AUTH_ADAPTER: 'dev' }))).toThrow(
+      ConfigError,
+    );
   });
 
-  it('requires DEV_AUTH_ACTOR_ID outside production', () => {
+  it('requires DEV_AUTH_ACTOR_ID for the dev adapter', () => {
     const config = testConfig({ DEV_AUTH_ACTOR_ID: '' });
     expect(() => createAuthAdapter(config)).toThrow(/DEV_AUTH_ACTOR_ID/);
-  });
-
-  it('makes buildApp refuse to start in production', async () => {
-    await expect(
-      buildApp({ config: testConfig({ NODE_ENV: 'production' }), logger: false }),
-    ).rejects.toBeInstanceOf(ConfigError);
   });
 });
 

@@ -192,3 +192,80 @@ describe('buildQueryString', () => {
     expect(() => buildQueryString({ filter: {} })).toThrow(TypeError);
   });
 });
+
+describe('authentication (ADR-002)', () => {
+  const unauthorized = () =>
+    jsonResponse(
+      { error: { code: 'UNAUTHORIZED', message: 'Authentication is required.', requestId: 'req_401' } },
+      { status: 401 },
+    );
+
+  function authClient(response, { token = 'header.payload.signature', onUnauthorized = vi.fn() } = {}) {
+    const fetch = vi.fn(async () => response());
+    const getAccessToken = vi.fn(async () => token);
+    const api = createApiClient({ baseUrl: BASE_URL, fetch, getAccessToken, onUnauthorized });
+    return { fetch, getAccessToken, onUnauthorized, api };
+  }
+
+  it('sends the access token as a Bearer Authorization header on every request', async () => {
+    const { fetch, getAccessToken, api } = authClient(() => jsonResponse({ data: { id: 'p1', name: 'A' } }));
+    await api.get('/projects/p1');
+    await api.post('/projects', { body: { name: 'A' } });
+    expect(getAccessToken).toHaveBeenCalledTimes(2);
+    for (const [, init] of fetch.mock.calls) {
+      expect(init.headers.Authorization).toBe('Bearer header.payload.signature');
+    }
+  });
+
+  it('sends no Authorization header without a token (sign-in off)', async () => {
+    const { fetch, api } = authClient(() => jsonResponse({ data: {} }), { token: null });
+    await api.get('/projects');
+    expect(fetch.mock.calls[0][1].headers).not.toHaveProperty('Authorization');
+  });
+
+  it('reports a 401 to onUnauthorized and still rejects with the ApiError', async () => {
+    const { api, onUnauthorized } = authClient(unauthorized);
+    const error = await api.get('/projects').catch((caught) => caught);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ status: 401, code: 'UNAUTHORIZED', requestId: 'req_401' });
+    expect(onUnauthorized).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the 401 ApiError when onUnauthorized throws or rejects', async () => {
+    for (const onUnauthorized of [
+      () => {
+        throw new Error('boom');
+      },
+      async () => {
+        throw new Error('boom');
+      },
+    ]) {
+      const { api } = authClient(unauthorized, { onUnauthorized });
+      await expect(api.get('/projects')).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+    }
+  });
+
+  it('does not call onUnauthorized for other errors', async () => {
+    const { api, onUnauthorized } = authClient(() =>
+      jsonResponse(
+        { error: { code: 'RESOURCE_NOT_FOUND', message: 'Missing.', requestId: 'req_404' } },
+        { status: 404 },
+      ),
+    );
+    await expect(api.get('/projects/x')).rejects.toBeInstanceOf(ApiError);
+    expect(onUnauthorized).not.toHaveBeenCalled();
+  });
+
+  it('rejects with a NetworkError, without calling the API, when the token cannot be read', async () => {
+    const fetch = vi.fn();
+    const api = createApiClient({
+      baseUrl: BASE_URL,
+      fetch,
+      getAccessToken: async () => {
+        throw new Error('refresh failed');
+      },
+    });
+    await expect(api.get('/projects')).rejects.toBeInstanceOf(NetworkError);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
