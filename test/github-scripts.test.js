@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { issuesToClose, main as closeLinkedIssues } from '../scripts/github/close-linked-issues.js';
 import { branchName, issueFromBranch, parseTestCounts, sliceOf } from '../scripts/github/lib.js';
 
 describe('branchName', () => {
@@ -49,5 +50,65 @@ describe('parseTestCounts', () => {
 
   it('returns nothing for a log without Vitest summaries', () => {
     expect(parseTestCounts('Run pnpm lint\n✓ done')).toEqual([]);
+  });
+});
+
+describe('close-linked-issues', () => {
+  const repo = 'octo/repo';
+  const now = Date.parse('2026-12-22T13:00:00Z');
+  const issue = (number, { state = 'OPEN', closedAt, nameWithOwner = repo } = {}) => ({
+    number,
+    state,
+    repository: { nameWithOwner },
+    timelineItems: { nodes: closedAt ? [{ createdAt: closedAt }] : [] },
+  });
+  const pull = (number, issues, mergedAt = '2026-12-22T12:00:00Z') => ({
+    number,
+    mergedAt,
+    closingIssuesReferences: { nodes: issues },
+  });
+
+  it('selects every open linked issue once', () => {
+    const pulls = [pull(12, [issue(1), issue(2)]), pull(11, [issue(2)]), pull(10, [])];
+    expect(issuesToClose(pulls, { repo, now })).toEqual([
+      { issue: 1, pr: 12 },
+      { issue: 2, pr: 12 },
+    ]);
+  });
+
+  it.each([
+    ['already closed', pull(12, [issue(1, { state: 'CLOSED' })])],
+    ['in another repository', pull(12, [issue(1, { nameWithOwner: 'octo/other' })])],
+    ['reopened after the merge closed it', pull(12, [issue(1, { closedAt: '2026-12-22T12:00:05Z' })])],
+    ['linked to a PR merged before the window', pull(12, [issue(1)], '2026-12-15T12:59:59Z')],
+  ])('leaves an issue alone when it is %s', (_, pr) => {
+    expect(issuesToClose([pr], { repo, now })).toEqual([]);
+  });
+
+  it('closes an issue that was reopened before the PR was merged', () => {
+    const pulls = [pull(12, [issue(1, { closedAt: '2026-12-20T12:00:00Z' })])];
+    expect(issuesToClose(pulls, { repo, now })).toEqual([{ issue: 1, pr: 12 }]);
+  });
+
+  const runMain = (options) => {
+    const calls = [];
+    const run = (args) => {
+      calls.push(args);
+      return args[0] === 'api' ? { data: { repository: { pullRequests: { nodes: [pull(12, [issue(1)])] } } } } : '';
+    };
+    closeLinkedIssues({ env: { REPO: repo }, run, now, log: () => {}, ...options });
+    return calls;
+  };
+
+  it('closes the issue with a comment naming the PR', () => {
+    const [query, ...rest] = runMain();
+    expect(query).toEqual(expect.arrayContaining(['graphql', 'owner=octo', 'name=repo']));
+    expect(rest).toEqual([
+      ['issue', 'close', '1', '-R', repo, '--reason', 'completed', '--comment', 'Closed by the merge of #12.'],
+    ]);
+  });
+
+  it('changes nothing in a dry run', () => {
+    expect(runMain({ dryRun: true })).toHaveLength(1);
   });
 });
