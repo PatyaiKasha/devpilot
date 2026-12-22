@@ -52,7 +52,9 @@ pnpm --filter @devpilot/database db:reset:test          # wipe devpilot_test and
 
 The `devpilot_test` database is created by `docker/postgres/init/` only when the
 volume is first initialized. If your volume predates it, run
-`docker compose down -v && pnpm db:up` (this deletes local data).
+`docker compose exec postgres createdb -U devpilot devpilot_test`. Never run
+`docker compose down -v`: the volume also holds the real data of a local
+installation (`devpilot_production`, see `docs/05-LOCAL_INSTALLATION.md`).
 
 ## Rules
 

@@ -18,7 +18,9 @@ pnpm --filter @devpilot/web test    # Vitest: configuration, .env loading, desig
 | Variable | Default | Notes |
 |---|---|---|
 | `NEXT_PUBLIC_API_BASE_URL` | `http://localhost:4000/api/v1` outside production; **required** in production | Absolute `http(s)` URL of the API including `/api/v1`, no credentials, query or fragment. A trailing slash is removed. Inlined into the browser bundle at build time. |
-| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | empty: sign-in off | Supabase project URL (origin only, https in production) and anon key, both public. Set both or neither. With neither, the app sends no token and relies on the API's development adapter (local development, E2E). A secret or service-role key stops the build. A production build with sign-in off prints a warning. |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | empty: sign-in off | Supabase project URL (origin only, https in production) and anon key, both public. Set both or neither. With neither, the app sends no token and relies on an API without sign-in: the development adapter (local development, E2E) or the `local` one (local installation). A secret or service-role key stops the build. A production build with sign-in off prints a warning. |
+
+`DEVPILOT_WEB_DIST_DIR` changes the build folder (default `.next`). Only the [local installation](../../docs/05-LOCAL_INSTALLATION.md) sets it, to `.next-local`, so that other builds do not replace its own. `dev` and `start` listen on `127.0.0.1` only.
 
 Code reads it with `getApiBaseUrl()` from `src/config/api-config.js`.
 

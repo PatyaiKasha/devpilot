@@ -62,7 +62,7 @@ describe('OpenAPI document', () => {
         type: 'http',
         scheme: 'bearer',
         bearerFormat: 'JWT',
-        description: 'Supabase Auth access token of the signed-in user.',
+        description: 'Supabase Auth access token of the signed-in user. Not used by a local installation (ADR-003).',
       },
     });
 

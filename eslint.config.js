@@ -10,6 +10,7 @@ export default [
     ignores: [
       '**/node_modules/**',
       '**/.next/**',
+      '**/.next-local/**',
       '**/dist/**',
       '**/coverage/**',
       '**/playwright-report/**',

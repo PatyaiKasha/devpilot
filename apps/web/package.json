@@ -6,9 +6,9 @@
   "description": "DevPilot web app (Next.js Pages Router, JavaScript, CSS Modules)",
   "license": "Apache-2.0",
   "scripts": {
-    "dev": "next dev --port 3000",
+    "dev": "next dev --hostname 127.0.0.1 --port 3000",
     "build": "next build",
-    "start": "next start --port 3000",
+    "start": "next start --hostname 127.0.0.1 --port 3000",
     "test": "vitest run"
   },
   "dependencies": {

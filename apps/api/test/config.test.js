@@ -10,7 +10,7 @@ describe('loadConfig', () => {
     expect(config).toEqual({
       nodeEnv: 'development',
       isProduction: false,
-      host: '0.0.0.0',
+      host: '127.0.0.1',
       port: 4000,
       logLevel: 'info',
       corsOrigins: [],
@@ -46,12 +46,18 @@ describe('loadConfig', () => {
     });
   });
 
-  it('accepts http origins only outside production', () => {
-    const WEB_ORIGIN = 'https://app.example.com,http://localhost:3000';
+  it('accepts http origins in production only for loopback', () => {
+    const WEB_ORIGIN = 'https://app.example.com,http://app.example.com';
     expect(loadConfig({ WEB_ORIGIN, DATABASE_URL }).corsOrigins).toHaveLength(2);
-    expect(() => loadConfig({ NODE_ENV: 'production', WEB_ORIGIN, DATABASE_URL })).toThrow(
-      /WEB_ORIGIN: must use https in production/,
-    );
+    for (const origin of ['http://app.example.com', 'http://192.168.1.10:3000', 'http://localhost.example.com']) {
+      expect(() => loadConfig({ NODE_ENV: 'production', WEB_ORIGIN: origin, DATABASE_URL })).toThrow(
+        /WEB_ORIGIN: must use https in production/,
+      );
+    }
+    const loopback = ['http://localhost:3000', 'http://127.0.0.1:3000', 'http://[::1]:3000'];
+    expect(
+      loadConfig({ NODE_ENV: 'production', WEB_ORIGIN: loopback.join(','), DATABASE_URL }).corsOrigins,
+    ).toEqual(loopback);
   });
 
   it('reads DEV_AUTH_ACTOR_ID', () => {

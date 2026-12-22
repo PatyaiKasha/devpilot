@@ -23,6 +23,8 @@ pnpm lint
 pnpm test         # database tests reset devpilot_test first
 ```
 
+To use DevPilot rather than develop it, see [`docs/05-LOCAL_INSTALLATION.md`](docs/05-LOCAL_INSTALLATION.md).
+
 ## Scripts (repository root)
 
 | Script | What it does |
@@ -34,6 +36,8 @@ pnpm test         # database tests reset devpilot_test first
 | `pnpm test:e2e` | Playwright E2E tests in `e2e/` (builds and starts the API and web app itself) |
 | `pnpm lint` | ESLint (JS) and Stylelint (CSS Modules) across the repo |
 | `pnpm openapi [file]` | Write the API's OpenAPI document (default `apps/api/openapi.json`, gitignored) |
+| `pnpm local:install` | Install or update DevPilot on this computer ([guide](docs/05-LOCAL_INSTALLATION.md)) |
+| `pnpm local:start` / `pnpm local:status` | Run the installed DevPilot until Ctrl+C / check its health |
 | `pnpm db:up` / `pnpm db:down` | Start / stop local PostgreSQL (docker compose) |
 | `pnpm db:migrate` | `prisma migrate dev` against `DATABASE_URL` |
 | `pnpm db:seed` | Run the repeatable seed runner |
@@ -87,8 +91,11 @@ whose name does not end in `_test`.
    left by another test or on seed data.
 4. **After a schema change:** add the migration (`pnpm db:migrate`), then run
    `pnpm test`; the reset applies it to `devpilot_test`.
-5. **Start over:** `docker compose down -v && pnpm db:up` recreates both
-   databases (this deletes local data).
+5. **Start over:** `pnpm db:reset:test` recreates `devpilot_test`;
+   `pnpm --filter @devpilot/database exec prisma migrate reset` recreates the
+   database of `DATABASE_URL` (this deletes its data). Never run
+   `docker compose down -v`: the volume also holds the real data of a
+   [local installation](docs/05-LOCAL_INSTALLATION.md).
 
 Details: [`packages/database/README.md`](packages/database/README.md).
 
@@ -106,6 +113,7 @@ Details: [`packages/database/README.md`](packages/database/README.md).
 |---|---|
 | [`ROADMAP.md`](ROADMAP.md) | **The single plan**: slices, decision gates, Definition of Done |
 | [`docs/04-API_CONTRACTS.md`](docs/04-API_CONTRACTS.md) | **Authoritative** HTTP API contract and DTOs |
+| [`docs/05-LOCAL_INSTALLATION.md`](docs/05-LOCAL_INSTALLATION.md) | Installing, starting and updating DevPilot on the owner's computer |
 | [`docs/03-BACKEND_ARCHITECTURE.md`](docs/03-BACKEND_ARCHITECTURE.md) | Backend architecture, data model, DTO mapping |
 | [`docs/02-MVP_IMPLEMENTATION_PLAN.md`](docs/02-MVP_IMPLEMENTATION_PLAN.md) | MVP scope, epics, screen checklists, QA plan |
 | [`docs/01-PRODUCT_BLUEPRINT.md`](docs/01-PRODUCT_BLUEPRINT.md) | Product vision and UX direction |

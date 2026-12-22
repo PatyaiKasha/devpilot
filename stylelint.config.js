@@ -2,7 +2,7 @@
 // are CSS Modules syntax, so they are allowed explicitly.
 export default {
   extends: ['stylelint-config-standard'],
-  ignoreFiles: ['**/node_modules/**', '**/.next/**', '**/dist/**', 'handoff/**'],
+  ignoreFiles: ['**/node_modules/**', '**/.next/**', '**/.next-local/**', '**/dist/**', 'handoff/**'],
   rules: {
     'selector-pseudo-class-no-unknown': [true, { ignorePseudoClasses: ['global', 'local'] }],
     'property-no-unknown': [true, { ignoreProperties: ['composes'] }],
