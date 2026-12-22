@@ -1,65 +1,46 @@
-# ADR-003 — Hosting and deployment
+# ADR-003 — Local hosting on the owner's computer
 
 **Status:** Accepted  
 **Date:** 22 December 2026  
 **Decided by:** project owner (issue #4)  
 **Closes:** ROADMAP gate DG-6  
-**Affects:** `03-BACKEND_ARCHITECTURE.md` §17–§18; issues #56 (deployment), #57 (backups) and #59 (release); production environment settings
+**Amends:** ADR-002 (which adapter production may use)  
+**Affects:** `03-BACKEND_ARCHITECTURE.md` §10 and §18; `apps/api/src/auth/`; `apps/api/src/config/`; issues #56 (installation), #57 (backups) and #59 (release)
 
 ## Context
 
-Until S8, DevPilot runs only locally. Three parts need a host: PostgreSQL, the Fastify API and the Next.js web app. Sign-in already uses Supabase Auth (ADR-002).
+DevPilot is a personal workspace with one user. The owner wants no monthly cost and nothing to maintain on a remote server, and uses DevPilot on one computer only.
 
-The owner's requirements:
-
-- no monthly cost;
-- data stored in the EU;
-- managed services, with no server to maintain.
-
-Plan limits below were read from the providers' documentation on 22 December 2026 and can change.
+ADR-002 requires Supabase Auth in production. That was written for an API reachable from the internet. On one computer it would add a cloud account and an internet connection to sign in, and protect little: whoever uses the owner's system account can already read the database.
 
 ## Decision
 
-| Part | Host | Region |
-|---|---|---|
-| PostgreSQL and Auth | Supabase, Free plan, one project | Central EU (Frankfurt), `eu-central-1` |
-| Web (`apps/web`) | Vercel, Hobby plan | static pages, served from Vercel's CDN |
-| API (`apps/api`) | Vercel, Hobby plan, as a Vercel Function (Fastify) | Frankfurt, `fra1` |
+**DevPilot runs on the owner's computer only, without sign-in.**
 
-Web and API are two Vercel projects of the same repository, so they are deployed independently.
-
-**Fallback for the API: Render**, a free web service in Frankfurt. #56 starts with a trial deployment of the API to Vercel. If the API does not work there without giving up behaviour the contract or the tests require, it goes to Render. That needs no new decision, only a note in this ADR.
+- **PostgreSQL** runs in the local container of `compose.yaml`, published on `127.0.0.1` only. Real data lives in its own database, separate from the development and `_test` ones.
+- **API and web** run as production builds on the same computer and listen on `127.0.0.1` only. The app opens at `http://localhost:3000`.
+- **Access control** is the computer's own user account. There is no access from other devices.
+- **A `local` auth adapter** is added for this mode: every request is one fixed actor, whose UUID is the `owner_id` of all records. Owner scoping of queries stays as it is (D-013).
+- **The Supabase adapter and the web sign-in stay** in the code, tested, for a possible internet deployment. Such a deployment still requires them.
 
 ### Conditions
 
-1. **The API is the only way to the data.** Supabase can expose tables of the `public` schema through its own Data API to anyone with the public anon key, which is in the web bundle, and our tables have no row-level security. The Data API is therefore turned off for the project before the first migration. #56 checks that a request with the anon key cannot read a table.
-2. **The function region is set explicitly.** Vercel's default is Washington, D.C. (`iad1`).
-3. **Connections.** The API on Vercel uses the Supabase shared pooler in transaction mode (`DATABASE_URL`). Migrations use the session-mode pooler (`DIRECT_URL`), because the direct connection of a Free project is IPv6 only. Transaction mode supports no named prepared statements or session state; the API's advisory locks are transaction-scoped, so they fit.
-4. **Migrations** run as a separate release step (`prisma migrate deploy`), never when an API instance starts.
-5. **Secrets** live in the hosts' settings. Preview deployments get no production database credentials.
-6. **Client IP.** `TRUST_PROXY` is set for the chosen host and checked there.
+1. **Never reachable without sign-in.** The API refuses to start with the `local` adapter unless `API_HOST` is a loopback address. The adapter must be chosen explicitly (`AUTH_ADAPTER=local`); the production default stays `supabase`. The `dev` adapter stays limited to development and test.
+2. **Other websites cannot use the API.** Any page open in the browser can send requests to `localhost`, and without a token nothing else would stop them. With the `local` adapter the API refuses a request whose `Host` is not a loopback name (DNS rebinding) or whose `Origin` is present and not in `WEB_ORIGIN` (cross-site writes, which CORS alone does not block).
+3. **Origins.** Production accepts `http` in `WEB_ORIGIN` for loopback origins only; every other origin still needs `https`.
+4. **Migrations** run as a separate step of installing or updating (`prisma migrate deploy`), after a backup, never when the API starts.
+5. **Backups** are required before real data is entered (#57).
 
 ## Options not chosen
 
-- **Render as the first choice for the API.** A long-running process fits the code as it is, but a free service stops after 15 minutes without traffic, and the next request waits about one minute.
-- **Neon for the database.** It has more free storage (1 GB), a 6-hour restore window and no weekly pause, but it adds a provider while sign-in stays on Supabase.
-- **Fly.io, Railway.** According to third-party comparisons, neither has a permanent free plan for new accounts.
-- **A VPS.** It costs money and has to be maintained.
+- **Supabase and Vercel, free plans.** Accepted first and replaced by the owner on the same day. They would give access from other devices, but the free database is paused after a week of low activity and has no automatic backups, and the API would need changes and checks to run as a function.
+- **Local hosting with Supabase sign-in.** Needs a cloud account and an internet connection to protect an app that only one computer can reach.
+- **Access from the home network.** Needs sign-in and HTTPS. Not needed now.
 
 ## Consequences
 
-- **The database can be paused.** Supabase pauses a Free project with low activity over 7 days. The owner restores it in the dashboard, for up to one year.
-- **There are no automatic backups on the Free plan.** #57 provides them. The repository is public, so dumps must never be stored in it or in its workflow artifacts.
-- **The database is limited to 500 MB.**
-- **Vercel Hobby is for non-commercial, personal use.** Exceeding its limits suspends the service instead of costing money.
-- **Rate limits are approximate.** Counters are kept per process, and Vercel can run several instances. This is acceptable for a single user; a shared store would be needed for strict limits.
-- **Not verified yet:** the API has never run on Vercel. The trial in #56 covers startup, the Prisma client, the transaction pooler, `TRUST_PROXY` and the region.
-- Moving elsewhere stays possible: the database is plain PostgreSQL and the API is a plain Node.js server.
-
-## Sources
-
-- Supabase: [pricing](https://supabase.com/pricing), [project pausing](https://supabase.com/docs/guides/platform/free-project-pausing), [regions](https://supabase.com/docs/guides/platform/regions), [backups](https://supabase.com/docs/guides/platform/backups), [connections](https://supabase.com/docs/guides/database/connecting-to-postgres), [securing the Data API](https://supabase.com/docs/guides/api/securing-your-api)
-- Vercel: [Hobby plan](https://vercel.com/docs/plans/hobby), [function regions](https://vercel.com/docs/functions/configuring-functions/region), [Fastify](https://vercel.com/docs/frameworks/backend/fastify)
-- Render: [free instances](https://render.com/docs/free), [regions](https://render.com/docs/regions)
-- Neon: [plans](https://neon.com/docs/introduction/plans)
-- [Comparison of free hosting tiers](https://flaviocopes.com/hosting-free-tiers/) (third party, September 2026)
+- No cost, no plan limits, and the app works offline.
+- **The only copy of the data is on one disk.** #57 provides automatic dumps and a tested restore. A copy outside this computer is needed to survive a disk failure. The repository is public, so dumps are never stored in it.
+- DevPilot is available only while the computer and its services are running.
+- #56 implements the `local` adapter and the conditions above, and an installation that starts with one command. There is no cloud deployment pipeline. In the same change it clarifies contract §3 and §11, which today require a Bearer token on every request (contract §15; no schema change).
+- Moving to the internet later needs a new decision on hosting, the `supabase` adapter, and a change of `owner_id` from the local actor to the Supabase user ID.

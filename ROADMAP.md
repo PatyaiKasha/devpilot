@@ -68,7 +68,7 @@ A gate must be closed (decided and recorded in `DECISIONS_AND_OPEN_QUESTIONS.md`
 | DG-3 | Test tooling | Vitest (unit, contract, API integration); Playwright (E2E) | S0 | **Accepted 2026-12-13** (D-007) |
 | DG-4 | Contract gaps G-01…G-15 | Defaults in DECISIONS §6a | Per slice (see §2) | **Accepted 2026-12-13** (D-008) |
 | DG-5 | Authentication adapter | Supabase Auth, verified on the server | S8 (S0 uses a dev adapter) | **Accepted 2026-12-17** (D-012, ADR-002) |
-| DG-6 | DB hosting, web/API deployment | Supabase Postgres; Vercel for web and API (fallback for the API: Render) | S8 (local Postgres before that) | **Accepted 2026-12-22** (D-014, ADR-003) |
+| DG-6 | DB hosting, web/API deployment | Local: the owner's computer only, without sign-in (the earlier default was Supabase Postgres) | S8 (local Postgres before that) | **Accepted 2026-12-22** (D-014, ADR-003) |
 | DG-7 | Single-user vs multi-account at launch | Single user; `owner_id` already in schema | S8 | **Accepted 2026-12-17** (D-013, ADR-002) |
 | DG-8 | Design reference (`DESIGN_SPEC.md` is missing) | Blueprint §5 (Linear-inspired, neutral, compact, light + dark) | S0 (web shell) | **Accepted 2026-12-13** (D-009) |
 
@@ -186,7 +186,7 @@ Goal: an empty but real system. The shell is navigable, the API answers with doc
   - [ ] Real auth adapter (DG-5). `owner_id` semantics (DG-7).
   - [ ] CORS allowlist, rate limiting, secure cookies if used. Check that no secrets reach the client bundle.
 - **Infrastructure**
-  - [ ] DB host and deployments (DG-6). Production env config, migrations in the deploy pipeline. Backup/restore procedure.
+  - [ ] Local installation (DG-6, ADR-003): `local` auth adapter, production env config, migrations as an update step. Backup/restore procedure.
 - **Quality**
   - [ ] Full E2E suite (MVP plan §11 journeys and edge cases).
   - [ ] Keyboard and focus checks, narrower desktop widths.
