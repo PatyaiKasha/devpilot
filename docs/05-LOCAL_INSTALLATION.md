@@ -1,6 +1,6 @@
 # DevPilot: local installation
 
-DevPilot runs on its owner's computer only, without sign-in ([ADR-003](adr/ADR-003-hosting.md)). This document covers installing, starting, updating and checking it. For development, see the [`README`](../README.md).
+DevPilot runs on its owner's computer only, without sign-in ([ADR-003](adr/ADR-003-hosting.md)). This document covers installing, starting, updating and checking it. For development, see the [`README`](../README.md); for what DevPilot does not do, the [known limitations](06-KNOWN_LIMITATIONS.md).
 
 > **Before you enter real data,** set up the copy on an external disk ([Backups](#backups)). Without it, a disk failure loses everything.
 
@@ -45,6 +45,8 @@ pnpm local:start
 ```
 
 The installation runs the code of this checkout. Run `local:install` and `local:start` on `main` only: a feature branch may bring a migration that is not final, and it would change your real data. `local:start` refuses to run when the database does not match the migrations of the checkout.
+
+Then check the update: `pnpm local:status` reports both parts as running and a backup from today, the Overview opens, and one of your projects shows its tasks and documents. If something is wrong, [restore](#restore) the backup made before the update.
 
 ## Health and logs
 

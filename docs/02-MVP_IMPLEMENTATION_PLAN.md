@@ -879,33 +879,44 @@ explicit product decision.
 
 ## 12. Release checklist
 
+Checked on 22 December 2026 (issue #59) on the local installation
+(ADR-003), at commit `fdc5547`.
+
 ### Before release
 
--   [ ] MVP scope is frozen.
--   [ ] All required migrations are applied.
--   [ ] Production environment variables are configured.
--   [ ] Authentication/access control is verified.
--   [ ] Seed/demo data is not present in production unless intentionally
+-   [x] MVP scope is frozen. Contract v1.0.9; anything new starts with a
+    contract change and an ADR (`ROADMAP.md`).
+-   [x] All required migrations are applied. `pnpm local:install`: 6 of 6.
+-   [x] Production environment variables are configured. `.env.production`,
+    checked at every start.
+-   [x] Authentication/access control is verified. No sign-in by decision
+    (ADR-003): listens on `127.0.0.1` only and refuses a foreign `Host` or
+    `Origin` with `403`.
+-   [x] Seed/demo data is not present in production unless intentionally
     enabled.
--   [ ] Core E2E tests pass.
--   [ ] Lint checks pass.
--   [ ] Backup/export path is documented.
--   [ ] Error states and empty states are reviewed.
--   [ ] No fake AI status, model availability, or usage metrics are
+-   [x] Core E2E tests pass. In CI on every pull request.
+-   [x] Lint checks pass. In CI on every pull request.
+-   [x] Backup/export path is documented. `05-LOCAL_INSTALLATION.md`.
+-   [x] Error states and empty states are reviewed. QA pass, issue #58.
+-   [x] No fake AI status, model availability, or usage metrics are
     displayed.
 
 ### Release smoke test
 
--   [ ] Sign in/access application.
--   [ ] Open Overview.
--   [ ] Create project.
--   [ ] Create project task.
--   [ ] Update task status.
--   [ ] Create agent profile.
--   [ ] Create knowledge document.
--   [ ] Refresh browser.
--   [ ] Confirm data remains.
--   [ ] Confirm navigation and deep links work.
+Run with a script in Chromium on the installed build and settings, with a
+temporary database, because records cannot be deleted from the real one.
+The real installation was then started and answered.
+
+-   [x] Sign in/access application.
+-   [x] Open Overview.
+-   [x] Create project.
+-   [x] Create project task.
+-   [x] Update task status.
+-   [x] Create agent profile.
+-   [x] Create knowledge document.
+-   [x] Refresh browser.
+-   [x] Confirm data remains.
+-   [x] Confirm navigation and deep links work.
 
 ### After release
 
