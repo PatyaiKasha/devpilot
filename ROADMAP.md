@@ -1,6 +1,6 @@
 # DevPilot — MVP Roadmap (vertical slices)
 
-**Status:** Proposed, 13 December 2026  
+**Status:** Proposed 13 December 2026; S0–S8 finished 22 December 2026  
 **Scope:** from the end of Phase 0 to the MVP release  
 **Authority:** this is the **single sequencing document**. Other documents keep the details:
 
@@ -83,100 +83,100 @@ Notation: **C** contracts · **DB** database · **API** backend · **WEB** front
 Goal: an empty but real system. The shell is navigable, the API answers with documented envelopes, and contracts are tested.
 
 - **Repo**
-  - [ ] Create the git repository, workspace config (DG-1), Node version pin (DG-2), `.env.example`.
-  - [ ] ESLint and Stylelint config (no Prettier unless adopted). `lint` and `test` scripts at the root.
-  - [ ] CI that runs lint and tests on every push.
+  - [x] Create the git repository, workspace config (DG-1), Node version pin (DG-2), `.env.example`.
+  - [x] ESLint and Stylelint config (no Prettier unless adopted). `lint` and `test` scripts at the root.
+  - [x] CI that runs lint and tests on every push. *(As built: on every pull request and every push to `main`.)*
 - **C** `packages/contracts`
-  - [ ] `common/`: `id`, timestamps, `dueDate`, pagination query/meta, `successResponse`, `listResponse`, `errorResponse`, sort order.
-  - [ ] All domain enums (`ProjectStatus`, `TaskStatus`, `TaskPriority`, `AIToolCategory`, `KnowledgeCategory`) and the error-code list.
-  - [ ] Vitest tests for all of the above.
+  - [x] `common/`: `id`, timestamps, `dueDate`, pagination query/meta, `successResponse`, `listResponse`, `errorResponse`, sort order.
+  - [x] All domain enums (`ProjectStatus`, `TaskStatus`, `TaskPriority`, `AIToolCategory`, `KnowledgeCategory`) and the error-code list.
+  - [x] Vitest tests for all of the above.
 - **DB** `packages/database`
-  - [ ] Prisma setup, local Postgres via docker compose, migration workflow, seed runner skeleton.
+  - [x] Prisma setup, local Postgres via docker compose, migration workflow, seed runner skeleton.
 - **API** `apps/api`
-  - [ ] Fastify bootstrap, validated env config, `/api/v1` registration.
-  - [ ] Request-ID plugin, structured logging without secrets.
-  - [ ] Central error handler (standard envelope; Zod → `VALIDATION_ERROR`; unknown → `INTERNAL_ERROR`; 404 for unknown routes).
-  - [ ] Zod ↔ Fastify validation wiring. OpenAPI generation from route schemas.
-  - [ ] Actor context plus dev auth adapter (see §3). Unauthenticated requests → `401 UNAUTHORIZED`.
-  - [ ] UUID-format guard helper (ADR-001).
-  - [ ] Health endpoints (outside `/api/v1`).
+  - [x] Fastify bootstrap, validated env config, `/api/v1` registration.
+  - [x] Request-ID plugin, structured logging without secrets.
+  - [x] Central error handler (standard envelope; Zod → `VALIDATION_ERROR`; unknown → `INTERNAL_ERROR`; 404 for unknown routes).
+  - [x] Zod ↔ Fastify validation wiring. OpenAPI generation from route schemas.
+  - [x] Actor context plus dev auth adapter (see §3). Unauthenticated requests → `401 UNAUTHORIZED`.
+  - [x] UUID-format guard helper (ADR-001).
+  - [x] Health endpoints (outside `/api/v1`).
 - **WEB** `apps/web`
-  - [ ] Next.js Pages Router, JS, CSS Modules.
-  - [ ] Design tokens (light/dark), base styles (DG-8).
-  - [ ] Core components: Button, IconButton, Badge, Input, Textarea, Select, Dialog, ConfirmationDialog, EmptyState, Skeleton, Toast, PageHeader.
-  - [ ] AppShell, Sidebar (MVP routes only), Topbar, theme switcher.
-  - [ ] API client: envelopes, error-code handling, request ID surfaced in error UI.
+  - [x] Next.js Pages Router, JS, CSS Modules.
+  - [x] Design tokens (light/dark), base styles (DG-8).
+  - [x] Core components: Button, IconButton, Badge, Input, Textarea, Select, Dialog, ConfirmationDialog, EmptyState, Skeleton, Toast, PageHeader.
+  - [x] AppShell, Sidebar (MVP routes only), Topbar, theme switcher.
+  - [x] API client: envelopes, error-code handling, request ID surfaced in error UI.
 - **T**
-  - [ ] Contract tests; API tests for 401, 404 unknown route, error envelope; one E2E smoke test that opens the shell.
+  - [x] Contract tests; API tests for 401, 404 unknown route, error envelope; one E2E smoke test that opens the shell.
 
 **Exit:** `install → migrate → dev` works from a clean clone. The shell renders every MVP route as an empty state. The API returns documented envelopes. CI is green.
 
 ### S1 — Projects (M2)
 
-- **C** [ ] Project DTO, create/update inputs, list query (`status=active|archived|all`, `q`, sort), response schemas, tests (G-16, G-17, issue #18).
-- **DB** [ ] `projects` table and constraints (architecture §8.1), indexes, seed.
-- **API** [ ] Repository, mapper, service (archive/restore rules, `ALREADY_ARCHIVED`/`NOT_ARCHIVED`, G-07). Six endpoints (contract §8.1).
-- **WEB** [ ] Projects list (search, status filter, sort), create/edit form, project detail route, settings, archive/restore with confirmation. Empty, loading and error states.
-- **T** [ ] Service unit tests. API integration tests (validation, pagination meta, 404 for malformed/unknown IDs, archive/restore idempotency). E2E: *create a project → reload → open it → archive → restore*.
+- **C** [x] Project DTO, create/update inputs, list query (`status=active|archived|all`, `q`, sort), response schemas, tests (G-16, G-17, issue #18).
+- **DB** [x] `projects` table and constraints (architecture §8.1), indexes, seed.
+- **API** [x] Repository, mapper, service (archive/restore rules, `ALREADY_ARCHIVED`/`NOT_ARCHIVED`, G-07). Six endpoints (contract §8.1).
+- **WEB** [x] Projects list (search, status filter, sort), create/edit form, project detail route, settings, archive/restore with confirmation. Empty, loading and error states.
+- **T** [x] Service unit tests. API integration tests (validation, pagination meta, 404 for malformed/unknown IDs, archive/restore idempotency). E2E: *create a project → reload → open it → archive → restore*.
 
 **Exit:** MVP plan Epic 3 acceptance criteria pass.
 
 ### S2 — Tasks (M2)
 
-- **C** [ ] Task DTO, create/update inputs, status-change input, list query (`projectId` incl. `null`, `status`, `priority`, `q`, `dueBefore`/`dueAfter`, sort), tests.
-- **DB** [ ] `tasks` table, FK `RESTRICT`, indexes, seed.
-- **API** [ ] Repository/mapper/service: project must be active (`PROJECT_NOT_FOUND`, `PROJECT_ARCHIVED`), permissive transitions, server-managed `position` (G-12), archive. Six endpoints (contract §8.2).
-- **WEB** [ ] Global Tasks page (filters, sort, search), task create/edit (side panel or route), inline status/priority, project Tasks tab with the project preselected, archive with confirmation.
-- **T** [ ] Unit tests (transitions, position). API tests (filters combined, `projectId=null`, archived project rejection). E2E: *create a project task and a global task → change status → filter*.
+- **C** [x] Task DTO, create/update inputs, status-change input, list query (`projectId` incl. `null`, `status`, `priority`, `q`, `dueBefore`/`dueAfter`, sort), tests.
+- **DB** [x] `tasks` table, FK `RESTRICT`, indexes, seed.
+- **API** [x] Repository/mapper/service: project must be active (`PROJECT_NOT_FOUND`, `PROJECT_ARCHIVED`), permissive transitions, server-managed `position` (G-12), archive. Six endpoints (contract §8.2).
+- **WEB** [x] Global Tasks page (filters, sort, search), task create/edit (side panel or route), inline status/priority, project Tasks tab with the project preselected, archive with confirmation.
+- **T** [x] Unit tests (transitions, position). API tests (filters combined, `projectId=null`, archived project rejection). E2E: *create a project task and a global task → change status → filter*.
 
 **Exit:** MVP plan Epic 4 acceptance criteria pass (archive instead of delete).
 
 ### S3 — Overview & Project Workspace (M3)
 
-- **C** [ ] Overview query (`recentProjectsLimit`, `recentTasksLimit`) and response (G-01, G-02, G-13), tests.
-- **API** [ ] Overview query service built on the project/task repositories; no new tables.
-- **WEB** [ ] Overview: metrics linking to filtered lists, tasks by status, recent projects/tasks, My Focus, first-use empty state. Project Workspace overview tab.
-- **T** [ ] Fixture-based tests that check metrics against persisted data (archived records excluded). E2E: *change a task status → Overview counts change*.
+- **C** [x] Overview query (`recentProjectsLimit`, `recentTasksLimit`) and response (G-01, G-02, G-13), tests.
+- **API** [x] Overview query service built on the project/task repositories; no new tables.
+- **WEB** [x] Overview: metrics linking to filtered lists, tasks by status, recent projects/tasks, My Focus, first-use empty state. Project Workspace overview tab.
+- **T** [x] Fixture-based tests that check metrics against persisted data (archived records excluded). E2E: *change a task status → Overview counts change*.
 
 **Exit:** MVP plan Epic 5 acceptance criteria pass. No AI sessions, tokens or costs are shown.
 
 ### S4 — AI catalogs: Tools, Providers, Models (M4)
 
-- **C** [ ] AI Tool, AI Provider, AI Model DTOs, inputs, list queries (`category`, `isEnabled`, `providerId`, `isPreferred`), tests (G-11, G-15).
-- **DB** [ ] `ai_tools`, `ai_providers`, `ai_models` tables, partial unique index for the preferred model, seed (common tools, a few providers/models).
-- **API** [ ] Tools (4 endpoints), Providers (3), Models (4). `PROVIDER_NOT_FOUND`, `INVALID_MODEL_METADATA`, transactional preferred-model switch.
-- **WEB** [ ] `/tools` registry (category, enabled state). `/models`: providers list, models grouped by provider, model form with prices and currency, preferred toggle. Unknown price is shown as "unknown", not 0.
-- **T** [ ] API tests: preferred-model exclusivity, null prices, missing provider. E2E: *add a provider → add a model → mark it preferred*.
+- **C** [x] AI Tool, AI Provider, AI Model DTOs, inputs, list queries (`category`, `isEnabled`, `providerId`, `isPreferred`), tests (G-11, G-15).
+- **DB** [x] `ai_tools`, `ai_providers`, `ai_models` tables, partial unique index for the preferred model, seed (common tools, a few providers/models).
+- **API** [x] Tools (4 endpoints), Providers (3), Models (4). `PROVIDER_NOT_FOUND`, `INVALID_MODEL_METADATA`, transactional preferred-model switch. *(As built: `INVALID_MODEL_METADATA` is reserved and never sent in v1, G-19.)*
+- **WEB** [x] `/tools` registry (category, enabled state). `/models`: providers list, models grouped by provider, model form with prices and currency, preferred toggle. Unknown price is shown as "unknown", not 0.
+- **T** [x] API tests: preferred-model exclusivity, null prices, missing provider. E2E: *add a provider → add a model → mark it preferred*.
 
 **Exit:** MVP plan Epic 6 acceptance criteria pass. Nothing implies a live connection.
 
 ### S5 — Knowledge (M5)
 
-- **C** [ ] Knowledge DTO (derived `scope`), inputs (no `scope` from the client), list query, tests.
-- **DB** [ ] `knowledge_documents` table, indexes, seed (global and project docs).
-- **API** [ ] Five endpoints (contract §8.7): project must be active, archive only.
-- **WEB** [ ] `/knowledge` global hub, project Knowledge tab, Markdown editor, **sanitized** rendering, category filter, archive with confirmation.
-- **T** [ ] XSS test for rendered Markdown. API scope tests (`projectId` omitted / `null` / ID). E2E: *create a global doc and a project doc → find them in their lists*.
+- **C** [x] Knowledge DTO (derived `scope`), inputs (no `scope` from the client), list query, tests.
+- **DB** [x] `knowledge_documents` table, indexes, seed (global and project docs).
+- **API** [x] Five endpoints (contract §8.7): project must be active, archive only.
+- **WEB** [x] `/knowledge` global hub, project Knowledge tab, Markdown editor, **sanitized** rendering, category filter, archive with confirmation.
+- **T** [x] XSS test for rendered Markdown. API scope tests (`projectId` omitted / `null` / ID). E2E: *create a global doc and a project doc → find them in their lists*.
 
 **Exit:** MVP plan Epic 8 acceptance criteria pass (archive instead of delete; search comes in S7).
 
 ### S6 — Agent Profiles (M4)
 
-- **C** [ ] Agent Profile DTO, inputs, duplicate input, list query (`isEnabled`, `role`), tests (G-05).
-- **DB** [ ] `agent_profiles`, `agent_profile_projects`, `agent_profile_knowledge_documents`; seed of starter profiles (Architect, Planner, Developer, Code Reviewer, QA Engineer, Researcher).
-- **API** [ ] Five endpoints (contract §8.6). Reference validation (`INVALID_REFERENCE`, G-08). Arrays replaced as a whole in one transaction. Duplicate with a non-conflicting name.
-- **WEB** [ ] `/agents` list, profile create/edit (instructions editor, preferred tool/model, capabilities, project/document pickers), enable/disable, duplicate, detail view. Clear "configuration, not a running agent" wording.
-- **T** [ ] API tests: invalid and archived references, duplicate naming, array replacement. E2E: *create a profile from a template → duplicate it → disable it*.
+- **C** [x] Agent Profile DTO, inputs, duplicate input, list query (`isEnabled`, `role`), tests (G-05).
+- **DB** [x] `agent_profiles`, `agent_profile_projects`, `agent_profile_knowledge_documents`; seed of starter profiles (Architect, Planner, Developer, Code Reviewer, QA Engineer, Researcher).
+- **API** [x] Five endpoints (contract §8.6). Reference validation (`INVALID_REFERENCE`, G-08). Arrays replaced as a whole in one transaction. Duplicate with a non-conflicting name.
+- **WEB** [x] `/agents` list, profile create/edit (instructions editor, preferred tool/model, capabilities, project/document pickers), enable/disable, duplicate, detail view. Clear "configuration, not a running agent" wording.
+- **T** [x] API tests: invalid and archived references, duplicate naming, array replacement. E2E: *create a profile from a template → duplicate it → disable it*.
 
 **Exit:** MVP plan Epic 7 acceptance criteria pass.
 
 ### S7 — Search (M5)
 
-- **C** [ ] Search query (`q` 2–200, `types`, pagination) and result schema, tests (G-14).
-- **DB** [ ] Text-search indexes for searchable columns.
-- **API** [ ] `/search` across the 6 types. Archive and access rules are the same as for reads. Excerpts never contain full instructions or full document bodies.
-- **WEB** [ ] Global search entry in the Topbar, results grouped by type, keyboard open/close. A command palette is optional and can move post-MVP.
-- **T** [ ] API tests: archived records excluded, type filter, excerpt limits. E2E: *search finds a knowledge document and opens it*.
+- **C** [x] Search query (`q` 2–200, `types`, pagination) and result schema, tests (G-14).
+- **DB** [x] Text-search indexes for searchable columns.
+- **API** [x] `/search` across the 6 types. Archive and access rules are the same as for reads. Excerpts never contain full instructions or full document bodies.
+- **WEB** [x] Global search entry in the Topbar, results grouped by type, keyboard open/close. A command palette is optional and can move post-MVP. *(As built: the dialog only searches; there is no command palette.)*
+- **T** [x] API tests: archived records excluded, type filter, excerpt limits. E2E: *search finds a knowledge document and opens it*.
 
 **Exit:** MVP plan Epic 9 acceptance criteria pass (the full command palette is optional).
 
