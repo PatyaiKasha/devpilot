@@ -1,7 +1,7 @@
 import { PAGINATION } from '@devpilot/contracts';
 
 import { useApiResource } from '../../hooks/use-api-resource.js';
-import { listAiModels, listAiProviders, PROVIDERS_QUERY } from '../ai-models/ai-catalog-api.js';
+import { listAiModels, listAllAiProviders } from '../ai-models/ai-catalog-api.js';
 import { listAiTools } from '../ai-tools/ai-tools-api.js';
 import { listKnowledgeDocuments } from '../knowledge/knowledge-api.js';
 import { useProjectChoices } from '../projects/use-project-choices.js';
@@ -12,10 +12,10 @@ async function loadCatalog(signal) {
   const [tools, models, providers, documents] = await Promise.all([
     listAiTools(page('name'), { signal }),
     listAiModels(page('name'), { signal }),
-    listAiProviders(PROVIDERS_QUERY, { signal }),
+    listAllAiProviders({ signal }),
     listKnowledgeDocuments(page('title'), { signal }),
   ]);
-  return { tools: tools.data, models: models.data, providers: providers.data, documents: documents.data };
+  return { tools: tools.data, models: models.data, providers, documents: documents.data };
 }
 
 const EMPTY = { tools: [], models: [], providers: [], documents: [] };
@@ -23,11 +23,11 @@ const EMPTY = { tools: [], models: [], providers: [], documents: [] };
 const byId = (items) => new Map(items.map((item) => [item.id, item]));
 
 /**
- * What a profile can reference (contract §7.6): AI tools, AI models (with
- * their providers' names), projects and knowledge documents, one page of the
- * largest size each (contract §4), by name. Archived documents are not
- * listed; archived projects are, to name stored references (G-08). A stored
- * reference past that page shows without its name.
+ * What a profile can reference (contract §7.6): AI tools, AI models,
+ * projects and knowledge documents, one page of the largest size each
+ * (contract §4), by name, and every provider, to name the models'. Archived
+ * documents are not listed; archived projects are, to name stored references
+ * (G-08). A stored reference past that page shows without its name.
  *
  * Returns `{ status, error, reload, tools, models, providers, projects,
  * documents, toolsById, modelsById, providersById, projectsById,

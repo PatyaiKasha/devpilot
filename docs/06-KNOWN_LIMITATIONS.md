@@ -18,7 +18,6 @@ What the MVP does not do, or does with a catch. Features that are out of the MVP
 
 ## Screens
 
-- **`/models` shows the first 100 providers** by name. Any others are missing from the list, the model form and the filter ([#120](https://github.com/PatyaiKasha/devpilot/issues/120)).
 - **Search matches whole words and beginnings of words,** not the middle of a word: `pilot` does not find `DevPilot`. It does not know word forms, and it does not look into the instructions of agent profiles.
 - **"Overdue" can differ for a few hours.** The mark on a task follows the date of your computer, but My Focus sorts by the UTC date (contract G-02). Around midnight a task can be marked overdue and not be sorted first yet, or the other way round.
 
