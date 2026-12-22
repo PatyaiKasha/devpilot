@@ -58,6 +58,8 @@ export async function buildApp({
     requestIdHeader: false,
     logController: new LogController({ requestIdLogLabel: 'requestId' }),
     return503OnClosing: true,
+    // Proxies whose X-Forwarded-For sets `request.ip` (rate limiting); none ignores the header.
+    trustProxy: config.trustedProxies.length > 0 && [...config.trustedProxies],
   });
 
   await app.register(errorHandlerPlugin);
@@ -68,7 +70,12 @@ export async function buildApp({
   await app.register(openapiPlugin, { prefix: API_PREFIX, expose: !config.isProduction });
 
   await app.register(healthRoutes, { readinessChecks });
-  await app.register(apiV1Routes, { prefix: API_PREFIX, authAdapter, modules: apiModules });
+  await app.register(apiV1Routes, {
+    prefix: API_PREFIX,
+    authAdapter,
+    rateLimit: config.rateLimit,
+    modules: apiModules,
+  });
 
   return app;
 }

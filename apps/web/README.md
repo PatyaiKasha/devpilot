@@ -18,7 +18,7 @@ pnpm --filter @devpilot/web test    # Vitest: configuration, .env loading, desig
 | Variable | Default | Notes |
 |---|---|---|
 | `NEXT_PUBLIC_API_BASE_URL` | `http://localhost:4000/api/v1` outside production; **required** in production | Absolute `http(s)` URL of the API including `/api/v1`, no credentials, query or fragment. A trailing slash is removed. Inlined into the browser bundle at build time. |
-| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | empty: sign-in off | Supabase project URL (origin only, https in production) and anon key, both public. Set both or neither. With neither, the app sends no token and relies on the API's development adapter (local development, E2E). Never the service-role key. |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | empty: sign-in off | Supabase project URL (origin only, https in production) and anon key, both public. Set both or neither. With neither, the app sends no token and relies on the API's development adapter (local development, E2E). A secret or service-role key stops the build. A production build with sign-in off prints a warning. |
 
 Code reads it with `getApiBaseUrl()` from `src/config/api-config.js`.
 
@@ -77,6 +77,12 @@ Core UI components live in `src/components/<name>/` (one folder per component fa
 - **Preferences.** `src/preferences/preferences.js` defines the theme (`data-theme`: `system`, `light`, `dark`) and sidebar (`data-sidebar`: `expanded`, `collapsed`) preferences. Each is stored in `localStorage` (`devpilot.theme`, `devpilot.sidebar`) and mirrored as an attribute on `<html>` that CSS reads. An inline script in `_document.js` applies the stored values before the first paint, so a reload shows them without a flash; read and change them in components with `usePreference()`.
 
 Keyboard focus is shown by the global `:focus-visible` ring (`globals.css`). An open modal dialog makes everything outside it inert, toasts included: report a failure of an action started in a dialog inside the dialog, not with a toast.
+
+## Security
+
+- `next.config.js` sends `Content-Security-Policy: frame-ancestors 'none'`, `X-Content-Type-Options: nosniff` and `Referrer-Policy` with every page.
+- Only `NEXT_PUBLIC_*` variables reach the browser. `e2e/client-bundle.spec.js` builds the app with recognizable values in the server-only variables and checks that none is in the client bundle or the prerendered pages.
+- The app sets no cookies: the Supabase session is in `localStorage` and the API gets a Bearer token.
 
 ## Sign-in
 

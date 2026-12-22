@@ -10,6 +10,9 @@ import { createActor } from './actor.js';
  */
 export const ACCEPTED_ALGORITHMS = Object.freeze(['ES256', 'RS256']);
 
+/** How long a request may wait for the JWKS before it fails with `500`. */
+export const JWKS_TIMEOUT_MS = 3000;
+
 /** `Authorization: Bearer <compact JWS>`: three base64url parts. */
 const BEARER_PATTERN = /^Bearer ([\w-]+\.[\w-]+\.[\w-]+)$/i;
 
@@ -67,7 +70,11 @@ function isTokenRejection(error) {
  *   remote JWKS (tests).
  * @returns {import('./auth-adapter.js').AuthAdapter}
  */
-export function createSupabaseAuthAdapter({ issuer, audience, keySet = createRemoteJWKSet(jwksUrlFor(issuer)) }) {
+export function createSupabaseAuthAdapter({
+  issuer,
+  audience,
+  keySet = createRemoteJWKSet(jwksUrlFor(issuer), { timeoutDuration: JWKS_TIMEOUT_MS }),
+}) {
   const verifyOptions = Object.freeze({
     issuer,
     audience,

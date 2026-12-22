@@ -1,6 +1,7 @@
 import { buildPaginationMeta, errorResponseSchema, searchQuerySchema, searchResponseSchema } from '@devpilot/contracts';
 
 import { getActor } from '../../plugins/auth-plugin.js';
+import { SEARCH_RATE_LIMIT } from '../../plugins/rate-limit-plugin.js';
 
 import { createSearchRepository } from './search.repository.js';
 import { createSearchService } from './search.service.js';
@@ -18,6 +19,7 @@ export default async function searchRoutes(app, { service } = {}) {
   app.get(
     '/search',
     {
+      config: SEARCH_RATE_LIMIT,
       schema: {
         tags: ['Search'],
         summary: 'Search the workspace',

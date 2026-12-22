@@ -17,6 +17,32 @@ describe('resolveAuthConfig', () => {
     expect(Object.isFrozen(config)).toBe(true);
   });
 
+  /** A legacy Supabase key: a JWT whose payload names its role. */
+  const legacyKey = (role) =>
+    ['{"alg":"HS256"}', JSON.stringify({ iss: 'supabase', role }), 'signature']
+      .map((part) => Buffer.from(part).toString('base64url'))
+      .join('.');
+
+  it('accepts a publishable key and a legacy anon key', () => {
+    for (const anonKey of ['sb_publishable_abc', legacyKey('anon')]) {
+      expect(resolveAuthConfig({ url: URL_VALUE, anonKey }).anonKey).toBe(anonKey);
+    }
+  });
+
+  it('refuses a secret or service-role key without echoing it', () => {
+    for (const anonKey of ['sb_secret_abc', legacyKey('service_role')]) {
+      let error;
+      try {
+        resolveAuthConfig({ url: URL_VALUE, anonKey });
+      } catch (caught) {
+        error = caught;
+      }
+      expect(error).toBeInstanceOf(AuthConfigError);
+      expect(error.message).toMatch(/never a secret or service-role key/);
+      expect(error.message).not.toContain(anonKey);
+    }
+  });
+
   it('allows a local http Supabase outside production', () => {
     expect(resolveAuthConfig({ url: 'http://127.0.0.1:54321', anonKey: KEY }).url).toBe('http://127.0.0.1:54321');
   });

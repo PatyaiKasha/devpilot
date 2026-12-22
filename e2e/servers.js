@@ -6,3 +6,16 @@ export const WEB_PORT = 3100;
 export const API_ORIGIN = `http://127.0.0.1:${API_PORT}`;
 export const WEB_ORIGIN = `http://127.0.0.1:${WEB_PORT}`;
 export const API_BASE_URL = `${API_ORIGIN}/api/v1`;
+
+/**
+ * Values the web build must never pass on to the browser. The build gets them
+ * as environment variables; client-bundle.spec.js searches its output.
+ */
+export const SERVER_SECRET_CANARIES = {
+  DATABASE_URL: 'postgresql://canary-database-url.invalid/devpilot',
+  DIRECT_URL: 'postgresql://canary-direct-url.invalid/devpilot',
+  TEST_DATABASE_URL: 'postgresql://canary-test-database-url.invalid/devpilot_test',
+  SUPABASE_SERVICE_ROLE_KEY: 'canary-service-role-key',
+  DEV_AUTH_ACTOR_ID: 'canary-dev-auth-actor-id',
+  SEED_OWNER_ID: 'canary-seed-owner-id',
+};
