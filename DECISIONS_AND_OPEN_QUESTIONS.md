@@ -21,6 +21,7 @@ This document distinguishes explicit user decisions from proposed defaults. Do n
 | D-011 | **Contract gap found in S4 (16 December 2026):** G-18 (AI Model prices ≤ 99,999,999.999999 with at most 6 decimal places, `contextWindow` ≤ 2,147,483,647, matching `NUMERIC(14,6)` and `INTEGER`) accepted by the owner (issue #32). | Added to `04-API_CONTRACTS.md` v1.0.4 §19; implemented in `packages/contracts`. |
 | D-012 | **Authentication adapter (17 December 2026):** Supabase Auth. The web app sends the access token as `Authorization: Bearer`, and the API verifies the JWT locally against the project JWKS (`iss`, `aud`, `exp`, UUID `sub`). See `docs/adr/ADR-002-authentication.md` (issue #3). | Closes ROADMAP gate DG-5. Production uses only the `supabase` adapter, and the development adapter stays limited to development and test. Implemented in S8 (#54). |
 | D-013 | **Single user at launch (17 December 2026):** one account, signup disabled in Supabase, and no signup or account screens. `owner_id` holds the Supabase user ID (JWT `sub`), with no workspace table. Every query keeps its owner scope, so another subject's records are `404` (issue #5, ADR-002). | Closes ROADMAP gate DG-7 and questions 1–2 in §6. No schema change. |
+| D-014 | **Hosting (22 December 2026):** Supabase Free (PostgreSQL and Auth, Frankfurt) and Vercel Hobby (web, and the API as a function in `fra1`), at no monthly cost. Render (Frankfurt) is the fallback for the API if the trial deployment fails. The Supabase Data API stays off, so the API is the only way to the data. See `docs/adr/ADR-003-hosting.md` (issue #4). | Closes ROADMAP gate DG-6 and questions 3–4 in §6; unblocks #56. No automatic backups on the Free plan: #57 provides them. |
 
 ## 2. Technical constraints/preferences
 
@@ -78,7 +79,7 @@ The documents now use these contract defaults as **working assumptions**. They a
 - every record scoped by `owner_id` (confirmed by D-013: the auth subject);
 - no project-name uniqueness;
 - ~~selected authentication approach/provider~~: resolved by D-012 (Supabase Auth);
-- database host and deployment platform;
+- ~~database host and deployment platform~~: resolved by D-014 (Supabase and Vercel);
 - knowledge document version history (currently: none);
 - first external provider/integration.
 
@@ -86,8 +87,8 @@ The documents now use these contract defaults as **working assumptions**. They a
 
 1. ~~Single user or multiple accounts at launch~~: resolved by D-013 (single user, `owner_id` = auth subject).
 2. ~~Authentication approach~~: resolved by D-012 (Supabase Auth, ADR-002).
-3. Where will PostgreSQL be hosted?
-4. Where will frontend and backend be deployed?
+3. ~~Where PostgreSQL is hosted~~: resolved by D-014 (Supabase, Frankfurt).
+4. ~~Where frontend and backend are deployed~~: resolved by D-014 (Vercel; Render as the fallback for the API).
 5. Are global tasks required in the first MVP?
 6. Is knowledge document version history required in the MVP?
 7. Which first external integration, if any, is in MVP scope?

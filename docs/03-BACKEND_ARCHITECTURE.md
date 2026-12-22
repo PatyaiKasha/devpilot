@@ -7,7 +7,7 @@
 **Scope:** MVP foundation + extensible post-MVP architecture\
 **Related documents:** `MVP_IMPLEMENTATION_PLAN.md`, `API_CONTRACTS.md`
 (authoritative for all API-level details), `adr/ADR-001-identifiers.md`,
-`adr/ADR-002-authentication.md`.
+`adr/ADR-002-authentication.md`, `adr/ADR-003-hosting.md`.
 `DESIGN_SPEC.md` is referenced by earlier drafts but is not part of the
 handoff package
 
@@ -1474,6 +1474,10 @@ connection for application traffic where appropriate.
 
 ## 18. Deployment and environments
 
+The hosts are decided in `adr/ADR-003-hosting.md` (D-014): Supabase for
+PostgreSQL and Auth, Vercel for the web app and the API, all data in
+Frankfurt. Render is the fallback for the API.
+
 Minimum environments:
 
 -   local development;
@@ -1687,9 +1691,9 @@ Resolve these before production implementation:
 1.  Is the first deployment strictly private/single-user, or should
     account ownership be implemented from day one?
 2.  Will authentication use Supabase Auth or another identity provider?
-3.  Is Supabase the selected PostgreSQL host, or should the database
-    remain provider-neutral?
-4.  Which deployment platform will host the Fastify API?
+3.  ~~Is Supabase the selected PostgreSQL host?~~ Yes (D-014).
+4.  ~~Which deployment platform will host the Fastify API?~~ Vercel, with
+    Render as the fallback (D-014).
 5.  Does the initial task model allow global tasks, or must every task
     belong to a project?
 6.  Should knowledge documents support version history in the first
