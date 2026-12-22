@@ -7,7 +7,7 @@
 **Scope:** MVP foundation + extensible post-MVP architecture\
 **Related documents:** `MVP_IMPLEMENTATION_PLAN.md`, `API_CONTRACTS.md`
 (authoritative for all API-level details), `adr/ADR-001-identifiers.md`,
-`adr/ADR-002-authentication.md`.
+`adr/ADR-002-authentication.md`, `adr/ADR-003-hosting.md`.
 `DESIGN_SPEC.md` is referenced by earlier drafts but is not part of the
 handoff package
 
@@ -1051,7 +1051,9 @@ The strategy is decided in `adr/ADR-002-authentication.md` (D-012,
 D-013): Supabase Auth, with the access token sent as
 `Authorization: Bearer` and the JWT verified on the server against the
 project JWKS. The launch has a single user, and `owner_id` holds the
-Supabase user ID.
+Supabase user ID. The one exception is a local installation that listens
+only on loopback addresses: it runs without sign-in
+(`adr/ADR-003-hosting.md`, D-014).
 
 The backend must verify identity on every protected request. Never trust
 a user ID supplied in the request body as proof of identity.
@@ -1474,6 +1476,11 @@ connection for application traffic where appropriate.
 
 ## 18. Deployment and environments
 
+Hosting is decided in `adr/ADR-003-hosting.md` (D-014): production is a
+local installation on the owner's computer, on loopback addresses and
+without sign-in. The requirements below that concern separate hosts apply
+only if DevPilot is deployed to the internet later.
+
 Minimum environments:
 
 -   local development;
@@ -1687,9 +1694,10 @@ Resolve these before production implementation:
 1.  Is the first deployment strictly private/single-user, or should
     account ownership be implemented from day one?
 2.  Will authentication use Supabase Auth or another identity provider?
-3.  Is Supabase the selected PostgreSQL host, or should the database
-    remain provider-neutral?
-4.  Which deployment platform will host the Fastify API?
+3.  ~~Is Supabase the selected PostgreSQL host?~~ No: a local container
+    (D-014).
+4.  ~~Which deployment platform will host the Fastify API?~~ None: it runs
+    on the owner's computer (D-014).
 5.  Does the initial task model allow global tasks, or must every task
     belong to a project?
 6.  Should knowledge documents support version history in the first

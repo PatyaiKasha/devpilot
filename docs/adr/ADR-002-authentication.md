@@ -4,6 +4,7 @@
 **Date:** 17 December 2026  
 **Decided by:** project owner (issues #3 and #5)  
 **Closes:** ROADMAP gates DG-5 and DG-7  
+**Amended by:** ADR-003 (22 December 2026): a local installation that listens only on loopback addresses runs without sign-in, with a `local` adapter  
 **Affects:** `04-API_CONTRACTS.md` §2 (headers), §11; `03-BACKEND_ARCHITECTURE.md` §10; `apps/api/src/auth/`; `apps/web` sign-in; `.env.example`
 
 ## Context
@@ -47,5 +48,5 @@ The contract (§11) already describes the MVP as a protected single-user workspa
 - #54 (S8) implements the `supabase` adapter, the web sign-in and the tests: `401` without a token or with an invalid, expired or wrong-audience token, and a cross-owner `404` with a second subject. In the same change it names the adapter and the `Authorization: Bearer` transport in contract §2 and §11. That is a documentation clarification with no schema change.
 - No schema or migration change: `owner_id` is already a UUID on every business table.
 - `.env.example` already has `AUTH_ISSUER_URL` and `AUTH_AUDIENCE`. The web app needs the public Supabase URL and anon key (`NEXT_PUBLIC_…`). The service-role key is not used by the app.
-- DG-6 (hosting) stays open. Supabase Auth does not require the database to be on Supabase.
+- DG-6 (hosting) was open when this was decided; see ADR-003. Supabase Auth does not require the database to be on Supabase.
 - Moving to multiple accounts later needs signup screens and a review of the contract (§11). The data model stays the same.
