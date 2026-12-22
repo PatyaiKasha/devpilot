@@ -5,16 +5,16 @@ import { InstallError, ROOT } from './config.js';
 
 /**
  * Runs a command to the end. Its output goes to the terminal, or, with
- * `capture`, into the result. A failure throws unless `allowFailure` is set.
+ * `capture`, into the result. `stdin` and `stdout` take file descriptors. A failure throws unless `allowFailure` is set.
  *
  * @returns {{ ok: boolean, stdout: string }}
  */
-export function run(command, args, { cwd = ROOT, env = process.env, capture = false, stdout, allowFailure = false } = {}) {
+export function run(command, args, { cwd = ROOT, env = process.env, capture = false, stdin, stdout, allowFailure = false } = {}) {
   const result = spawnSync(command, args, {
     cwd,
     env,
     encoding: 'utf8',
-    stdio: ['ignore', stdout ?? (capture ? 'pipe' : 'inherit'), capture ? 'pipe' : 'inherit'],
+    stdio: [stdin ?? 'ignore', stdout ?? (capture ? 'pipe' : 'inherit'), capture ? 'pipe' : 'inherit'],
   });
   const ok = result.status === 0;
   if (!ok && !allowFailure) {
