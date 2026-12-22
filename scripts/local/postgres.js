@@ -28,19 +28,49 @@ function inContainer(engine, args, options, run) {
 }
 
 /**
- * Creates the database when it is missing. Returns true when it did.
- * Names are safe in SQL: `parseSettings` allows only `[a-z0-9_]`.
+ * Whether a database exists. Names are safe in SQL: `parseSettings` allows only `[a-z0-9_]`.
  */
-export function ensureDatabase({ engine, database }, run = runCommand) {
+function databaseExists({ engine, database }, run) {
   const sql = `SELECT 1 FROM pg_database WHERE datname = '${database.name}'`;
   const found = inContainer(engine, ['psql', '-U', database.user, '-d', 'postgres', '-tAc', sql], { capture: true }, run);
-  if (found.stdout.trim() === '1') return false;
+  return found.stdout.trim() === '1';
+}
+
+/** Creates the database when it is missing. Returns true when it did. */
+export function ensureDatabase(settings, run = runCommand) {
+  if (databaseExists(settings, run)) return false;
+  const { engine, database } = settings;
   inContainer(engine, ['createdb', '-U', database.user, database.name], {}, run);
   return true;
 }
 
+/** The names of the finished migrations of a database, or null when it or its migration table is missing. */
+export function appliedMigrations({ engine, database }, databaseName, run = runCommand) {
+  const sql = 'SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL';
+  const args = ['psql', '-U', database.user, '-d', databaseName, '-tAc', sql];
+  const result = inContainer(engine, args, { capture: true, allowFailure: true }, run);
+  return result.ok ? result.stdout.split('\n').filter(Boolean) : null;
+}
+
 export function backupFileName(database, now = new Date()) {
   return `${database.name}-${now.toISOString().replaceAll(/[-:]|\.\d+/g, '')}.dump`;
+}
+
+/** Runs `pg_restore` in the container with the dump as its input. */
+function pgRestore(engine, args, file, options, run) {
+  const input = openSync(file, 'r');
+  try {
+    return inContainer(engine, ['pg_restore', ...args], { ...options, stdin: input }, run);
+  } finally {
+    closeSync(input);
+  }
+}
+
+/** Throws unless PostgreSQL can read the table of contents of the dump. */
+function assertReadableDump({ engine }, file, run) {
+  if (!pgRestore(engine, ['--list'], file, { capture: true, allowFailure: true }, run).ok) {
+    throw new InstallError(`${file} is not a readable PostgreSQL dump`);
+  }
 }
 
 /**
@@ -55,6 +85,7 @@ export function backupDatabase({ engine, database, backupsDir }, { run = runComm
   const output = openSync(partial, 'w', 0o600);
   try {
     inContainer(engine, ['pg_dump', '-U', database.user, '-Fc', database.name], { stdout: output }, run);
+    assertReadableDump({ engine }, partial, run);
     renameSync(partial, file);
   } catch (error) {
     rmSync(partial, { force: true });
@@ -63,4 +94,44 @@ export function backupDatabase({ engine, database, backupsDir }, { run = runComm
     closeSync(output);
   }
   return file;
+}
+
+/**
+ * Replaces the database with a dump. The dump is first restored into a new
+ * database, and `prepare(name)` brings that one up to date; the current data is
+ * then dumped, and one transaction swaps the names. A failure in any step
+ * leaves the current database as it was.
+ *
+ * @returns {string | null} The dump of the replaced data; null when there was no database.
+ */
+export function restoreDatabase(settings, file, { run = runCommand, prepare, now } = {}) {
+  const { engine, database } = settings;
+  const restored = `${database.name}_restore`;
+  const replaced = `${database.name}_replaced`;
+  const drop = (name, options) =>
+    inContainer(engine, ['dropdb', '-U', database.user, '--if-exists', name], { capture: true, ...options }, run);
+
+  assertReadableDump(settings, file, run);
+  drop(restored); // left over from an interrupted restore
+  try {
+    inContainer(engine, ['createdb', '-U', database.user, restored], {}, run);
+    pgRestore(engine, ['-U', database.user, '--no-owner', '--exit-on-error', '-d', restored], file, {}, run);
+    prepare(restored);
+
+    const exists = databaseExists(settings, run);
+    const previous = exists ? backupDatabase(settings, { run, now }) : null;
+    if (exists) drop(replaced);
+    // psql runs the statements of one -c in one transaction.
+    const swap = [
+      ...(exists ? [`ALTER DATABASE ${database.name} RENAME TO ${replaced}`] : []),
+      `ALTER DATABASE ${restored} RENAME TO ${database.name}`,
+    ].join('; ');
+    inContainer(engine, ['psql', '-U', database.user, '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-qc', swap], {}, run);
+    // The restore is done; the next one drops what this may leave.
+    if (exists) drop(replaced, { allowFailure: true });
+    return previous;
+  } catch (error) {
+    drop(restored, { allowFailure: true });
+    throw error;
+  }
 }

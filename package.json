@@ -19,6 +19,7 @@
     "openapi": "pnpm --filter @devpilot/api openapi",
     "local:install": "node scripts/local/install.js",
     "local:start": "node scripts/local/start.js",
+    "local:restore": "node scripts/local/restore.js",
     "local:status": "node scripts/local/status.js",
     "db:up": "docker compose up -d --wait postgres",
     "db:down": "docker compose down",

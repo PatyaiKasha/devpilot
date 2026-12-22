@@ -38,6 +38,7 @@ To use DevPilot rather than develop it, see [`docs/05-LOCAL_INSTALLATION.md`](do
 | `pnpm openapi [file]` | Write the API's OpenAPI document (default `apps/api/openapi.json`, gitignored) |
 | `pnpm local:install` | Install or update DevPilot on this computer ([guide](docs/05-LOCAL_INSTALLATION.md)) |
 | `pnpm local:start` / `pnpm local:status` | Run the installed DevPilot until Ctrl+C / check its health |
+| `pnpm local:restore [dump]` | Replace the installed DevPilot's data with a backup, or list the backups |
 | `pnpm db:up` / `pnpm db:down` | Start / stop local PostgreSQL (docker compose) |
 | `pnpm db:migrate` | `prisma migrate dev` against `DATABASE_URL` |
 | `pnpm db:seed` | Run the repeatable seed runner |

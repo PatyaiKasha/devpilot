@@ -23,7 +23,7 @@ export const CONTAINER_ENGINES = ['docker', 'podman'];
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 /** Databases of `compose.yaml` that belong to development or PostgreSQL itself. */
 const OTHER_DATABASES = new Set(['devpilot', 'postgres', 'template0', 'template1']);
-const SQL_NAME = /^[a-z][a-z0-9_]{0,62}$/;
+const SQL_NAME = /^[a-z][a-z0-9_]{0,49}$/; // 63 at most in PostgreSQL, and a restore adds a suffix
 
 /** A problem the user can fix. The scripts print its message without a stack. */
 export class InstallError extends Error {
@@ -71,6 +71,9 @@ export function parseSettings(values, { home = homedir() } = {}) {
   const dataDir = values.DEVPILOT_DATA_DIR || path.join(home, '.local', 'share', 'devpilot');
   if (!path.isAbsolute(dataDir)) problems.push('DEVPILOT_DATA_DIR: must be an absolute path');
 
+  const copyDir = values.BACKUP_COPY_DIR || null;
+  if (copyDir && !path.isAbsolute(copyDir)) problems.push('BACKUP_COPY_DIR: must be an absolute path');
+
   if (problems.length > 0) {
     throw new InstallError(`Invalid .env.production:\n${problems.map((line) => `  - ${line}`).join('\n')}`);
   }
@@ -82,6 +85,7 @@ export function parseSettings(values, { home = homedir() } = {}) {
     engine,
     logsDir: path.join(dataDir, 'logs'),
     backupsDir: path.join(dataDir, 'backups'),
+    copyDir,
   });
 }
 

@@ -50,6 +50,7 @@ describe('settings', () => {
     ['NEXT_PUBLIC_API_BASE_URL', 'http://127.0.0.1:4001/api/v1'],
     ['CONTAINER_ENGINE', 'lxc'],
     ['DEVPILOT_DATA_DIR', 'relative/dir'],
+    ['BACKUP_COPY_DIR', 'relative/dir'],
   ])('refuses %s=%s', (key, value) => {
     expect(() => settingsWith({ [key]: value })).toThrow(InstallError);
     expect(() => settingsWith({ [key]: value })).toThrow(key);
@@ -119,13 +120,22 @@ describe('PostgreSQL', () => {
     const now = new Date('2026-12-22T10:20:30.456Z');
 
     it('writes a dump that only the user can read', () => {
-      const { run, calls } = fakeRun((_command, _args, { stdout }) => void writeSync(stdout, 'dump'));
+      const { run, calls } = fakeRun((_command, args, { stdout }) => void (args.includes('pg_dump') && writeSync(stdout, 'dump')));
       const file = backupDatabase(target(), { run, now });
       expect(path.basename(file)).toBe('devpilot_production-20261222T102030Z.dump');
       expect(readFileSync(file, 'utf8')).toBe('dump');
       expect(statSync(file).mode & 0o777).toBe(0o600);
       expect(statSync(path.dirname(file)).mode & 0o777).toBe(0o700);
-      expect(calls).toEqual(['podman compose exec -T postgres pg_dump -U devpilot -Fc devpilot_production']);
+      expect(calls).toEqual([
+        'podman compose exec -T postgres pg_dump -U devpilot -Fc devpilot_production',
+        'podman compose exec -T postgres pg_restore --list',
+      ]);
+    });
+
+    it('does not keep a dump that PostgreSQL cannot read', () => {
+      const { run } = fakeRun((_command, args) => ({ ok: !args.includes('--list') }));
+      expect(() => backupDatabase(target(), { run, now })).toThrow(/not a readable/);
+      expect(readdirSync(target().backupsDir)).toEqual([]);
     });
 
     it('leaves no file behind when the dump fails, and reports it', () => {

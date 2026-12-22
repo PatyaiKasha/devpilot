@@ -2,7 +2,7 @@
 
 DevPilot runs on its owner's computer only, without sign-in ([ADR-003](adr/ADR-003-hosting.md)). This document covers installing, starting, updating and checking it. For development, see the [`README`](../README.md).
 
-> **Before you enter real data:** automatic backups and the tested restore procedure come with issue #57. Until then the only dumps are the ones made by an update.
+> **Before you enter real data,** set up the copy on an external disk ([Backups](#backups)). Without it, a disk failure loses everything.
 
 ## Install
 
@@ -56,9 +56,47 @@ pnpm local:status    # exit code 1 if something does not answer
 |---|---|
 | API and database | `http://127.0.0.1:4000/health/ready` (`/health/live`: the API process only) |
 | Logs | `~/.local/share/devpilot/logs/`: `api.log` (JSON lines), `web.log`, and `*.previous.log` of the run before |
-| Dumps made by updates | `~/.local/share/devpilot/backups/devpilot_production-<UTC time>.dump`, readable only by you. They are not deleted automatically. |
+| Backups | `~/.local/share/devpilot/backups/`, see [Backups](#backups) |
 
 Every error in the app shows a request ID: search for it in `api.log`.
+
+## Backups
+
+DevPilot dumps its database (`pg_dump`) at every `pnpm local:start`, every 24 hours while it runs, and before every update and restore. A dump is kept only if PostgreSQL can read it. If a backup fails, DevPilot still starts and prints a warning: do not ignore it. `pnpm local:status` shows when the last dump was made.
+
+- **Where:** `~/.local/share/devpilot/backups/devpilot_production-<UTC time>.dump`, readable only by you.
+- **What is kept:** every dump of the last 48 hours, the newest of each of the last 7 days that have one, and the newest of each of the last 4 such weeks. The rest is deleted automatically. To keep a dump for longer, copy it to another folder.
+- **Not included:** `.env.production` and the logs. The settings can be created again from the template.
+
+### Copy on an external disk
+
+Create a folder on the disk and put its absolute path into `.env.production`, then restart DevPilot:
+
+```dotenv
+BACKUP_COPY_DIR=/run/media/you/backup-disk/devpilot
+```
+
+DevPilot copies the dumps there at every start and update, and checks every hour while it runs. Dumps made while the disk was disconnected are copied when it is back. The same retention applies there; other files in the folder are not touched. If the folder is missing, or turns out to be on the same disk as the backups (an unmounted disk), DevPilot warns and does not write to it.
+
+The dumps are not encrypted: anyone with the disk can read them. Use an encrypted disk (for example LUKS) if that matters. Before unplugging, unmount the disk.
+
+## Restore
+
+Stop DevPilot, then:
+
+```bash
+pnpm local:restore                 # lists the dumps in both places
+pnpm local:restore <name or path>
+pnpm local:start
+```
+
+The dump is restored into a new database and brought to the current version first. Only then is the current data dumped and replaced, in one step. If anything fails before that, your data stays as it was. The command prints the name of the dump with the replaced data, so you can go back the same way.
+
+A dump from a newer version of DevPilot is refused: update first.
+
+**On a new computer:** clone the repository, run `pnpm install && pnpm local:install`, then `pnpm local:restore <path on the external disk>`.
+
+Once in a while, check that it works: restore the latest dump from the external disk and look at your data.
 
 ## Settings
 

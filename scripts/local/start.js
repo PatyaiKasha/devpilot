@@ -5,10 +5,12 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, openSync, closeSync, renameSync } from 'node:fs';
 import path from 'node:path';
 
+import { backUp, BACKUP_CHECK_MS, BACKUP_INTERVAL_MS } from './backups.js';
 import { InstallError, installationEnv, loadSettings, ROOT, WEB_DIST_DIR, WEB_PORT, WEB_URL } from './config.js';
 import { assertNotRunning, healthChecks, waitUntilHealthy } from './health.js';
+import { hasCurrentMigrations } from './migrations.js';
 import { startPostgres } from './postgres.js';
-import { main, run } from './run.js';
+import { main } from './run.js';
 
 const WEB_DIR = path.join(ROOT, 'apps/web');
 /** Longer than the API's own shutdown limit (10 s). */
@@ -43,6 +45,18 @@ async function stopProcess({ child, exited }) {
   clearTimeout(timer);
 }
 
+/** Backs up and prints the result. The hourly checks repeat a warning only when it changes. */
+function createBackupReporter(settings) {
+  let lastWarnings = '';
+  return (options) => {
+    const { file, warnings } = backUp(settings, options);
+    if (file) console.log(`Backup: ${file}`);
+    const text = warnings.join('\n');
+    if (text && text !== lastWarnings) console.warn(`\nWARNING: ${text}`);
+    lastWarnings = text;
+  };
+}
+
 await main(async () => {
   const settings = loadSettings();
   if (!settings.engine || !existsSync(path.join(WEB_DIR, WEB_DIST_DIR, 'BUILD_ID'))) {
@@ -52,15 +66,12 @@ await main(async () => {
   const env = installationEnv(settings);
 
   startPostgres(settings.engine);
-  const migrations = run('pnpm', ['exec', 'prisma', 'migrate', 'status'], {
-    cwd: path.join(ROOT, 'packages/database'),
-    env,
-    capture: true,
-    allowFailure: true,
-  });
-  if (!migrations.ok) {
+  if (!hasCurrentMigrations(settings)) {
     throw new InstallError('The database is missing or does not match this version. Run: pnpm local:install');
   }
+
+  const backUpAndReport = createBackupReporter(settings);
+  backUpAndReport();
 
   mkdirSync(settings.logsDir, { recursive: true, mode: 0o700 });
   const { logsDir } = settings;
@@ -80,6 +91,9 @@ await main(async () => {
   const firstExit = Promise.race(processes.map((item) => item.exited.then(() => item)));
   const ended = Promise.race([stopRequested, firstExit]);
 
+  // A check every hour rather than one 24-hour timer, which would stand still while the computer sleeps.
+  const backupTimer = setInterval(() => backUpAndReport({ maxAgeMs: BACKUP_INTERVAL_MS }), BACKUP_CHECK_MS);
+
   let failure = null;
   try {
     const ready = waitUntilHealthy(healthChecks(settings), { signal: stopping.signal }).then(() => 'ready');
@@ -96,6 +110,7 @@ await main(async () => {
     failure = error instanceof InstallError ? new InstallError(`${error.message} See the logs in ${logsDir}`) : error;
   }
 
+  clearInterval(backupTimer);
   stopping.abort();
   console.log('\nStopping DevPilot…');
   await Promise.all(processes.map((item) => stopProcess(item)));

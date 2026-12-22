@@ -4,8 +4,10 @@
 import { closeSync, constants, copyFileSync, openSync, readFileSync, writeSync } from 'node:fs';
 import path from 'node:path';
 
+import { backUp, BACKUP_INTERVAL_MS } from './backups.js';
 import { ENV_FILE, ENV_TEMPLATE, installationEnv, loadSettings, ROOT, setEnvValue } from './config.js';
 import { assertNotRunning } from './health.js';
+import { applyMigrations } from './migrations.js';
 import { backupDatabase, detectEngine, ensureDatabase, startPostgres } from './postgres.js';
 import { main, run } from './run.js';
 
@@ -54,11 +56,14 @@ await main(async () => {
     console.log(`Created the database ${settings.database.name}`);
   } else {
     step('Backing up the database');
+    // Without a dump there is no way back, so here a failure stops the update.
     console.log(backupDatabase(settings));
+    // An empty run of the schedule: only brings the external copy up to date.
+    for (const warning of backUp(settings, { maxAgeMs: BACKUP_INTERVAL_MS }).warnings) console.warn(`WARNING: ${warning}`);
   }
 
   step('Applying migrations');
-  run('pnpm', ['exec', 'prisma', 'migrate', 'deploy'], { cwd: path.join(ROOT, 'packages/database'), env });
+  applyMigrations(settings);
 
   console.log('\nDone. Start DevPilot with: pnpm local:start');
 });
