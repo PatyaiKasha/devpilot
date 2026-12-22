@@ -1447,7 +1447,7 @@ Potential variables:
 
 ``` dotenv
 NODE_ENV=development
-API_HOST=0.0.0.0
+API_HOST=127.0.0.1
 API_PORT=4000
 WEB_ORIGIN=http://localhost:3000
 

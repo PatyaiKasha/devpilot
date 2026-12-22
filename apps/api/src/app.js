@@ -5,6 +5,7 @@ import { createAuthAdapter } from './auth/auth-adapter.js';
 import corsPlugin from './plugins/cors-plugin.js';
 import databasePlugin, { databaseReadinessCheck } from './plugins/database-plugin.js';
 import errorHandlerPlugin from './plugins/error-handler-plugin.js';
+import localAccessPlugin from './plugins/local-access-plugin.js';
 import openapiPlugin from './plugins/openapi-plugin.js';
 import requestContextPlugin, { genReqId } from './plugins/request-context-plugin.js';
 import zodPlugin from './plugins/zod-plugin.js';
@@ -64,6 +65,7 @@ export async function buildApp({
 
   await app.register(errorHandlerPlugin);
   await app.register(requestContextPlugin);
+  if (authAdapter.name === 'local') await app.register(localAccessPlugin, { origins: config.corsOrigins });
   await app.register(corsPlugin, { origins: config.corsOrigins });
   await app.register(zodPlugin);
   await app.register(databasePlugin, { db });

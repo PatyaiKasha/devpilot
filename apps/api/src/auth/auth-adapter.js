@@ -1,6 +1,8 @@
+import { isLoopbackAddress } from '../common/loopback.js';
 import { ConfigError } from '../config/env.js';
 
 import { createDevAuthAdapter } from './dev-auth-adapter.js';
+import { createLocalAuthAdapter } from './local-auth-adapter.js';
 import { createSupabaseAuthAdapter } from './supabase-auth-adapter.js';
 
 /**
@@ -14,10 +16,12 @@ import { createSupabaseAuthAdapter } from './supabase-auth-adapter.js';
  */
 
 /**
- * Picks the adapter for the configuration (ADR-002). Throws `ConfigError`, so
+ * Picks the adapter for the configuration (ADR-002, ADR-003). Throws `ConfigError`, so
  * the process refuses to start, when the configuration allows none:
- * - `supabase` (always in production) needs `AUTH_ISSUER_URL` and
+ * - `supabase` (the production default) needs `AUTH_ISSUER_URL` and
  *   `AUTH_AUDIENCE`; in production the issuer must use https;
+ * - `local` (no sign-in) needs a loopback `API_HOST` and no `TRUST_PROXY`,
+ *   which would mean that others reach the API through a proxy;
  * - `dev` runs only in development and test and needs `DEV_AUTH_ACTOR_ID`.
  *
  * @param {ReturnType<import('../config/env.js').loadConfig>} config
@@ -38,9 +42,21 @@ export function createAuthAdapter(config, { keySet } = {}) {
     return createSupabaseAuthAdapter({ issuer, audience, keySet });
   }
 
+  if (adapter === 'local') {
+    const issues = [];
+    if (!isLoopbackAddress(config.host)) {
+      issues.push('API_HOST: must be a loopback address (127.0.0.1) with the local auth adapter, which has no sign-in');
+    }
+    if (config.trustedProxies.length > 0) {
+      issues.push('TRUST_PROXY: must be empty with the local auth adapter, which has no sign-in');
+    }
+    if (issues.length > 0) throw new ConfigError(issues);
+    return createLocalAuthAdapter();
+  }
+
   if (config.isProduction) {
     throw new ConfigError([
-      'AUTH_ADAPTER: the development auth adapter runs only in development and test; production uses supabase',
+      'AUTH_ADAPTER: the development auth adapter runs only in development and test; production uses supabase or local',
     ]);
   }
   if (!devActorId) {

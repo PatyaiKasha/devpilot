@@ -18,15 +18,15 @@ pnpm --filter @devpilot/api openapi [file]  # write the OpenAPI document (defaul
 | Variable | Default | Notes |
 |---|---|---|
 | `NODE_ENV` | `development` | `development`, `test` or `production` |
-| `API_HOST` | `0.0.0.0` | |
+| `API_HOST` | `127.0.0.1` | Address to listen on. Another one (`0.0.0.0`) makes the API reachable from other machines; the `local` adapter refuses it. |
 | `API_PORT` | `4000` | `0` picks a free port |
 | `LOG_LEVEL` | `info` | pino levels, or `silent` |
-| `WEB_ORIGIN` | empty | CORS allowlist: comma-separated origins (`https://host[:port]`, no path). Empty allows no cross-origin access. Production accepts only https origins. |
+| `WEB_ORIGIN` | empty | CORS allowlist: comma-separated origins (`https://host[:port]`, no path). Empty allows no cross-origin access. Production accepts only https origins, and http ones on loopback (`localhost`, `127.x.x.x`, `[::1]`). |
 | `TRUST_PROXY` | empty | Reverse proxies in front of the API whose `X-Forwarded-For` is believed: comma-separated IPs, CIDR ranges (not `/0`), `loopback`, `linklocal` or `uniquelocal`. Empty ignores the header. Behind a proxy this must be set, or all clients share one rate limit; list only the proxies, or a client can fake its address. |
 | `RATE_LIMIT_MAX` | `300` | Requests per client IP and minute to `/api/v1`, except search. |
 | `RATE_LIMIT_SEARCH_MAX` | `120` | Requests per client IP and minute to `GET /api/v1/search`, counted separately. |
 | `DATABASE_URL` | none | **Required.** `postgresql://` URL of the database. The client connects on the first query. |
-| `AUTH_ADAPTER` | `supabase` in production, else `dev` | `dev` or `supabase`. Production accepts only `supabase`. |
+| `AUTH_ADAPTER` | `supabase` in production, else `dev` | `dev`, `supabase` or `local`. Production accepts `supabase`, or `local` when chosen explicitly. |
 | `AUTH_ISSUER_URL` | none | Supabase Auth issuer, `https://<project-ref>.supabase.co/auth/v1` (no trailing slash). Required by the `supabase` adapter; https in production. The JWKS is read from `<issuer>/.well-known/jwks.json`. |
 | `AUTH_AUDIENCE` | none | Expected `aud` claim, `authenticated` for Supabase. Required by the `supabase` adapter. |
 | `DEV_AUTH_ACTOR_ID` | none | UUID of the fixed actor of the development auth adapter. Required when that adapter runs. |
@@ -51,8 +51,9 @@ pnpm --filter @devpilot/api openapi [file]  # write the OpenAPI document (defaul
   - Unknown route: `404 RESOURCE_NOT_FOUND`.
   - Anything else: `500 INTERNAL_ERROR` with a generic message.
 - **Authentication** (contract §11, ROADMAP §3). Everything under `/api/v1` is authenticated, including unknown paths. The adapter turns a request into an actor (`request.actor`, read with `getActor(request)`); no actor → `401 UNAUTHORIZED` before any handler runs. Handlers pass the actor to services, which scope records by `actor.id` (`owner_id`).
-  - The adapter is chosen in `src/auth/auth-adapter.js` (ADR-002). A configuration that allows none stops the process at startup (exit code 1).
-  - **Supabase adapter** (`src/auth/supabase-auth-adapter.js`, the only one in production): reads `Authorization: Bearer <token>` and verifies the JWT locally with `jose` against the issuer JWKS (fetched once, cached, refetched for an unknown key ID). It checks the signature (`ES256` or `RS256`; never `HS256`), `iss`, `aud`, `exp`, `nbf`, and requires a UUID `sub`, which becomes the actor and `owner_id` (D-013). A rejected token is `401` with the same message for every reason (logged at debug level, never the token). Only token errors are `401`: when the JWKS cannot be fetched, answers an HTTP error or is not a valid key set, the request fails with `500 INTERNAL_ERROR`, so an outage never ends the user's session. A JWKS request times out after 3 s.
+  - The adapter is chosen in `src/auth/auth-adapter.js` (ADR-002, ADR-003). A configuration that allows none stops the process at startup (exit code 1).
+  - **Supabase adapter** (`src/auth/supabase-auth-adapter.js`, the production default): reads `Authorization: Bearer <token>` and verifies the JWT locally with `jose` against the issuer JWKS (fetched once, cached, refetched for an unknown key ID). It checks the signature (`ES256` or `RS256`; never `HS256`), `iss`, `aud`, `exp`, `nbf`, and requires a UUID `sub`, which becomes the actor and `owner_id` (D-013). A rejected token is `401` with the same message for every reason (logged at debug level, never the token). Only token errors are `401`: when the JWKS cannot be fetched, answers an HTTP error or is not a valid key set, the request fails with `500 INTERNAL_ERROR`, so an outage never ends the user's session. A JWKS request times out after 3 s.
+  - **Local adapter** (`src/auth/local-auth-adapter.js`, a [local installation](../../docs/05-LOCAL_INSTALLATION.md) without sign-in): every request is the constant `LOCAL_ACTOR_ID`. The API refuses to start with it unless `API_HOST` is a loopback IP address and `TRUST_PROXY` is empty. It also registers `src/plugins/local-access-plugin.js`: every request (health checks and preflights included) whose `Host` is not a loopback name, or whose `Origin` is not in `WEB_ORIGIN`, gets `403 FORBIDDEN`.
   - **Development adapter** (`src/auth/dev-auth-adapter.js`, `development` and `test` only): every request is the actor from `DEV_AUTH_ACTOR_ID`, whatever its headers.
 - **IDs** (ADR-001). Before a query, path and reference IDs go through `src/common/ids.js`: `requireResourceId(id)` gives `404 RESOURCE_NOT_FOUND`; `requireReferenceId(id, notFound)` throws the field's own unknown-reference error (`PROJECT_NOT_FOUND`, `INVALID_REFERENCE`, …). A malformed ID never yields 400 and never reaches PostgreSQL.
 - **Database** (`src/plugins/database-plugin.js`). `buildApp({ db })` takes a client from `@devpilot/database` (default: one for `DATABASE_URL`), exposes it as `app.db` to route modules, and disconnects it on close. Only repositories use it; Prisma records are mapped to DTOs before they leave the service (architecture §8.5).

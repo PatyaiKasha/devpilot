@@ -1,8 +1,8 @@
 # DevPilot — API Contracts
 
-**Version:** 1.0.8  
+**Version:** 1.0.9  
 **Status:** Proposed MVP contract baseline (authoritative)  
-**Date:** 17 December 2026  
+**Date:** 22 December 2026  
 **Related documents:** `BACKEND_ARCHITECTURE.md`, `MVP_IMPLEMENTATION_PLAN.md`
 
 ## 1. Purpose and source of truth
@@ -59,7 +59,7 @@ All routes are prefixed with `/api/v1`.
 |---|---|
 | `Accept: application/json` | Required |
 | `Content-Type: application/json` | Required for JSON bodies |
-| `Authorization: Bearer <access token>` | Required on every `/api/v1` request: the Supabase Auth access token of the signed-in user (§11) |
+| `Authorization: Bearer <access token>` | Required on every `/api/v1` request: the Supabase Auth access token of the signed-in user (§11). Not used by a local installation (§11) |
 | `X-Request-Id` | Optional caller correlation ID |
 
 The server generates a request ID when none is provided. Include the effective ID in error responses and preferably the `X-Request-Id` response header.
@@ -592,6 +592,8 @@ Clients must branch on codes, not parse message text.
 
 The MVP is a protected single-user workspace. The auth adapter is Supabase Auth (ADR-002, D-012): the client sends the Supabase access token as `Authorization: Bearer <token>`, and the API verifies the JWT locally against the project JWKS (signature, `iss`, `aud`, `exp`, `nbf`, and a UUID `sub`). The API sets no session cookie. A missing, malformed, expired or otherwise invalid token gets `401 UNAUTHORIZED`; the error never says which check failed. The actor is the token subject, and `owner_id` holds it (D-013).
 
+**Local installation** (ADR-003, D-014). An API that listens only on a loopback address may run without sign-in, when its configuration says so explicitly. Then no `Authorization` header is needed (one that is sent is ignored), every request has the same fixed actor, and `401` does not occur. The API answers `403 FORBIDDEN` to any request whose `Host` is not a loopback name (`localhost`, `127.x.x.x`, `[::1]`) or whose `Origin` is present and not an allowed web origin. Everything else in this contract applies unchanged. An API that other machines can reach always requires the token.
+
 - Every business endpoint requires an authenticated actor.
 - Actor identity is derived from verified request context; clients never submit `ownerId` to select records.
 - Repository queries are scoped to actor/workspace boundary, even in a single-user deployment.
@@ -788,3 +790,4 @@ G-01…G-15 were accepted by the project owner on 13 December 2026 (GitHub issue
 | 1.0.6 | 2026-12-17 | Clarification G-20 (exact, case-sensitive `role` filter of `GET /agent-profiles`), accepted by the owner in issue #46. No field, enum, code or envelope change. |
 | 1.0.7 | 2026-12-17 | Clarification G-21 (Search `types` parsing, result field limits, `url` paths, archive visibility), accepted by the owner in issue #49. No field, enum, code or envelope change. |
 | 1.0.8 | 2026-12-17 | Documentation clarification only, no schema change: the auth adapter is Supabase Auth with `Authorization: Bearer` (§3 headers, §11), as accepted in ADR-002 (D-012, D-013) and implemented in issue #54. |
+| 1.0.9 | 2026-12-22 | Clarification, no schema change: a local installation runs without `Authorization` and answers `403 FORBIDDEN` to foreign `Host` and `Origin` values (§3 headers, §11), as accepted by the owner in ADR-003 (D-014) and implemented in issue #56. |

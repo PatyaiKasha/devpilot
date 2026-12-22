@@ -5,9 +5,10 @@
 // belongs here.
 //
 // With neither set, sign-in is off: the web app sends no token and relies on
-// the API's development auth adapter. That is how local development and the
-// E2E suite run. A production API always requires a token (ADR-002), so a web
-// build without these settings cannot reach a production API's data.
+// an API without sign-in: the development auth adapter (local development, the
+// E2E suite) or the `local` one (a local installation, ADR-003). An API that
+// other machines can reach always requires a token (ADR-002), so a web build
+// without these settings cannot reach its data.
 
 export class AuthConfigError extends Error {
   constructor(message) {

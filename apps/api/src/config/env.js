@@ -3,6 +3,7 @@ import { isIP } from 'node:net';
 import { z } from 'zod';
 
 import { UUID_PATTERN } from '../common/ids.js';
+import { isLoopbackOrigin } from '../common/loopback.js';
 
 const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'];
 
@@ -63,7 +64,7 @@ const trustedProxiesSchema = z
 /** Requests per client IP and minute. */
 const rateLimitSchema = z.coerce.number().int().min(1).max(1_000_000);
 
-export const AUTH_ADAPTERS = ['dev', 'supabase'];
+export const AUTH_ADAPTERS = ['dev', 'local', 'supabase'];
 
 /**
  * The token issuer (`iss`), such as https://<project>.supabase.co/auth/v1.
@@ -92,7 +93,7 @@ const issuerSchema = z
 const envSchema = z
   .strictObject({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-    API_HOST: z.string().trim().min(1).default('0.0.0.0'),
+    API_HOST: z.string().trim().min(1).default('127.0.0.1'),
     API_PORT: z.coerce.number().int().min(0).max(65_535).default(4000),
     LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
     WEB_ORIGIN: originListSchema,
@@ -119,8 +120,8 @@ const envSchema = z
     AUTH_AUDIENCE: z.string().trim().min(1).optional(),
   })
   .refine(
-    (env) => env.NODE_ENV !== 'production' || env.WEB_ORIGIN.every((origin) => origin.startsWith('https:')),
-    { path: ['WEB_ORIGIN'], message: 'must use https in production' },
+    (env) => env.NODE_ENV !== 'production' || env.WEB_ORIGIN.every((origin) => origin.startsWith('https:') || isLoopbackOrigin(origin)),
+    { path: ['WEB_ORIGIN'], message: 'must use https in production, except for loopback origins' },
   )
   .transform((env) => ({
     nodeEnv: env.NODE_ENV,
@@ -133,7 +134,7 @@ const envSchema = z
     rateLimit: Object.freeze({ max: env.RATE_LIMIT_MAX, searchMax: env.RATE_LIMIT_SEARCH_MAX }),
     databaseUrl: env.DATABASE_URL,
     auth: Object.freeze({
-      // Production always uses the Supabase adapter (ADR-002); elsewhere the dev one unless chosen.
+      // Production defaults to the Supabase adapter (ADR-002); `local` is only ever chosen explicitly (ADR-003).
       adapter: env.AUTH_ADAPTER ?? (env.NODE_ENV === 'production' ? 'supabase' : 'dev'),
       devActorId: env.DEV_AUTH_ACTOR_ID ?? null,
       issuer: env.AUTH_ISSUER_URL ?? null,

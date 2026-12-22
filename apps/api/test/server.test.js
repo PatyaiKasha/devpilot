@@ -62,6 +62,19 @@ describe('server process', () => {
     expect(output.stdout).not.toContain('Server listening');
   });
 
+  it('refuses the local auth adapter on a non-loopback address', async () => {
+    const { output, exited } = startServer({
+      NODE_ENV: 'production',
+      DATABASE_URL,
+      AUTH_ADAPTER: 'local',
+      API_HOST: '0.0.0.0',
+      API_PORT: '0',
+    });
+    expect(await exited).toBe(1);
+    expect(output.stderr).toContain('API_HOST');
+    expect(output.stdout).not.toContain('Server listening');
+  });
+
   it('refuses to start without DEV_AUTH_ACTOR_ID in development', async () => {
     const { output, exited } = startServer({ NODE_ENV: 'development', DATABASE_URL, API_PORT: '0' });
     expect(await exited).toBe(1);

@@ -10,10 +10,10 @@ loadRootEnv();
 // or when the Supabase sign-in settings are incomplete or malformed.
 getApiBaseUrl();
 const authConfig = getAuthConfig();
-if (!authConfig && process.env.NODE_ENV === 'production') {
+if (!authConfig && process.env.NODE_ENV === 'production' && !process.env.DEVPILOT_WEB_DIST_DIR) {
   console.warn(
     'Warning: sign-in is off, because NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY are not set. ' +
-      'A production API will answer 401 to every request from this build.',
+      'Only the API of a local installation (AUTH_ADAPTER=local) accepts requests from this build.',
   );
 }
 
@@ -27,6 +27,9 @@ const SECURITY_HEADERS = [
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // The local installation (scripts/local/) keeps its build apart, so `pnpm build`
+  // and the E2E run, which build for another API address, never replace it.
+  distDir: process.env.DEVPILOT_WEB_DIST_DIR || '.next',
   poweredByHeader: false,
   headers: async () => [{ source: '/:path*', headers: SECURITY_HEADERS }],
   // Agent instructions live in the repository's CLAUDE.md; do not let

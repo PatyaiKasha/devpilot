@@ -53,14 +53,14 @@ export const OPENAPI_INFO = Object.freeze({
 
 /**
  * Every `/api/v1` operation needs a Supabase access token (ADR-002, contract
- * §11). Health endpoints are not in the document.
+ * §11), except in a local installation, which has no sign-in (ADR-003). Health endpoints are not in the document.
  */
 export const OPENAPI_SECURITY_SCHEMES = Object.freeze({
   bearerAuth: Object.freeze({
     type: 'http',
     scheme: 'bearer',
     bearerFormat: 'JWT',
-    description: 'Supabase Auth access token of the signed-in user.',
+    description: 'Supabase Auth access token of the signed-in user. Not used by a local installation (ADR-003).',
   }),
 });
 
