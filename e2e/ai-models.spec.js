@@ -4,16 +4,7 @@
 import { expect, test } from '@playwright/test';
 
 import { API_BASE_URL } from './servers.js';
-
-/** Fails the test on any uncaught page error or console error. */
-function collectErrors(page) {
-  const errors = [];
-  page.on('pageerror', (error) => errors.push(`pageerror: ${error.message}`));
-  page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(`console: ${message.text()}`);
-  });
-  return errors;
-}
+import { collectErrors } from './support.js';
 
 /** Adds a model from the open "New model" panel. */
 async function addModel(page, { provider, name, inputPrice, preferred = false }) {
@@ -71,10 +62,10 @@ test('add a provider → add a model → mark it preferred', async ({ page, requ
   await expect(row(firstModel).getByText('Preferred', { exact: true })).toBeVisible();
 
   // Mark the second model preferred: the first one is cleared (contract §7.5).
-  await group.getByRole('button', { name: `Make “${secondModel}” preferred` }).click();
+  await group.getByRole('button', { name: `Make preferred: “${secondModel}”` }).click();
   await expect(notifications.getByText('Preferred model set')).toBeVisible();
   await expect(group.getByRole('button', { name: `Clear preferred: “${secondModel}”` })).toBeVisible();
-  await expect(group.getByRole('button', { name: `Make “${firstModel}” preferred` })).toBeVisible();
+  await expect(group.getByRole('button', { name: `Make preferred: “${firstModel}”` })).toBeVisible();
   await expect(row(firstModel).getByText('Preferred', { exact: true })).toHaveCount(0);
 
   // It survives a reload, and the API agrees: exactly one preferred model.

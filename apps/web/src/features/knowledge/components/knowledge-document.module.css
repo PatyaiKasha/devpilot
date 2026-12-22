@@ -49,6 +49,7 @@
 
 .meta dd {
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .tags {

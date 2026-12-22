@@ -68,10 +68,12 @@ Workspaces are added by their S0 issues. A folder appears when its issue is impl
 
 API tests run the Fastify app in-process (`app.inject`); they cover 401, 404 for
 unknown routes, the error envelope, the request ID and, against `devpilot_test`,
-the business endpoints (each test file scopes its records to its own actor). The E2E smoke tests run
-the real processes: `playwright.config.js` starts the API on port 4100 and a
-production build of the web app on port 3100, so a running `pnpm dev` is left
-alone. Install the browser once with `pnpm exec playwright install chromium`.
+the business endpoints (each test file scopes its records to its own actor). The E2E tests run
+the real processes: `playwright.config.js` starts the API on port 4100, a second
+API whose workspace is empty on port 4101 and a production build of the web app
+on port 3100, so a running `pnpm dev` is left alone. They cover the MVP plan §11
+journeys and edge cases, the empty and error states of every screen, and
+accessibility (axe-core rules, keyboard and focus, narrower widths). Install the browser once with `pnpm exec playwright install chromium`.
 On failure the HTML report is in `playwright-report/` (CI uploads it with the
 traces as the `playwright-report` artifact).
 

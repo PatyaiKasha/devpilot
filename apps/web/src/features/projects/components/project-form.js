@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { ERROR_CODE_MESSAGES, isApiError } from '../../../api/index.js';
 import { Button } from '../../../components/button/button.js';
@@ -36,16 +36,21 @@ export function ProjectForm({
   const [submitError, setSubmitError] = useState(null);
   const [pending, setPending] = useState(false);
 
+  const focusRequest = useRef(null);
+
   const changed = PROJECT_FIELDS.some((field) => values[field] !== initialValues[field]);
 
-  function focusFirstError(fieldErrors) {
-    const first = PROJECT_FIELDS.find((field) => fieldErrors[field]);
-    if (first) formRef.current?.elements.namedItem(first)?.focus();
-  }
+  // Focus the first invalid field once it is enabled again (fields are
+  // disabled while the request is pending).
+  useEffect(() => {
+    if (pending || !focusRequest.current) return;
+    formRef.current?.elements.namedItem(focusRequest.current)?.focus();
+    focusRequest.current = null;
+  }, [errors, pending]);
 
   function showFieldErrors(fieldErrors) {
     setErrors(fieldErrors);
-    focusFirstError(fieldErrors);
+    focusRequest.current = PROJECT_FIELDS.find((field) => fieldErrors[field]) ?? null;
   }
 
   function handleChange(event) {

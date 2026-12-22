@@ -96,6 +96,8 @@ Component tests use Testing Library in jsdom (`// @vitest-environment jsdom` at 
 
 `useApiResource(key, load)` (`src/hooks/`) loads server data for a page: `load(signal)` runs for each `key` (a string; `null` waits, for example until `router.isReady`), the request of a previous key is aborted and its result never shown. It returns `{ status: 'loading' | 'success' | 'error', data, error, reload, setData }`. There is no client cache or global store (MVP plan §5.4): after a mutation, put the returned resource in with `setData` (or `setData((current) => next)` for changes that may overlap), or `reload()`.
 
+`useEditFocus(editing)` keeps the keyboard focus on a page that swaps its content for an edit form in place. `useHydrated()` is false until React has hydrated the page: use it when content depends on `router.isReady` alone, so the first render matches the prerendered HTML.
+
 ## Projects (S1)
 
 `src/features/projects/` implements contract §8.1 on four pages:

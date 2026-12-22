@@ -20,6 +20,7 @@ import { changedFields, documentToFormValues } from '../../features/knowledge/kn
 import { formatDateTime } from '../../features/projects/format.js';
 import { useProjectChoices } from '../../features/projects/use-project-choices.js';
 import { useApiResource } from '../../hooks/use-api-resource.js';
+import { useEditFocus } from '../../hooks/use-edit-focus.js';
 
 /** A knowledge document: read it (rendered Markdown), edit it, archive it. */
 export default function KnowledgeDocumentPage() {
@@ -32,6 +33,7 @@ export default function KnowledgeDocumentPage() {
   );
   const projects = useProjectChoices();
   const [editing, setEditing] = useState(false);
+  const { formContainerRef, editButtonRef } = useEditFocus(editing);
   const [archiving, setArchiving] = useState(false);
 
   if (status !== 'success') {
@@ -74,7 +76,9 @@ export default function KnowledgeDocumentPage() {
         actions={
           archived || editing ? null : (
             <>
-              <Button onClick={() => setEditing(true)}>Edit</Button>
+              <Button ref={editButtonRef} onClick={() => setEditing(true)}>
+                Edit
+              </Button>
               <Button variant="danger" onClick={() => setArchiving(true)}>
                 Archive
               </Button>
@@ -90,14 +94,16 @@ export default function KnowledgeDocumentPage() {
       ) : null}
 
       {editing ? (
-        <KnowledgeForm
-          initialValues={documentToFormValues(document)}
-          projects={projects.projects}
-          submitLabel="Save changes"
-          requireChanges
-          onSubmit={save}
-          onCancel={() => setEditing(false)}
-        />
+        <div ref={formContainerRef}>
+          <KnowledgeForm
+            initialValues={documentToFormValues(document)}
+            projects={projects.projects}
+            submitLabel="Save changes"
+            requireChanges
+            onSubmit={save}
+            onCancel={() => setEditing(false)}
+          />
+        </div>
       ) : (
         <div className={styles.layout}>
           <article className={styles.content} aria-label="Document content">

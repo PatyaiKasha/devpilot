@@ -14,4 +14,5 @@
 .filter {
   flex: 0 0 auto;
   min-width: 160px;
+  max-width: 280px; /* a long name does not widen the select */
 }

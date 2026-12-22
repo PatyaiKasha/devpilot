@@ -40,6 +40,13 @@ const COMPONENTS = {
       </a>
     );
   },
+  // Wide code and tables scroll sideways: focusable, so the arrow keys scroll them too.
+  pre: function ScrollableCode({ node: _node, ...props }) {
+    return <pre tabIndex={0} {...props} />;
+  },
+  table: function ScrollableTable({ node: _node, ...props }) {
+    return <table tabIndex={0} {...props} />;
+  },
 };
 
 /** A knowledge document's Markdown `content`, rendered and sanitized. */
