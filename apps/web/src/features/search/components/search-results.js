@@ -11,6 +11,7 @@ import { Select } from '../../../components/form/select.js';
 import { Pagination } from '../../../components/pagination/pagination.js';
 import { Skeleton } from '../../../components/skeleton/skeleton.js';
 import { useApiResource } from '../../../hooks/use-api-resource.js';
+import { useHydrated } from '../../../hooks/use-hydrated.js';
 import { searchRecords } from '../search-api.js';
 import { groupSearchResults, isSearchable, SEARCH_TYPE_OPTIONS } from '../search-display.js';
 import { parseSearchPageParams, toSearchPageQuery } from '../search-page-query.js';
@@ -26,6 +27,7 @@ const PATHNAME = '/search';
  */
 export function SearchResults() {
   const router = useRouter();
+  const hydrated = useHydrated();
   const params = parseSearchPageParams(router.query);
   const searchable = isSearchable(params.q);
   // Wait for the router: before hydration a static page has no query.
@@ -59,7 +61,7 @@ export function SearchResults() {
           onChange={(event) => navigate({ ...params, type: event.target.value || undefined, page: 1 })}
         />
       </div>
-      {router.isReady ? (
+      {hydrated && router.isReady ? (
         <SearchContent
           params={params}
           searchable={searchable}

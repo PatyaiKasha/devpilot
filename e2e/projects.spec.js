@@ -3,15 +3,7 @@
 // API (see playwright.config.js).
 import { expect, test } from '@playwright/test';
 
-/** Fails the test on any uncaught page error or console error. */
-function collectErrors(page) {
-  const errors = [];
-  page.on('pageerror', (error) => errors.push(`pageerror: ${error.message}`));
-  page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(`console: ${message.text()}`);
-  });
-  return errors;
-}
+import { collectErrors } from './support.js';
 
 test('create a project → reload → open it → archive → restore', async ({ page }) => {
   const errors = collectErrors(page);

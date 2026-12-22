@@ -31,6 +31,7 @@ import { useReferenceChoices } from '../../features/agent-profiles/use-reference
 import { documentHref } from '../../features/knowledge/knowledge-display.js';
 import { formatDateTime } from '../../features/projects/format.js';
 import { useApiResource } from '../../hooks/use-api-resource.js';
+import { useEditFocus } from '../../hooks/use-edit-focus.js';
 
 function failureDescription(error) {
   const { message, requestId } = describeError(error);
@@ -51,6 +52,7 @@ export default function AgentProfilePage() {
   );
   const choices = useReferenceChoices();
   const [editing, setEditing] = useState(false);
+  const { formContainerRef, editButtonRef } = useEditFocus(editing);
   const [pending, setPending] = useState(null);
 
   if (status !== 'success') {
@@ -109,7 +111,7 @@ export default function AgentProfilePage() {
         actions={
           editing ? null : (
             <>
-              <Button onClick={() => setEditing(true)} disabled={pending !== null}>
+              <Button ref={editButtonRef} onClick={() => setEditing(true)} disabled={pending !== null}>
                 Edit
               </Button>
               <Button onClick={duplicate} loading={pending === 'duplicate'} disabled={pending === 'toggle'}>
@@ -127,7 +129,9 @@ export default function AgentProfilePage() {
       <p className={styles.notice}>{CONFIGURATION_NOTICE}</p>
 
       {editing ? (
-        <EditForm profile={profile} choices={choices} onSubmit={save} onCancel={() => setEditing(false)} />
+        <div ref={formContainerRef}>
+          <EditForm profile={profile} choices={choices} onSubmit={save} onCancel={() => setEditing(false)} />
+        </div>
       ) : (
         <ProfileView profile={profile} choices={choices} />
       )}

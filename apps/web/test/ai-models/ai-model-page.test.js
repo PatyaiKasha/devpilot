@@ -266,7 +266,7 @@ describe('AI Models page', () => {
     renderPage();
     await screen.findByRole('table', { name: 'Models of OpenAI' });
 
-    await userEvent.click(screen.getByRole('button', { name: 'Make “Priced” preferred' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Make preferred: “Priced”' }));
     expect(await screen.findByText('Preferred model set')).toBeTruthy();
     expect(requestsTo('PATCH', `/ai-models/${known.id}`)[0].body).toEqual({ isPreferred: true });
     await waitFor(() => expect(within(rowOf('Priced')).getByText('Preferred')).toBeTruthy());
@@ -284,7 +284,7 @@ describe('AI Models page', () => {
     renderPage();
     await screen.findByRole('table', { name: 'Models of OpenAI' });
     api.failNext('PATCH', /^\/ai-models\//, { status: 500, code: 'INTERNAL_ERROR' });
-    await userEvent.click(screen.getByRole('button', { name: 'Make “Priced” preferred' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Make preferred: “Priced”' }));
     expect(await screen.findByText('“Priced” was not made preferred')).toBeTruthy();
     expect(within(rowOf('Priced')).queryByText('Preferred')).toBeNull();
   });

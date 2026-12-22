@@ -88,7 +88,7 @@ function ModelRow({ model, pending, onOpen, onTogglePreferred }) {
           variant="ghost"
           size="sm"
           loading={pending}
-          aria-label={model.isPreferred ? `Clear preferred: “${model.name}”` : `Make “${model.name}” preferred`}
+          aria-label={model.isPreferred ? `Clear preferred: “${model.name}”` : `Make preferred: “${model.name}”`}
           onClick={() => onTogglePreferred(model)}
         >
           {model.isPreferred ? 'Clear preferred' : 'Make preferred'}

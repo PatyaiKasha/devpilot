@@ -80,13 +80,16 @@ describe('design tokens', () => {
     }
   });
 
-  // WCAG 2.2 AA: 4.5:1 for text, 3:1 for large/secondary UI text and the focus ring.
+  // WCAG 2.2 AA: 4.5:1 for text, 3:1 for the focus ring.
   it.each([
     ['--color-text-primary', '--color-bg', 4.5],
     ['--color-text-primary', '--color-surface-elevated', 4.5],
     ['--color-text-secondary', '--color-bg', 4.5],
     ['--color-text-secondary', '--color-surface', 4.5],
-    ['--color-text-tertiary', '--color-surface', 3],
+    ['--color-text-tertiary', '--color-bg', 4.5],
+    ['--color-text-tertiary', '--color-surface', 4.5],
+    ['--color-text-tertiary', '--color-surface-elevated', 4.5],
+    ['--color-text-tertiary', '--color-surface-hover', 4.5],
     ['--color-text-on-accent', '--color-accent', 4.5],
     ['--color-text-on-accent', '--color-accent-hover', 4.5],
     ['--color-accent-text', '--color-bg', 4.5],

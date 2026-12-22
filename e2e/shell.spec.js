@@ -4,6 +4,7 @@
 import { expect, test } from '@playwright/test';
 
 import { API_BASE_URL } from './servers.js';
+import { collectErrors } from './support.js';
 
 // The project pages load their project from the API, so the smoke test
 // creates one (a unique name: the `_test` database is shared between runs).
@@ -45,16 +46,6 @@ const NAV_ITEMS = [
   ['AI Tools', '/tools'],
   ['Knowledge Hub', '/knowledge'],
 ];
-
-/** Fails the test on any uncaught page error or console error. */
-function collectErrors(page) {
-  const errors = [];
-  page.on('pageerror', (error) => errors.push(`pageerror: ${error.message}`));
-  page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(`console: ${message.text()}`);
-  });
-  return errors;
-}
 
 for (const [route, heading, title = heading] of ROUTES) {
   test(`renders ${route} inside the shell`, async ({ page }) => {

@@ -8,16 +8,7 @@
 import { expect, test } from '@playwright/test';
 
 import { API_BASE_URL } from './servers.js';
-
-/** Fails the test on any uncaught page error or console error. */
-function collectErrors(page) {
-  const errors = [];
-  page.on('pageerror', (error) => errors.push(`pageerror: ${error.message}`));
-  page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(`console: ${message.text()}`);
-  });
-  return errors;
-}
+import { collectErrors } from './support.js';
 
 /** A count link of the Overview, by its accessible name "<label>: <count>". */
 function countLink(scope, label) {
