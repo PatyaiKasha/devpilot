@@ -3,35 +3,18 @@
 // call rejects with an ApiClientError (src/api/api-errors.js), or with the
 // AbortError of an aborted `signal`. Providers and models are catalog data,
 // not integrations; there is no delete in v1 (architecture §6.4).
-import { aiModelSchema, aiProviderSchema, PAGINATION } from '@devpilot/contracts';
+import { aiModelSchema, aiProviderSchema } from '@devpilot/contracts';
 
-import { apiPath, getApiClient } from '../../api/index.js';
+import { apiPath, getApiClient, listAll } from '../../api/index.js';
 
 /** `GET /ai-providers`: `{ data: AIProvider[], meta }`. */
 export function listAiProviders(query, { signal } = {}) {
   return getApiClient().list('/ai-providers', { itemSchema: aiProviderSchema, query, signal });
 }
 
-/**
- * Every provider, by name, as an array: the pages of the largest size
- * (contract §4) one after another. Names, the filter and the model form need
- * them all. A provider added while the pages load can shift the last one of
- * a page onto the next, so repeats are dropped.
- */
-export async function listAllAiProviders({ signal } = {}) {
-  const byId = new Map();
-  let page = 1;
-  let totalPages;
-  do {
-    const { data, meta } = await listAiProviders(
-      { page, pageSize: PAGINATION.MAX_PAGE_SIZE, sortBy: 'name', sortOrder: 'asc' },
-      { signal },
-    );
-    for (const provider of data) byId.set(provider.id, provider);
-    totalPages = meta.totalPages;
-    page += 1;
-  } while (page <= totalPages);
-  return [...byId.values()];
+/** Every provider, by name, as an array: names, the filter and the model form need them all. */
+export function listAllAiProviders({ signal } = {}) {
+  return listAll(listAiProviders, { sortBy: 'name', sortOrder: 'asc' }, { signal });
 }
 
 export function createAiProvider(input) {

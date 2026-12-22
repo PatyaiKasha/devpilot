@@ -62,6 +62,9 @@ const names = (table) =>
     .getAllByRole('row')
     .slice(1)
     .map((row) => within(row).getAllByRole('link')[0].textContent);
+/** 101 records, one more than a page holds: "Tool 001" … "Tool 101". */
+const many = (make, field, label) =>
+  Array.from({ length: 101 }, (_, index) => make({ [field]: `${label} ${String(index + 1).padStart(3, '0')}` }));
 const SHALLOW = { shallow: true, scroll: false };
 const NOTICE = /saved configuration.*DevPilot does not run agents/;
 // Nothing on these screens may look like it starts or runs an agent.
@@ -300,6 +303,33 @@ describe('New agent profile', () => {
     expect(api.profiles[0].name).toBe('Code Reviewer');
   });
 
+  it('offers every template, tool, model, project and document when there are more than 100 (#147)', async () => {
+    const provider = makeAiProvider({ name: 'Provider' });
+    const data = {
+      profiles: many(makeProfile, 'name', 'Template'),
+      tools: many(makeAiTool, 'name', 'Tool'),
+      providers: [provider],
+      models: many((values) => makeAiModel({ providerId: provider.id, ...values }), 'name', 'Model'),
+      projects: many(makeProject, 'name', 'Project'),
+      documents: many(makeDocument, 'title', 'Document'),
+    };
+    useApi(data);
+    renderPage(NewProfilePage, { pathname: '/agents/new' });
+
+    const optionsOf = (select) => [...select.options].slice(1).map((option) => option.textContent);
+    const tool = await screen.findByLabelText('Preferred tool');
+    expect(optionsOf(tool)).toEqual(data.tools.map((item) => item.name));
+    expect(optionsOf(screen.getByLabelText('Preferred model'))).toEqual(
+      data.models.map((item) => `${item.name} · Provider`),
+    );
+    await waitFor(() => {
+      expect(optionsOf(screen.getByLabelText('Start from'))).toEqual(data.profiles.map((item) => item.name));
+    });
+    // One pass over the form: a query for each of the 202 checkboxes is slow.
+    const labels = [...document.querySelectorAll('fieldset label > span:first-child')].map((label) => label.textContent);
+    expect(labels).toEqual([...data.projects.map((item) => item.name), ...data.documents.map((item) => item.title)]);
+  });
+
   it('switches the starting point through the URL', async () => {
     const template = makeProfile({ name: 'Planner' });
     useApi(dataFor(referenceData(), [template]));
@@ -384,6 +414,26 @@ describe('Agent profile page', () => {
       `/agents/new?from=${profile.id}`,
     );
     expectNoRunControls();
+  });
+
+  it('names stored references past the first 100 (#147)', async () => {
+    const provider = makeAiProvider({ name: 'Provider' });
+    const tools = many(makeAiTool, 'name', 'Tool');
+    const models = many((values) => makeAiModel({ providerId: provider.id, ...values }), 'name', 'Model');
+    const projects = many(makeProject, 'name', 'Project');
+    const documents = many(makeDocument, 'title', 'Document');
+    const profile = makeProfile({
+      preferredToolId: tools.at(-1).id,
+      preferredModelId: models.at(-1).id,
+      projectIds: [projects.at(-1).id],
+      knowledgeDocumentIds: [documents.at(-1).id],
+    });
+    useApi({ profiles: [profile], tools, providers: [provider], models, projects, documents });
+    renderPage(ProfilePage, { pathname: '/agents/[profileId]', query: { profileId: profile.id } });
+
+    for (const name of [/Tool 101/, /Model 101/, /Project 101/, /Document 101/]) {
+      expect(await screen.findByText(name)).toBeTruthy();
+    }
   });
 
   it('edits the profile, sending only the changed fields and keeping stored archived references', async () => {

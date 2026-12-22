@@ -1,8 +1,8 @@
-import { PAGINATION } from '@devpilot/contracts';
 import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 
+import { listAll } from '../../api/index.js';
 import { ErrorState } from '../../components/error-state/error-state.js';
 import { Select } from '../../components/form/select.js';
 import { PageHeader } from '../../components/page-header/page-header.js';
@@ -22,8 +22,6 @@ import {
 } from '../../features/agent-profiles/use-reference-choices.js';
 import { useApiResource } from '../../hooks/use-api-resource.js';
 
-const TEMPLATES_QUERY = Object.freeze({ page: 1, pageSize: PAGINATION.MAX_PAGE_SIZE, sortBy: 'name', sortOrder: 'asc' });
-
 const BLANK = '';
 
 /**
@@ -36,7 +34,9 @@ export default function NewAgentProfilePage() {
   const toast = useToast();
   const from = typeof router.query.from === 'string' && router.query.from !== '' ? router.query.from : null;
   const choices = useReferenceChoices();
-  const templates = useApiResource('agent-profile-templates', (signal) => listAgentProfiles(TEMPLATES_QUERY, { signal }));
+  const templates = useApiResource('agent-profile-templates', (signal) =>
+    listAll(listAgentProfiles, { sortBy: 'name', sortOrder: 'asc' }, { signal }),
+  );
   const template = useApiResource(router.isReady && from ? `template:${from}` : null, (signal) =>
     getAgentProfile(from, { signal }),
   );
@@ -52,7 +52,7 @@ export default function NewAgentProfilePage() {
     router.replace(newProfileHref(id === BLANK ? null : { id }), undefined, { shallow: true, scroll: false });
   }
 
-  const templateOptions = (templates.status === 'success' ? templates.data.data : []).map((profile) => ({
+  const templateOptions = (templates.status === 'success' ? templates.data : []).map((profile) => ({
     value: profile.id,
     label: profile.name,
   }));

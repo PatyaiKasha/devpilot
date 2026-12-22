@@ -114,6 +114,21 @@ describe('Tasks page', () => {
     expect(requestsTo('GET', '/projects')[0].query).toMatchObject({ status: 'all', pageSize: '100', sortBy: 'name' });
   });
 
+  it('names and offers every project when there are more than 100 (#147)', async () => {
+    const projects = Array.from({ length: 201 }, (_, index) =>
+      makeProject({ name: `Project ${String(index + 1).padStart(3, '0')}` }),
+    );
+    const last = projects.at(-1);
+    useApi({ projects, tasks: [makeTask({ title: 'Of the last', projectId: last.id })] });
+    renderPage(TasksPage);
+
+    await screen.findByRole('table', { name: 'Tasks' });
+    expect(await within(rowOf('Of the last')).findByText('Project 201')).toBeTruthy();
+    const offered = [...screen.getByLabelText('Project').options].map((option) => option.textContent);
+    expect(offered).toEqual(expect.arrayContaining(projects.map((project) => project.name)));
+    expect(requestsTo('GET', '/projects').map((request) => request.query.page)).toEqual(['1', '2', '3']);
+  });
+
   it('waits for the router before loading', async () => {
     useApi();
     router.isReady = false;

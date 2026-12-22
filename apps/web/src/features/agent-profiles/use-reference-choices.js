@@ -1,21 +1,18 @@
-import { PAGINATION } from '@devpilot/contracts';
-
+import { listAll } from '../../api/index.js';
 import { useApiResource } from '../../hooks/use-api-resource.js';
 import { listAiModels, listAllAiProviders } from '../ai-models/ai-catalog-api.js';
 import { listAiTools } from '../ai-tools/ai-tools-api.js';
 import { listKnowledgeDocuments } from '../knowledge/knowledge-api.js';
 import { useProjectChoices } from '../projects/use-project-choices.js';
 
-const page = (sortBy) => ({ page: 1, pageSize: PAGINATION.MAX_PAGE_SIZE, sortBy, sortOrder: 'asc' });
-
 async function loadCatalog(signal) {
   const [tools, models, providers, documents] = await Promise.all([
-    listAiTools(page('name'), { signal }),
-    listAiModels(page('name'), { signal }),
+    listAll(listAiTools, { sortBy: 'name', sortOrder: 'asc' }, { signal }),
+    listAll(listAiModels, { sortBy: 'name', sortOrder: 'asc' }, { signal }),
     listAllAiProviders({ signal }),
-    listKnowledgeDocuments(page('title'), { signal }),
+    listAll(listKnowledgeDocuments, { sortBy: 'title', sortOrder: 'asc' }, { signal }),
   ]);
-  return { tools: tools.data, models: models.data, providers, documents: documents.data };
+  return { tools, models, providers, documents };
 }
 
 const EMPTY = { tools: [], models: [], providers: [], documents: [] };
@@ -23,11 +20,10 @@ const EMPTY = { tools: [], models: [], providers: [], documents: [] };
 const byId = (items) => new Map(items.map((item) => [item.id, item]));
 
 /**
- * What a profile can reference (contract §7.6): AI tools, AI models,
- * projects and knowledge documents, one page of the largest size each
- * (contract §4), by name, and every provider, to name the models'. Archived
- * documents are not listed; archived projects are, to name stored references
- * (G-08). A stored reference past that page shows without its name.
+ * What a profile can reference (contract §7.6): every AI tool, AI model,
+ * project and knowledge document, by name, and every provider, to name the
+ * models'. Archived documents are not listed; archived projects are, to name
+ * stored references (G-08).
  *
  * Returns `{ status, error, reload, tools, models, providers, projects,
  * documents, toolsById, modelsById, providersById, projectsById,
