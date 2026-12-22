@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -106,6 +106,51 @@ describe('AI Models page', () => {
 
     expect(requestsTo('GET', '/ai-providers')[0].query).toEqual({ page: '1', pageSize: '100', sortBy: 'name', sortOrder: 'asc' });
     expect(requestsTo('GET', '/ai-models')[0].query).toEqual({ page: '1', pageSize: '20', sortBy: 'updatedAt', sortOrder: 'desc' });
+  });
+
+  it('lists, names and offers every provider when there are more than 100 (#120)', async () => {
+    const providers = Array.from({ length: 201 }, (_, index) =>
+      makeAiProvider({ name: `Provider ${String(index + 1).padStart(3, '0')}` }),
+    );
+    const names = providers.map((provider) => provider.name);
+    const last = providers.at(-1);
+    useApi({ providers, models: [makeAiModel({ providerId: last.id, name: 'Of the last' })] });
+    renderPage();
+
+    const table = await screen.findByRole('table', { name: 'AI providers' });
+    expect([...table.querySelectorAll('tbody th')].map((cell) => cell.textContent)).toEqual(names);
+    expect(await screen.findByRole('table', { name: 'Models of Provider 201' })).toBeTruthy();
+    expect(screen.queryByText('Unknown provider')).toBeNull();
+    expect(requestsTo('GET', '/ai-providers').map((request) => request.query.page)).toEqual(['1', '2', '3']);
+
+    const optionsOf = (select) => [...select.options].map((option) => option.textContent);
+    expect(optionsOf(screen.getByLabelText('Provider'))).toEqual(expect.arrayContaining(names));
+
+    fireEvent.click(screen.getByRole('button', { name: 'New model' }));
+    const field = within(screen.getByRole('dialog', { name: 'New model' })).getByLabelText(/Provider/);
+    expect(optionsOf(field)).toEqual(expect.arrayContaining(names));
+    fireEvent.change(field, { target: { value: last.id } });
+    expect(field.value).toBe(last.id);
+  });
+
+  it('lists a provider once when one added meanwhile shifts it to the next page', async () => {
+    const providers = Array.from({ length: 101 }, (_, index) =>
+      makeAiProvider({ name: `Provider ${String(index + 1).padStart(3, '0')}` }),
+    );
+    useApi({ providers });
+    vi.stubGlobal('fetch', async (url, init) => {
+      const response = await api.fetch(url, init);
+      if (new URL(url).pathname.endsWith('/ai-providers') && api.providers.length === 101) {
+        api.providers.push(makeAiProvider({ name: 'Added meanwhile' }));
+      }
+      return response;
+    });
+    renderPage();
+
+    const table = await screen.findByRole('table', { name: 'AI providers' });
+    expect([...table.querySelectorAll('tbody th')].map((cell) => cell.textContent)).toEqual(
+      providers.map((provider) => provider.name),
+    );
   });
 
   it('never presents the catalog as connected or live', async () => {

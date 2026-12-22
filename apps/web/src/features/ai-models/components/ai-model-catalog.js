@@ -10,7 +10,7 @@ import { Skeleton } from '../../../components/skeleton/skeleton.js';
 import { useToast } from '../../../components/toast/toast-provider.js';
 import { useApiResource } from '../../../hooks/use-api-resource.js';
 import { useLinkedRecord } from '../../../hooks/use-linked-record.js';
-import { getAiModel, listAiModels, listAiProviders, PROVIDERS_QUERY, updateAiModel } from '../ai-catalog-api.js';
+import { getAiModel, listAiModels, listAllAiProviders, updateAiModel } from '../ai-catalog-api.js';
 import { clearFilters, DEFAULT_LIST_PARAMS, hasFilters, parseListParams, toRouterQuery } from '../ai-model-list-query.js';
 
 import { AiModelGroups } from './ai-model-groups.js';
@@ -38,8 +38,8 @@ export function AiModelCatalog({ header }) {
   // Wait for the router: before hydration a static page has no query.
   const key = router.isReady ? JSON.stringify(params) : null;
   const models = useApiResource(key, (signal) => listAiModels(params, { signal }));
-  const providerList = useApiResource('providers', (signal) => listAiProviders(PROVIDERS_QUERY, { signal }));
-  const providers = providerList.data?.data ?? NO_PROVIDERS;
+  const providerList = useApiResource('providers', (signal) => listAllAiProviders({ signal }));
+  const providers = providerList.data ?? NO_PROVIDERS;
   const providersById = new Map(providers.map((provider) => [provider.id, provider]));
   const [providerPanel, setProviderPanel] = useState(null);
   const [modelPanel, setModelPanel] = useState(null);
@@ -198,7 +198,7 @@ function ProvidersContent({ list, onCreate, onOpen }) {
   if (list.status === 'error') {
     return <ErrorState title="Could not load providers" headingLevel={3} error={list.error} onRetry={list.reload} />;
   }
-  const { data: providers, meta } = list.data;
+  const providers = list.data;
   if (providers.length === 0) {
     return (
       <EmptyState
@@ -209,16 +209,7 @@ function ProvidersContent({ list, onCreate, onOpen }) {
       />
     );
   }
-  return (
-    <>
-      <AiProviderList providers={providers} onOpen={onOpen} />
-      {meta.totalItems > providers.length ? (
-        <p className={styles.sectionDescription}>
-          Showing the first {providers.length} of {meta.totalItems} providers, by name.
-        </p>
-      ) : null}
-    </>
-  );
+  return <AiProviderList providers={providers} onOpen={onOpen} />;
 }
 
 function ModelsContent({ list, filtered, canAddModel, providersLoaded, onCreate, onClearFilters, onPageChange, children }) {
