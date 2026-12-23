@@ -22,7 +22,7 @@ The architecture planned Redis, BullMQ and SSE for this phase. It was written be
 4. **The queue is a PostgreSQL table**, and one execution runs at a time. No Redis and no BullMQ.
 5. **A separate worker process** (`apps/worker`) starts the CLI, so restarting the API does not stop a run.
 6. **The browser polls** for new events every second or two. Every event is stored with a sequence number, so SSE can be added later without changing the data.
-7. **No approval questions in this version.** Edits inside the project are applied, and everything else is denied and shown. `.env*`, `.git` the agent's own settings, and files with keys and passwords are closed to the agent (see the addition below).
+7. **No approval questions in this version.** Edits inside the project are applied, and everything else is denied and shown. `.env*`, `.git`, the agent's own settings, and files with keys and passwords are closed to the agent (see the addition below).
 8. **The run keeps a snapshot** of what the agent received: profile, project instructions, linked knowledge documents, task and request.
 9. **A time limit per run**, 15 minutes by default. No automatic retry.
 
@@ -39,7 +39,7 @@ The list works by name, so it cannot be complete: a password in an ordinary file
 
 ## Conditions before the worker is used on real projects
 
-- The rules that close `.env*`, `.git`, the agent's settings and the files of the addition below are tested against the real CLI, not only configured.
+- The rules that close `.env*`, `.git`, the agent's settings and the files of the addition above are tested against the real CLI, not only configured.
 - A symbolic link inside the project cannot lead the agent outside it.
 - The conditions of ADR-004 hold: no vendor credentials in DevPilot, an allowlisted environment, the `local` auth adapter only.
 - A security review covers the new ability to change files on the computer.
