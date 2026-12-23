@@ -23,6 +23,9 @@ const MVP_ROUTES = [
   '/knowledge',
 ];
 
+// After the MVP: agent executions (ADR-005), the one capability added to the boundary.
+const ROUTES = [...MVP_ROUTES, '/runs', '/runs/new', '/runs/[executionId]'];
+
 function pageFileExists(route) {
   const base = route === '/' ? '/index' : route;
   return existsSync(`${pagesDir}${base}.js`) || existsSync(`${pagesDir}${base}/index.js`);
@@ -31,13 +34,13 @@ function pageFileExists(route) {
 describe('NAVIGATION', () => {
   const hrefs = NAVIGATION.flatMap((group) => group.items.map((item) => item.href));
 
-  it('lists only MVP routes, each once', () => {
+  it('lists only MVP routes and Runs, each once', () => {
     expect(new Set(hrefs).size).toBe(hrefs.length);
-    for (const href of hrefs) expect(MVP_ROUTES).toContain(href);
+    for (const href of hrefs) expect([...MVP_ROUTES, '/runs']).toContain(href);
   });
 
-  it('has a page for every MVP route', () => {
-    for (const route of MVP_ROUTES) expect(pageFileExists(route), route).toBe(true);
+  it('has a page for every route', () => {
+    for (const route of ROUTES) expect(pageFileExists(route), route).toBe(true);
   });
 
   it('has no page for later modules', () => {
@@ -66,8 +69,8 @@ describe('navItemState', () => {
 });
 
 describe('breadcrumbsFor', () => {
-  it('gives a trail for every MVP route', () => {
-    for (const route of MVP_ROUTES) expect(breadcrumbsFor(route, { projectId: 'p' }).length, route).toBeGreaterThan(0);
+  it('gives a trail for every route', () => {
+    for (const route of ROUTES) expect(breadcrumbsFor(route, { projectId: 'p' }).length, route).toBeGreaterThan(0);
   });
 
   it('passes route parameters as Link query objects, nothing else from the query', () => {

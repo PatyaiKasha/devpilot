@@ -1,6 +1,6 @@
 # DevPilot — API Contracts
 
-**Version:** 1.4.0  
+**Version:** 1.4.1  
 **Status:** Proposed MVP contract baseline (authoritative)  
 **Date:** 23 December 2026  
 **Related documents:** `BACKEND_ARCHITECTURE.md`, `MVP_IMPLEMENTATION_PLAN.md`
@@ -636,7 +636,7 @@ Search result fields: `type`, `id`, `title`, nullable `excerpt`, frontend `url`,
 
 ### 8.10 Agent Executions
 
-> The API keeps the records and the queue. A separate worker process runs them, with the `local` auth adapter only (ADR-004). While it is not running, a queued execution stays `queued`. The web application does not offer executions yet.
+> The API keeps the records and the queue. A separate worker process runs them, with the `local` auth adapter only (ADR-004). While it is not running, a queued execution stays `queued`. The web application shows executions as "Runs" (`/runs`).
 
 | Method and path | Request | Success |
 |---|---|---|
@@ -909,6 +909,7 @@ G-01…G-15 were accepted by the project owner on 13 December 2026 (GitHub issue
 | 1.2.0 | 2026-12-23 | Additive: Project `localPath` (§7.1) is implemented, as accepted in ADR-005 (D-016). Existing projects return `null`. Issue #168. |
 | 1.3.0 | 2026-12-23 | Additive: the agent execution endpoints are implemented, as accepted in ADR-005 (D-016); §21 moved to §6, §7.8 and §8.10. New there: the `details[]` codes of `INVALID_REFERENCE`, the treatment of unknown filter IDs, and that archived documents are not part of the agent's input. The worker is not implemented yet. Issue #174. |
 | 1.4.0 | 2026-12-23 | The worker runs queued executions (§8.10). Additive: the failure code `queue_expired` (§7.8) and the 24-hour limit in the queue (§8.10), accepted by the owner in issue #176. |
+| 1.4.1 | 2026-12-23 | Documentation only, no schema change: the web application offers executions (§8.10), as accepted by the owner in issue #182 (D-017). |
 
 ## 21. Agent executions (moved)
 

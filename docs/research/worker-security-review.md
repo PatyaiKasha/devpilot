@@ -26,7 +26,7 @@
 
 ## Remaining risks
 
-- **Files that run later.** The agent can change `package.json`, `Makefile`, `.github/workflows/` and ignored files such as those in `node_modules/`. Read the changes before running anything. The screen for executions must mark such files.
+- **Files that run later.** The agent can change `package.json`, `Makefile`, `.github/workflows/` and ignored files such as those in `node_modules/`. Read the changes before running anything. The page of a run marks such files by name (issue #182); the list of names cannot be complete.
 - **Secrets under ordinary names** can be read and go to the vendor (ADR-005, addition). If the agent writes such a file, its content is also stored in the diff, and so in the database and its backups, even when Git ignores the file.
 - **The owner's own edits can appear as the agent's:** those in an ignored or marked file that the agent also wrote, and those made during a run.
 - **A write that is interrupted** by a stop or a crash may have no event. If Git ignores that file, it is not shown.

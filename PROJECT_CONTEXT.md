@@ -87,4 +87,6 @@ Do not implement or simulate:
 - SSE/WebSockets;
 - multi-user collaboration or enterprise permissions.
 
+Agent executions were added after the MVP, limited to ADR-005 (files only, local installation); see D-015 to D-017.
+
 An enabled Agent Profile is a saved configuration, not a running agent. AI Tools, Providers and Models are catalog/reference data in the MVP.

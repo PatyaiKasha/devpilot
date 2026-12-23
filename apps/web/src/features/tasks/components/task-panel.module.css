@@ -12,3 +12,13 @@
   color: var(--color-text-secondary);
   font-size: var(--font-size-sm);
 }
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.links a {
+  color: var(--color-accent-text);
+}

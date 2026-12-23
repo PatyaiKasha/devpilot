@@ -30,7 +30,7 @@ pnpm local:start
 
 It starts PostgreSQL, the API, the web app and the worker that runs agents, waits until the API and the web app answer, and prints the address: <http://localhost:3000>. They run until Ctrl+C or until the terminal is closed. There is no autostart. If the API or the web app fails, everything is stopped and the message names the log to read.
 
-DevPilot works without the worker: if it stops, or on a computer without Linux, you see a warning, and agent executions stay in the queue. The worker starts queued executions at any time while DevPilot runs. Ctrl+C stops a running agent and stores its changes so far, which can take up to 30 seconds.
+DevPilot works without the worker: if it stops, or on a computer without Linux, you see a warning, and agent runs stay in the queue. The worker starts queued runs at any time while DevPilot runs. Ctrl+C stops a running agent and stores its changes so far, which can take up to 30 seconds.
 
 PostgreSQL keeps running after Ctrl+C; stop it with `docker compose stop` or `podman compose stop`.
 
@@ -108,7 +108,7 @@ Once in a while, check that it works: restore the latest dump from the external 
 
 `.env.production` (gitignored) holds the settings; the comments in `.env.production.example` explain them. `pnpm local:*` reads only this file: DevPilot variables from the shell or from the development `.env` are ignored. After changing `NEXT_PUBLIC_API_BASE_URL`, run `pnpm local:install` again.
 
-**Folders of your projects.** A project can have a local folder: the Git folder in which agents work. Agents are run by the worker ([what it needs](../apps/worker/README.md#run), [what to watch for](research/worker-security-review.md)). DevPilot accepts only folders inside those listed in `PROJECT_ROOTS`; empty means none. Put the narrowest folder that holds your projects there, not your whole home folder, and restart DevPilot:
+**Folders of your projects.** A project can have a local folder: the Git folder in which agents work when you start a run (**Runs** in the app). Agents are run by the worker ([what it needs](../apps/worker/README.md#run), [what to watch for](research/worker-security-review.md)). DevPilot accepts only folders inside those listed in `PROJECT_ROOTS`; empty means none. Put the narrowest folder that holds your projects there, not your whole home folder, and restart DevPilot:
 
 ```
 PROJECT_ROOTS=/path/to/projects

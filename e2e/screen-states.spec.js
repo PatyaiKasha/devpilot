@@ -25,6 +25,8 @@ test.describe('error states', () => {
     ['/agents', 'Could not load agent profiles', '/agent-profiles'],
     ['/agents/new', 'Could not load tools, models, projects and documents', '/ai-tools'],
     ['/agents/{profile}', 'Could not load the profile', '/agent-profiles/{profile}'],
+    ['/runs', 'Could not load runs', '/executions'],
+    ['/runs/new', 'Could not load agent profiles', '/agent-profiles'],
     ['/knowledge', 'Could not load documents', '/knowledge'],
     ['/knowledge/{document}', 'Could not load the document', '/knowledge/{document}'],
     ['/search?q=anything', 'Search failed', '/search'],
@@ -65,6 +67,7 @@ test.describe('error states', () => {
     ['/projects/{id}/settings', 'Project not found', '/projects'],
     ['/knowledge/{id}', 'Document not found', '/knowledge'],
     ['/agents/{id}', 'Profile not found', '/agents'],
+    ['/runs/{id}', 'Run not found', '/runs'],
   ]) {
     test(`${path} of an unknown or malformed ID: “${title}”`, async ({ page }) => {
       for (const id of [UNKNOWN_ID, 'not-an-id']) {
@@ -127,6 +130,9 @@ test.describe('a new workspace', () => {
     ['/models', 'No models yet'],
     ['/agents', 'No agent profiles yet'],
     ['/agents?q=nothing', 'No profiles match these filters'],
+    ['/runs', 'No runs yet'],
+    ['/runs?status=failed', 'No runs match these filters'],
+    ['/runs/new', 'No active projects'],
     ['/knowledge', 'No documents yet'],
     ['/knowledge?q=nothing', 'No documents match these filters'],
     ['/search', 'Search your workspace'],

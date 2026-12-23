@@ -1,19 +1,12 @@
 // S8 QA pass (ROADMAP S8, MVP plan §10–§11): automated accessibility rules,
 // narrower desktop widths with very long names, and keyboard and focus
 // behavior. Through the real web app and API (see playwright.config.js).
-import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 
 import { API_BASE_URL } from './servers.js';
-import { createRecord, failRequests } from './support.js';
+import { createRecord, expectAccessible, failRequests } from './support.js';
 
 /* global document, getComputedStyle -- used in functions that run in the page */
-
-const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-// Experimental in axe-core: it wants "Open tasks: 3" to repeat the visible text in its visual order ("3 Open tasks").
-const DISABLED_RULES = ['label-content-name-mismatch'];
-/** Desktop widths narrower than Playwright's default 1280: a small laptop and half a wide screen. */
-const WIDTHS = [1024, 800];
 
 // Unique: the `_test` database is shared between runs.
 const stamp = Date.now();
@@ -80,6 +73,7 @@ test.beforeAll(async ({ request }) => {
     agents: [`/agents?q=${q}`, profile.name],
     'new profile': ['/agents/new', 'Create profile'],
     'agent profile': [`/agents/${profile.id}`, document.title],
+    'new run': [`/runs/new?projectId=${project.id}&agentProfileId=${profile.id}&taskId=${task.id}`, 'Start run'],
     models: [`/models?providerId=${provider.id}`, model.name],
     'model panel': [`/models?modelId=${model.id}`, 'Edit model'],
     tools: [`/tools?q=${q}`, tool.name],
@@ -94,7 +88,7 @@ test.beforeAll(async ({ request }) => {
 
 const SCREEN_NAMES = [
   'overview', 'projects', 'new project', 'project', 'project tasks', 'project knowledge', 'project settings',
-  'tasks', 'task panel', 'agents', 'new profile', 'agent profile', 'models', 'model panel', 'tools', 'tool panel',
+  'tasks', 'task panel', 'agents', 'new profile', 'agent profile', 'new run', 'models', 'model panel', 'tools', 'tool panel',
   'knowledge', 'new document', 'document', 'search', 'not found',
 ];
 
@@ -105,40 +99,12 @@ async function openScreen(page, name) {
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
 }
 
-/** What sticks out of the page to the right: the page's own sideways scroll, and the elements that cause it. */
-function measureOverflow() {
-  const limit = document.documentElement.clientWidth;
-  // Wide tables and code scroll inside their own box.
-  const insideOwnBox = (element) => {
-    for (let box = element.parentElement; box && box !== document.body; box = box.parentElement) {
-      if (getComputedStyle(box).overflowX !== 'visible') return true;
-    }
-    return false;
-  };
-  return {
-    pageScroll: document.documentElement.scrollWidth - limit,
-    elements: [...document.body.querySelectorAll('*')]
-      .filter((element) => element.getBoundingClientRect().right > limit + 1 && !insideOwnBox(element))
-      .map((element) => element.outerHTML.slice(0, 120)),
-  };
-}
-
 for (const name of SCREEN_NAMES) {
   test(`accessibility rules and narrow widths: ${name}`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
     await openScreen(page, name);
 
-    for (const theme of ['light', 'dark']) {
-      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
-      const { violations } = await new AxeBuilder({ page }).withTags(WCAG_TAGS).disableRules(DISABLED_RULES).analyze();
-      const found = violations.flatMap(({ id, nodes }) => nodes.map((node) => `${id}: ${node.html} ${node.failureSummary}`));
-      expect.soft(found, `${theme} theme`).toEqual([]);
-    }
-
-    for (const width of WIDTHS) {
-      await page.setViewportSize({ width, height: 720 });
-      expect.soft(await page.evaluate(measureOverflow), `at ${width}px`).toEqual({ pageScroll: 0, elements: [] });
-    }
+    await expectAccessible(page);
   });
 }
 

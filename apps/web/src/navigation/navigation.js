@@ -4,13 +4,14 @@ import {
   ModelsIcon,
   OverviewIcon,
   ProjectsIcon,
+  RunsIcon,
   TasksIcon,
   ToolsIcon,
 } from '../components/icons/shell-icons.js';
 
 /**
- * Primary navigation: MVP routes only (MVP plan §7), grouped as in Product
- * Blueprint §4. Later modules (Sessions, Workflows, Integrations, Analytics)
+ * Primary navigation: the MVP routes (MVP plan §7), grouped as in Product
+ * Blueprint §4, and Runs (agent executions, ADR-005). Later modules (Sessions, Workflows, Integrations, Analytics)
  * are not listed until they exist.
  */
 export const NAVIGATION = [
@@ -26,6 +27,7 @@ export const NAVIGATION = [
     label: 'AI Development',
     items: [
       { href: '/agents', label: 'Agents', icon: AgentsIcon },
+      { href: '/runs', label: 'Runs', icon: RunsIcon },
       { href: '/models', label: 'AI Models', icon: ModelsIcon },
       { href: '/tools', label: 'AI Tools', icon: ToolsIcon },
     ],
@@ -53,6 +55,7 @@ const PROJECT = { label: 'Project', href: '/projects/[projectId]' };
 const PROJECTS = { label: 'Projects', href: '/projects' };
 const KNOWLEDGE_HUB = { label: 'Knowledge Hub', href: '/knowledge' };
 const AGENTS = { label: 'Agents', href: '/agents' };
+const RUNS = { label: 'Runs', href: '/runs' };
 const TRAILS = {
   '/': [{ label: 'Overview', href: '/' }],
   '/projects': [PROJECTS],
@@ -73,6 +76,9 @@ const TRAILS = {
   '/agents': [AGENTS],
   '/agents/new': [AGENTS, { label: 'New profile', href: '/agents/new' }],
   '/agents/[profileId]': [AGENTS, { label: 'Profile', href: '/agents/[profileId]' }],
+  '/runs': [RUNS],
+  '/runs/new': [RUNS, { label: 'New run', href: '/runs/new' }],
+  '/runs/[executionId]': [RUNS, { label: 'Run', href: '/runs/[executionId]' }],
   '/models': [{ label: 'AI Models', href: '/models' }],
   '/tools': [{ label: 'AI Tools', href: '/tools' }],
   '/knowledge': [KNOWLEDGE_HUB],

@@ -2,7 +2,7 @@
 
 Runs queued agent executions with Claude Code, one at a time (contract §7.8 and §8.10, ADR-004, ADR-005). The API writes `queued` rows; this separate process takes them, so restarting the API does not stop a run.
 
-> **Read the changes before you run anything in the project.** The security review that ADR-005 requires, with the remaining risks, is in [`docs/research/worker-security-review.md`](../../docs/research/worker-security-review.md) (issue #178). `pnpm local:start` starts the worker, `pnpm dev` does not. The web application does not offer executions yet.
+> **Read the changes before you run anything in the project.** The security review that ADR-005 requires, with the remaining risks, is in [`docs/research/worker-security-review.md`](../../docs/research/worker-security-review.md) (issue #178). `pnpm local:start` starts the worker, `pnpm dev` does not. The web application starts executions and shows them as "Runs".
 
 ## Run
 
@@ -40,4 +40,4 @@ pnpm --filter @devpilot/worker start   # development: reads the root .env; stop 
 
 ## Tests
 
-`pnpm --filter @devpilot/worker test` uses a fake CLI (`test/fake-claude.js`), temporary Git projects and the `_test` database. No subscription is needed.
+`pnpm --filter @devpilot/worker test` uses a fake CLI (`test/fake-claude.js`), temporary Git projects (`test/workspace.js`) and the `_test` database. `e2e/runs.spec.js` uses the same fake CLI and projects. No subscription is needed.

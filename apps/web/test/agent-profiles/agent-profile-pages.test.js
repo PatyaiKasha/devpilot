@@ -66,13 +66,14 @@ const names = (table) =>
 const many = (make, field, label) =>
   Array.from({ length: 101 }, (_, index) => make({ [field]: `${label} ${String(index + 1).padStart(3, '0')}` }));
 const SHALLOW = { shallow: true, scroll: false };
-const NOTICE = /saved configuration.*DevPilot does not run agents/;
-// Nothing on these screens may look like it starts or runs an agent.
+const NOTICE = /saved configuration, not a running agent/;
+// A profile is not a running agent: nothing here starts or stops one. The only
+// way to a run is the link to its form, on the page of an enabled profile.
 const RUN_WORDS = /\b(run|start|launch|execute|stop)\b/i;
 
-function expectNoRunControls() {
+function expectNoRunControls({ except = null } = {}) {
   for (const control of [...screen.queryAllByRole('button'), ...screen.queryAllByRole('link')]) {
-    expect(control.textContent).not.toMatch(RUN_WORDS);
+    if (control !== except) expect(control.textContent).not.toMatch(RUN_WORDS);
   }
 }
 
@@ -389,7 +390,7 @@ describe('Agent profile page', () => {
     return renderPage(ProfilePage, { pathname: '/agents/[profileId]', query: { profileId: profile.id } });
   }
 
-  it('shows the configuration with named references and no run controls', async () => {
+  it('shows the configuration with named references, and only a link to the run form', async () => {
     const refs = referenceData();
     const profile = profileWithReferences(refs);
     useApi(dataFor(refs, [profile]));
@@ -413,7 +414,9 @@ describe('Agent profile page', () => {
     expect(screen.getByRole('link', { name: 'Use as template' }).getAttribute('href')).toBe(
       `/agents/new?from=${profile.id}`,
     );
-    expectNoRunControls();
+    const newRun = screen.getByRole('link', { name: 'New run' });
+    expect(newRun.getAttribute('href')).toBe(`/runs/new?agentProfileId=${profile.id}`);
+    expectNoRunControls({ except: newRun });
   });
 
   it('names stored references past the first 100 (#147)', async () => {

@@ -1,0 +1,153 @@
+// Agent runs (issue #182, ADR-005): start a run in the web application, follow
+// it, review its changes, and cancel another one. Through the real web app,
+// API, database and worker; only the CLI is a stand-in, so no subscription is
+// needed (apps/worker/test/fake-claude.js).
+import { spawn } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { expect, test } from '@playwright/test';
+
+import { createWorkspace, git } from '../apps/worker/test/workspace.js';
+
+import { E2E_DATABASE_URL, LOCAL_API_ORIGIN } from './servers.js';
+import { collectErrors, createRecord, expectAccessible, useLocalInstallation } from './support.js';
+
+const WORKER = fileURLToPath(new URL('../apps/worker/src/worker.js', import.meta.url));
+const LOCAL_API = { baseUrl: `${LOCAL_API_ORIGIN}/api/v1` };
+
+/** One worker for one database: the tests of this file share it and run in order. */
+test.describe.configure({ mode: 'serial' });
+
+let workspace;
+let worker;
+let output = '';
+
+function startWorker() {
+  const { HOME, PATH } = process.env;
+  worker = spawn(process.execPath, [WORKER], {
+    env: {
+      HOME,
+      PATH,
+      AUTH_ADAPTER: 'local',
+      DATABASE_URL: E2E_DATABASE_URL,
+      PROJECT_ROOTS: workspace.root,
+      CLAUDE_CODE_PATH: workspace.fakeClaude({ scenario: 'journey' }),
+    },
+  });
+  for (const stream of [worker.stdout, worker.stderr]) stream.on('data', (chunk) => (output += chunk));
+  worker.exited = new Promise((resolve) => worker.on('exit', resolve));
+}
+
+async function createProject(request, name) {
+  return createRecord(request, 'projects', { name, localPath: workspace.project }, LOCAL_API);
+}
+
+test.beforeAll(() => {
+  workspace = createWorkspace();
+});
+
+test.beforeEach(({ page }) => useLocalInstallation(page));
+
+test.afterAll(async () => {
+  worker?.kill('SIGTERM');
+  await worker?.exited;
+  workspace?.remove();
+});
+
+test('start a run from a project, follow it, and review what it changed', async ({ page, request }) => {
+  const errors = collectErrors(page);
+  const stamp = Date.now();
+  const project = await createProject(request, `E2E runs ${stamp}`);
+  const profile = await createRecord(request, 'agent-profiles', { name: `E2E writer ${stamp}`, role: 'writer', instructions: 'Write.' }, LOCAL_API);
+  const status = page.getByRole('region', { name: 'Status' }).getByRole('status');
+
+  await page.goto(`/projects/${project.id}`);
+  await page.getByRole('link', { name: 'New run' }).click();
+  await expect(page.getByRole('combobox', { name: 'Project' })).toHaveValue(project.id);
+  await page.getByRole('combobox', { name: 'Agent profile' }).selectOption(profile.name);
+  await page.getByRole('textbox', { name: 'Request' }).fill('E2E: change the files.');
+  await expect(page.getByRole('region', { name: 'Before you start' })).toContainText('sent to Anthropic');
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Start run' }).click();
+
+  // No worker yet: the run waits and says so, also after a reload of its address.
+  await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}$/);
+  await expect(status).toHaveText('Queued');
+  await page.reload();
+  await expect(status).toHaveText('Queued');
+  await expect(page.getByText(/the worker may not be running/)).toBeVisible();
+  await expectAccessible(page);
+
+  // The worker takes it; the open page follows without a reload.
+  startWorker();
+  await expect(status, output).toHaveText('Completed', { timeout: 30_000 });
+  await expect(page.getByRole('region', { name: 'Status' })).not.toBeFocused();
+  const events = page.getByRole('region', { name: 'Events' });
+  await expect(events).toContainText('Working on <b>it</b>. <img src=x');
+  await expect(events).toContainText('Edited a.txt');
+  await expect(events).toContainText('Denied: read .env');
+  await expect(page.getByRole('region', { name: 'Result' })).toContainText('All done.');
+
+  // The review: the file that runs later comes first and is marked; the diff is text.
+  const files = page.getByRole('list', { name: 'Changed files' }).getByRole('listitem');
+  await expect(files).toHaveText([/^Added\s*package\.json\s*Runs later: build or package file$/, /a\.txt$/, /new\.txt$/]);
+  const diff = page.getByRole('region', { name: 'Diff' });
+  await expect(diff).toContainText('-original');
+  await expect(diff).toContainText('+changed');
+  await expect(diff).toContainText('echo <img src=x>');
+  await expect(page.getByRole('main').locator('img')).toHaveCount(0);
+  await expectAccessible(page);
+
+  // Nothing was committed or reverted.
+  expect(git(workspace.project, 'log', '--oneline').trim().split('\n')).toHaveLength(1);
+  expect(readFileSync(path.join(workspace.project, 'a.txt'), 'utf8')).toBe('changed\n');
+
+  // The list finds it by its project.
+  await page.goto(`/runs?projectId=${project.id}`);
+  const table = page.getByRole('table', { name: 'Runs' });
+  await expect(table.getByRole('row')).toHaveCount(2); // header + 1
+  await expect(table).toContainText('Completed');
+  await expectAccessible(page);
+  await table.getByRole('link').click();
+  await expect(status).toHaveText('Completed');
+  expect(errors).toEqual([]);
+});
+
+test('a folder with uncommitted changes is refused; after a commit a run starts and is cancelled', async ({ page, request }) => {
+  const errors = collectErrors(page);
+  const stamp = Date.now();
+  const project = await createProject(request, `E2E cancel ${stamp}`);
+  const profile = await createRecord(request, 'agent-profiles', { name: `E2E waiter ${stamp}`, role: 'writer', instructions: 'Wait.' }, LOCAL_API);
+  const status = page.getByRole('region', { name: 'Status' }).getByRole('status');
+  writeFileSync(path.join(workspace.project, 'mine.txt'), 'not committed\n');
+
+  await page.goto(`/agents/${profile.id}`);
+  await page.getByRole('link', { name: 'New run' }).click();
+  await page.getByRole('combobox', { name: 'Project' }).selectOption(project.name);
+  await page.getByRole('textbox', { name: 'Request' }).fill('E2E: wait.');
+  await page.getByRole('button', { name: 'Start run' }).click();
+  await expect(status, output).toHaveText('Failed', { timeout: 30_000 });
+  await expect(page.getByText(/Commit or stash them, then start a new run/)).toBeVisible();
+
+  git(workspace.project, 'add', '.');
+  git(workspace.project, 'commit', '-qm', 'reviewed');
+  await page.getByRole('link', { name: 'New run like this' }).click();
+  await page.getByRole('textbox', { name: 'Request' }).fill('E2E: wait.');
+  await page.getByRole('button', { name: 'Start run' }).click();
+  await expect(status).toHaveText('Running', { timeout: 30_000 });
+  await expect(page.getByRole('region', { name: 'Events' })).toContainText('Wrote new.txt');
+
+  await page.getByRole('button', { name: 'Cancel run' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Cancel this run?' });
+  await expect(dialog.getByRole('button', { name: 'Keep running' })).toBeFocused();
+  await dialog.getByRole('button', { name: 'Cancel run' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('region', { name: 'Status' })).toBeFocused();
+  await expect(status).toHaveText('Cancelled', { timeout: 30_000 });
+  await expect(page.getByText('The run was cancelled and the agent was stopped.')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Changes' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Cancel run' })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

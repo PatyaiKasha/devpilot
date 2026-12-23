@@ -57,6 +57,8 @@ The MVP must support:
 
 ### 2.2 Explicit MVP non-goals
 
+> After the MVP, agent executions were added, limited to ADR-005 (D-017).
+
 The MVP does **not** execute autonomous agents or workflows. It does not
 control Cursor, Windsurf, Claude Code, or other IDEs. It does not scrape
 IDE telemetry or claim to know the state of external tools without an
@@ -554,8 +556,8 @@ agent.
 
 All references must exist and be accessible (`422 INVALID_REFERENCE`
 otherwise). An enabled profile is selectable configuration. It must not
-show a run or execution status, because no execution engine exists in
-the MVP. Profiles have no archive or delete in v1.
+show a run or execution status: runs are records of their own
+(`agent_executions`, §8.1). Profiles have no archive or delete in v1.
 
 ### 6.6 Knowledge
 

@@ -27,6 +27,7 @@ import {
 } from '../../features/agent-profiles/agent-profiles-api.js';
 import { AgentProfileForm } from '../../features/agent-profiles/components/agent-profile-form.js';
 import styles from '../../features/agent-profiles/components/agent-profile-page.module.css';
+import { newRunHref } from '../../features/runs/run-display.js';
 import { useReferenceChoices } from '../../features/agent-profiles/use-reference-choices.js';
 import { documentHref } from '../../features/knowledge/knowledge-display.js';
 import { formatDateTime } from '../../features/projects/format.js';
@@ -41,7 +42,8 @@ function failureDescription(error) {
 
 /**
  * An agent profile: read its configuration, edit it, enable or disable it,
- * duplicate it, or start a new profile from it. Nothing here runs an agent.
+ * duplicate it, or start a new profile from it. "New run" opens the run form
+ * with an enabled profile chosen; nothing runs from here.
  */
 export default function AgentProfilePage() {
   const router = useRouter();
@@ -123,6 +125,9 @@ export default function AgentProfilePage() {
                 {profile.isEnabled ? 'Disable' : 'Enable'}
               </Button>
               <ButtonLink href={newProfileHref(profile)}>Use as template</ButtonLink>
+              {profile.isEnabled ? (
+                <ButtonLink href={newRunHref({ agentProfileId: profile.id })}>New run</ButtonLink>
+              ) : null}
             </>
           )
         }

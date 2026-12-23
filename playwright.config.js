@@ -5,6 +5,7 @@
 // .env: Node's --env-file and the web app's loadRootEnv never override
 // process.env.
 import { randomUUID } from 'node:crypto';
+import { tmpdir } from 'node:os';
 
 import { defineConfig, devices } from '@playwright/test';
 
@@ -12,8 +13,11 @@ import {
   API_BASE_URL,
   API_ORIGIN,
   API_PORT,
+  E2E_DATABASE_URL,
   EMPTY_API_ORIGIN,
   EMPTY_API_PORT,
+  LOCAL_API_ORIGIN,
+  LOCAL_API_PORT,
   SERVER_SECRET_CANARIES,
   WEB_ORIGIN,
   WEB_PORT,
@@ -21,16 +25,10 @@ import {
 
 const CI = Boolean(process.env.CI);
 
-const E2E_DATABASE_URL =
-  process.env.TEST_DATABASE_URL ||
-  process.env.DATABASE_URL ||
-  'postgresql://devpilot:devpilot@localhost:5432/devpilot_test';
-if (!new URL(E2E_DATABASE_URL).pathname.endsWith('_test')) {
-  throw new Error('E2E tests need a database whose name ends in _test (TEST_DATABASE_URL)');
-}
+const devActor = (actorId) => ({ AUTH_ADAPTER: 'dev', DEV_AUTH_ACTOR_ID: actorId });
 
 /** An API server for one actor, on the shared `_test` database. */
-function apiServer({ name, origin, port, actorId }) {
+function apiServer({ name, origin, port, auth }) {
   return {
     name,
     command: 'pnpm --filter @devpilot/api start',
@@ -46,8 +44,9 @@ function apiServer({ name, origin, port, actorId }) {
       // Every test shares one IP, so the default limits do not fit the suite.
       RATE_LIMIT_MAX: '100000',
       RATE_LIMIT_SEARCH_MAX: '100000',
-      DEV_AUTH_ACTOR_ID: actorId,
-      // A `_test` database (run `pnpm db:reset:test` first); never the development one.
+      // The specs create their Git projects in the temporary folder.
+      PROJECT_ROOTS: tmpdir(),
+      ...auth,
       DATABASE_URL: E2E_DATABASE_URL,
     },
   };
@@ -75,9 +74,11 @@ export default defineConfig({
     },
   ],
   webServer: [
-    apiServer({ name: 'api', origin: API_ORIGIN, port: API_PORT, actorId: '00000000-0000-4000-8000-000000000001' }),
+    apiServer({ name: 'api', origin: API_ORIGIN, port: API_PORT, auth: devActor('00000000-0000-4000-8000-000000000001') }),
     // A new actor on every run: its workspace is empty (first-use.spec.js).
-    apiServer({ name: 'api-empty', origin: EMPTY_API_ORIGIN, port: EMPTY_API_PORT, actorId: randomUUID() }),
+    apiServer({ name: 'api-empty', origin: EMPTY_API_ORIGIN, port: EMPTY_API_PORT, auth: devActor(randomUUID()) }),
+    // The API of a local installation, for the runs of the real worker (runs.spec.js).
+    apiServer({ name: 'api-local', origin: LOCAL_API_ORIGIN, port: LOCAL_API_PORT, auth: { AUTH_ADAPTER: 'local' } }),
     {
       name: 'web',
       // A production build: the smoke test checks what users get, and

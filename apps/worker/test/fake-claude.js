@@ -114,6 +114,18 @@ const SCENARIOS = {
     write(RESULT);
   },
   silent() {},
+  /** For the E2E journey: what it does depends on the request; "wait" works until it is stopped. */
+  journey(options, prompt) {
+    if (prompt.includes('E2E: wait')) return SCENARIOS.hang(options);
+    write(INIT);
+    write(say('Working on <b>it</b>. <img src=x onerror="document.title=1">'));
+    edit();
+    const manifest = path.join(process.cwd(), 'package.json');
+    writeFileSync(manifest, '{ "scripts": { "test": "echo <img src=x>" } }\n');
+    useTool('t3', 'Write', { file_path: manifest });
+    useTool('t4', 'Read', { file_path: path.join(process.cwd(), '.env') }, { isError: true, meta: { refused_by: 'rule' } });
+    write(RESULT);
+  },
 };
 
 export async function runFakeClaude(options) {
@@ -126,5 +138,5 @@ export async function runFakeClaude(options) {
   }
   const prompt = readFileSync(0, 'utf8');
   appendFileSync(options.record, `${JSON.stringify({ args: process.argv.slice(2), env: process.env, cwd: process.cwd(), prompt })}\n`);
-  await SCENARIOS[options.scenario](options);
+  await SCENARIOS[options.scenario](options, prompt);
 }

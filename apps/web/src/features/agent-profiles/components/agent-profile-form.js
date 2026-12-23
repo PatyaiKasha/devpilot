@@ -221,7 +221,7 @@ export function AgentProfileForm({ initialValues, choices, submitLabel, requireC
       <Checkbox
         name="isEnabled"
         label="Enabled"
-        hint="An enabled profile can be selected as a configuration. It does not start or run anything."
+        hint="An enabled profile can be selected for a run. Enabling it does not start anything."
         checked={values.isEnabled}
         disabled={pending}
         onChange={(event) => setField('isEnabled', event.target.checked)}
