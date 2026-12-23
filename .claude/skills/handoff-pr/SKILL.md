@@ -17,6 +17,22 @@ Never merge, never enable or disable auto-merge, and never push to `main`. Never
 
 Before committing, break the code under test on purpose. Flip a condition, drop a validation, or return early. Confirm that the new tests fail, then restore the code (`git checkout -- <file>` or undo the edit). Note which change made which tests fail. If they did not fail, the tests are not testing the change: fix them first.
 
+If a script runs the mutations with a time limit, a timeout must stop the whole process group, not only `npx` or `pnpm`. A mutation can cause an endless loop, and a test worker that is left behind keeps running until Node is out of memory. In Python (Linux and macOS only, Windows has no process groups of this kind):
+
+```python
+import os, signal, subprocess
+
+p = subprocess.Popen(cmd, start_new_session=True, stdout=subprocess.PIPE, text=True)
+try:
+    out, _ = p.communicate(timeout=60)
+except subprocess.TimeoutExpired:
+    try:
+        os.killpg(p.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass  # the group has already exited
+    p.wait()
+```
+
 ## 3. Commit and push
 
 - One conventional commit subject, for example `feat(api): …`. The body says what and why, then `Closes #<N>` and the attribution line.
