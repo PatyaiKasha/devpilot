@@ -1,4 +1,5 @@
 import { isIP } from 'node:net';
+import path from 'node:path';
 
 import { z } from 'zod';
 
@@ -61,6 +62,30 @@ const trustedProxiesSchema = z
     ),
   );
 
+/**
+ * Comma-separated folders that projects may be in (`localPath`, ADR-005);
+ * empty allows none. The root of the file system would allow everything.
+ */
+const projectRootsSchema = z
+  .string()
+  .default('')
+  .transform((value) =>
+    value
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean),
+  )
+  .pipe(
+    z.array(
+      z
+        .string()
+        .refine(
+          (value) => path.isAbsolute(value) && path.resolve(value) !== path.parse(value).root,
+          'must list absolute paths, and never the root of the file system',
+        ),
+    ),
+  );
+
 /** Requests per client IP and minute. */
 const rateLimitSchema = z.coerce.number().int().min(1).max(1_000_000);
 
@@ -100,6 +125,7 @@ const envSchema = z
     TRUST_PROXY: trustedProxiesSchema,
     RATE_LIMIT_MAX: rateLimitSchema.default(300),
     RATE_LIMIT_SEARCH_MAX: rateLimitSchema.default(120),
+    PROJECT_ROOTS: projectRootsSchema,
     DATABASE_URL: z
       .string()
       .trim()
@@ -132,6 +158,7 @@ const envSchema = z
     corsOrigins: env.WEB_ORIGIN,
     trustedProxies: env.TRUST_PROXY,
     rateLimit: Object.freeze({ max: env.RATE_LIMIT_MAX, searchMax: env.RATE_LIMIT_SEARCH_MAX }),
+    projectRoots: Object.freeze(env.PROJECT_ROOTS),
     databaseUrl: env.DATABASE_URL,
     auth: Object.freeze({
       // Production defaults to the Supabase adapter (ADR-002); `local` is only ever chosen explicitly (ADR-003).
@@ -151,6 +178,7 @@ const ENV_KEYS = [
   'TRUST_PROXY',
   'RATE_LIMIT_MAX',
   'RATE_LIMIT_SEARCH_MAX',
+  'PROJECT_ROOTS',
   'DATABASE_URL',
   'DEV_AUTH_ACTOR_ID',
   'AUTH_ADAPTER',

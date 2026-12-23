@@ -10,6 +10,16 @@ export const projectNotFound = () =>
 export const projectAlreadyArchived = () =>
   new ApiError(ERROR_CODES.ALREADY_ARCHIVED, 'The project is archived.');
 
+/**
+ * `localPath` is not a Git working tree in an allowed folder (contract §7.1).
+ * One message for every reason: it must not tell what exists on the disk.
+ */
+export const invalidProjectPath = () =>
+  new ApiError(
+    ERROR_CODES.INVALID_PROJECT_PATH,
+    'The folder must be the top folder of a Git working tree inside a folder that the server allows.',
+  );
+
 /** Restore of an active project (contract §12). */
 export const projectNotArchived = () =>
   new ApiError(ERROR_CODES.NOT_ARCHIVED, 'The project is not archived.');

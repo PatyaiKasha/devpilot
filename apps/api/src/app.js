@@ -76,6 +76,7 @@ export async function buildApp({
     prefix: API_PREFIX,
     authAdapter,
     rateLimit: config.rateLimit,
+    projectRoots: config.projectRoots,
     modules: apiModules,
   });
 

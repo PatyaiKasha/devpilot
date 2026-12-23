@@ -63,11 +63,13 @@ export const fileChangeSchema = z.enum(FILE_CHANGES);
 
 const hasParentSegment = (value) => value.split('/').includes('..');
 
+/** Project `localPath` as returned: the real path of the folder (contract §7.1). */
+export const localPathSchema = z.string().startsWith('/').max(EXECUTION_LIMITS.PATH_MAX);
+
 /**
- * Project `localPath` as sent by a client (contract §21): an absolute path
+ * Project `localPath` as sent by a client (contract §7.1): an absolute path
  * without `..` segments; empty becomes `null` (G-16). The server also checks
- * that it is a Git working tree inside an allowed folder. The Project schemas
- * use it once the field is stored.
+ * that it is a Git working tree inside an allowed folder.
  */
 export const nullableLocalPathInputSchema = z
   .string()

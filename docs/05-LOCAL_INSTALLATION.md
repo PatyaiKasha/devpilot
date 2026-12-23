@@ -104,6 +104,12 @@ Once in a while, check that it works: restore the latest dump from the external 
 
 `.env.production` (gitignored) holds the settings; the comments in `.env.production.example` explain them. `pnpm local:*` reads only this file: DevPilot variables from the shell or from the development `.env` are ignored. After changing `NEXT_PUBLIC_API_BASE_URL`, run `pnpm local:install` again.
 
+**Folders of your projects.** A project can have a local folder: the Git folder in which agents will work once running them is available. DevPilot accepts only folders inside those listed in `PROJECT_ROOTS`; empty means none. Put the narrowest folder that holds your projects there, not your whole home folder, and restart DevPilot:
+
+```
+PROJECT_ROOTS=/path/to/projects
+```
+
 ## Security
 
 - PostgreSQL, the API and the web app listen on `127.0.0.1` only. The API refuses to start without sign-in on any other address or behind a proxy.

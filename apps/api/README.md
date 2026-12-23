@@ -25,6 +25,7 @@ pnpm --filter @devpilot/api openapi [file]  # write the OpenAPI document (defaul
 | `TRUST_PROXY` | empty | Reverse proxies in front of the API whose `X-Forwarded-For` is believed: comma-separated IPs, CIDR ranges (not `/0`), `loopback`, `linklocal` or `uniquelocal`. Empty ignores the header. Behind a proxy this must be set, or all clients share one rate limit; list only the proxies, or a client can fake its address. |
 | `RATE_LIMIT_MAX` | `300` | Requests per client IP and minute to `/api/v1`, except search. |
 | `RATE_LIMIT_SEARCH_MAX` | `120` | Requests per client IP and minute to `GET /api/v1/search`, counted separately. |
+| `PROJECT_ROOTS` | empty | Folders that a project's `localPath` may be in: comma-separated absolute paths, never `/`. Empty allows none, so no project can have a local folder. |
 | `DATABASE_URL` | none | **Required.** `postgresql://` URL of the database. The client connects on the first query. |
 | `AUTH_ADAPTER` | `supabase` in production, else `dev` | `dev`, `supabase` or `local`. Production accepts `supabase`, or `local` when chosen explicitly. |
 | `AUTH_ISSUER_URL` | none | Supabase Auth issuer, `https://<project-ref>.supabase.co/auth/v1` (no trailing slash). Required by the `supabase` adapter; https in production. The JWKS is read from `<issuer>/.well-known/jwks.json`. |

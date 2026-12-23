@@ -15,6 +15,7 @@ import {
   stringArraySchema,
 } from '../common/text.schema.js';
 import { dateTimeSchema } from '../common/timestamp.schema.js';
+import { localPathSchema, nullableLocalPathInputSchema } from '../executions/execution.schema.js';
 
 /** Project field limits (contract §7.1, G-17). */
 export const PROJECT_LIMITS = Object.freeze({
@@ -35,6 +36,7 @@ export const projectSchema = z
     status: projectStatusSchema,
     techStack: stringArraySchema,
     repositoryUrl: httpUrlSchema.nullable(),
+    localPath: localPathSchema.nullable(),
     instructions: z.string().max(PROJECT_LIMITS.INSTRUCTIONS_MAX).nullable(),
     createdAt: dateTimeSchema,
     updatedAt: dateTimeSchema,
@@ -51,6 +53,7 @@ const editableProjectShape = {
   description: nullableTextInputSchema(PROJECT_LIMITS.DESCRIPTION_MAX),
   techStack: stringArrayInputSchema,
   repositoryUrl: nullableHttpUrlInputSchema,
+  localPath: nullableLocalPathInputSchema,
   instructions: nullableTextInputSchema(PROJECT_LIMITS.INSTRUCTIONS_MAX),
 };
 
@@ -60,6 +63,7 @@ export const createProjectInputSchema = z.strictObject({
   description: editableProjectShape.description.default(null),
   techStack: editableProjectShape.techStack.default([]),
   repositoryUrl: editableProjectShape.repositoryUrl.default(null),
+  localPath: editableProjectShape.localPath.default(null),
   instructions: editableProjectShape.instructions.default(null),
 });
 

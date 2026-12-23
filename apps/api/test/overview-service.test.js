@@ -17,6 +17,7 @@ const projectRecord = {
   status: 'active',
   techStack: ['Fastify'],
   repositoryUrl: null,
+  localPath: null,
   instructions: null,
   createdAt: new Date('2026-12-01T10:00:00.000Z'),
   updatedAt: new Date('2026-12-02T10:00:00.000Z'),

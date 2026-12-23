@@ -83,6 +83,8 @@ export function ProjectForm({
         showFieldErrors(fieldErrors);
       } else if (isApiError(error, 'PROJECT_NAME_CONFLICT')) {
         showFieldErrors({ name: ERROR_CODE_MESSAGES.PROJECT_NAME_CONFLICT });
+      } else if (isApiError(error, 'INVALID_PROJECT_PATH')) {
+        showFieldErrors({ localPath: ERROR_CODE_MESSAGES.INVALID_PROJECT_PATH });
       } else {
         setSubmitError(error);
       }
@@ -116,6 +118,13 @@ export function ProjectForm({
         autoComplete="url"
         placeholder="https://github.com/…"
         {...fieldProps('repositoryUrl')}
+      />
+      <Input
+        label="Local folder"
+        autoComplete="off"
+        spellCheck={false}
+        hint="The project’s Git folder on the computer that runs DevPilot. Agents will work in it once running them is available."
+        {...fieldProps('localPath')}
       />
       <Textarea
         label="Instructions"

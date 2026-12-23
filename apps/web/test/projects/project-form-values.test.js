@@ -18,6 +18,7 @@ const project = {
   status: 'active',
   techStack: ['React', 'Node.js'],
   repositoryUrl: 'https://example.com/alpha',
+  localPath: '/work/alpha',
   instructions: 'Use pnpm.',
   createdAt: '2026-12-01T10:00:00.000Z',
   updatedAt: '2026-12-01T10:00:00.000Z',
@@ -27,7 +28,7 @@ const project = {
 describe('validateProjectForm', () => {
   it('returns the normalized create payload (G-16: empty text is null)', () => {
     expect(validateProjectForm(values({ name: '  Alpha ', techStack: ' React, , Node.js,', description: '   ' }))).toEqual({
-      input: { name: 'Alpha', description: null, techStack: ['React', 'Node.js'], repositoryUrl: null, instructions: null },
+      input: { name: 'Alpha', description: null, techStack: ['React', 'Node.js'], repositoryUrl: null, localPath: null, instructions: null },
     });
   });
 
@@ -54,6 +55,17 @@ describe('validateProjectForm', () => {
     expect(validateProjectForm(values({ name: 'A', repositoryUrl: ' http://example.com ' })).input.repositoryUrl).toBe(
       'http://example.com',
     );
+  });
+
+  it('accepts only an absolute local folder without ".."', () => {
+    const message = 'Enter a full path that starts with / and has no “..” parts.';
+    for (const localPath of ['work/alpha', '~/work', '/work/../etc']) {
+      expect(validateProjectForm(values({ name: 'A', localPath })).errors).toEqual({ localPath: message });
+    }
+    expect(validateProjectForm(values({ name: 'A', localPath: `/${'x'.repeat(1024)}` })).errors).toEqual({
+      localPath: 'Use at most 1,024 characters.',
+    });
+    expect(validateProjectForm(values({ name: 'A', localPath: ' /work/alpha ' })).input.localPath).toBe('/work/alpha');
   });
 
   it('rejects duplicate, too long or too many technologies (G-04)', () => {
@@ -96,6 +108,7 @@ describe('projectToFormValues and changedFields', () => {
       description: '',
       techStack: 'React, Node.js',
       repositoryUrl: 'https://example.com/alpha',
+      localPath: '/work/alpha',
       instructions: 'Use pnpm.',
     });
   });
