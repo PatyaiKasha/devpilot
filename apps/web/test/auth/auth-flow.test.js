@@ -3,6 +3,7 @@
 // sign-out, with a fake Supabase client.
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const router = vi.hoisted(() => ({
@@ -18,6 +19,7 @@ vi.mock('next/router', () => ({ useRouter: () => router }));
 
 const { default: App } = await import('../../src/pages/_app.js');
 const { default: SignInPage } = await import('../../src/pages/sign-in.js');
+const { useUnsavedChanges } = await import('../../src/unsaved-changes/unsaved-changes-provider.js');
 
 const sessionFor = (email) => ({ access_token: 'header.payload.signature', user: { email } });
 
@@ -52,6 +54,12 @@ function fakeAuthClient({ session = null } = {}) {
 
 function PrivatePage() {
   return <h1>Private content</h1>;
+}
+
+function FormPage() {
+  const [text, setText] = useState('');
+  useUnsavedChanges(text !== '');
+  return <input aria-label="Notes" value={text} onChange={(event) => setText(event.target.value)} />;
 }
 
 const RETURN_PATH_KEY = 'devpilot.signInReturnPath';
@@ -97,6 +105,24 @@ describe('auth gate', () => {
     expect(client.auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
     await waitFor(() => expect(screen.queryByText('Private content')).toBeNull());
     expect(router.replace).toHaveBeenCalledWith('/sign-in');
+  });
+
+  it('asks before signing out drops unsaved input', async () => {
+    const client = fakeAuthClient({ session: sessionFor('me@example.com') });
+    render(<App Component={FormPage} pageProps={{}} authClient={client} />);
+    const field = await screen.findByLabelText('Notes');
+    await userEvent.type(field, 'Typed');
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(client.auth.signOut).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Notes').value).toBe('Typed');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+    expect(client.auth.signOut).toHaveBeenCalledOnce();
+    await waitFor(() => expect(screen.queryByLabelText('Notes')).toBeNull());
+    expect(router.replace).toHaveBeenCalledWith('/sign-in');
+    expect(screen.queryByRole('dialog', { name: 'Discard changes?' })).toBeNull();
   });
 
   it('leaves the app as is when the session ends elsewhere (401, expiry)', async () => {
