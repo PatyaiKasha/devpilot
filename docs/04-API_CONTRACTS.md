@@ -1,6 +1,6 @@
 # DevPilot — API Contracts
 
-**Version:** 1.2.0  
+**Version:** 1.3.0  
 **Status:** Proposed MVP contract baseline (authoritative)  
 **Date:** 23 December 2026  
 **Related documents:** `BACKEND_ARCHITECTURE.md`, `MVP_IMPLEMENTATION_PLAN.md`
@@ -31,12 +31,11 @@ Any contract change must update this document, shared schemas, backend implement
 - Knowledge: global and project-scoped Markdown documents.
 - Overview: read-only dashboard aggregation.
 - Search: search supported persisted records.
+- Agent Executions (after the MVP, ADR-005): queue, read and cancel runs. The worker that runs them is not implemented yet.
 
 ### Explicitly excluded
 
-No agent execution, AI provider inference calls, workflow engine, execution sessions, IDE control/telemetry, GitHub synchronization, live pricing synchronization, Worker, Redis/BullMQ, SSE/WebSockets, multi-user collaboration, or enterprise permissions.
-
-Agent executions are accepted as the first step after the MVP and described in §21. They stay excluded until their endpoints are implemented.
+No AI provider inference calls, workflow engine, execution sessions, IDE control/telemetry, GitHub synchronization, live pricing synchronization, Redis/BullMQ, SSE/WebSockets, multi-user collaboration, or enterprise permissions.
 
 Do not create placeholder endpoints that simulate success for deferred capabilities. AI Tools, AI Models, AI Providers, and Agent Profiles are configuration/reference data only. An enabled agent profile is not a running agent.
 
@@ -230,6 +229,14 @@ Tool registry state is `isEnabled: boolean`; this does not indicate a live integ
 
 `KnowledgeScope` is derived from `projectId`: `global` when null, `project` when it contains a project ID. Do not store both as independent mutable values.
 
+### Agent execution enums
+
+- **ExecutionStatus:** `queued`, `starting`, `running`, `completed`, `failed`, `cancelled`. The last three are final.
+- **ExecutionAdapter:** `claude_code`.
+- **ExecutionFailureCode:** see §7.8.
+- **ExecutionTool:** `read`, `search`, `edit`, `write`, `other`.
+- **FileChange:** `added`, `modified`, `deleted`.
+
 AI model capabilities and agent capabilities are string tags in v1. They are metadata, not proof of live support.
 
 ## 7. Resource DTOs
@@ -269,7 +276,7 @@ These are public API representations, not database schemas.
 
 Create requires `name`; other fields are optional and default to null or an empty array. An empty or whitespace-only `description`, `repositoryUrl`, `localPath` or `instructions` is stored as null (G-16). Update accepts a partial create payload. Status and lifecycle timestamps are read-only. `archivedAt` is set exactly when `status` is `archived`.
 
-`localPath` is the folder in which agents will work (§21, ADR-005). The server accepts it only when it is the top folder of a Git working tree and lies in a folder that the server configuration allows, after resolving symbolic links; the resolved path is stored and returned. Otherwise the answer is `422 INVALID_PROJECT_PATH`, which does not say whether the path exists. With no allowed folder configured, every path is refused. The folder is checked when it is saved, not when the project is read.
+`localPath` is the folder in which agents will work (§8.10, ADR-005). The server accepts it only when it is the top folder of a Git working tree and lies in a folder that the server configuration allows, after resolving symbolic links; the resolved path is stored and returned. Otherwise the answer is `422 INVALID_PROJECT_PATH`, which does not say whether the path exists. With no allowed folder configured, every path is refused. The folder is checked when it is saved, not when the project is read.
 
 ### 7.2 Task
 
@@ -404,6 +411,77 @@ Null price means unknown/not supplied, never zero. Pricing is user-maintained me
 ```
 
 `projectId` string/null; `scope` derived; `title` required 1–200 chars; `category` required KnowledgeCategory; `content` required max 100,000 chars; `tags` default `[]`; timestamps UTC; `archivedAt` nullable. Markdown is stored as source text and safely sanitized when rendered. Client must not submit `scope` independently.
+
+### 7.8 Agent Execution
+
+An execution is one run of an agent profile on one project (ADR-005, D-016). The agent reads, searches, edits and writes files in the project folder. It cannot run commands.
+
+```json
+{
+  "id": "exe_01J...",
+  "agentProfileId": "agent_01J...",
+  "agentProfileName": "Code Reviewer",
+  "projectId": "prj_01J...",
+  "projectName": "DevPilot",
+  "taskId": null,
+  "adapter": "claude_code",
+  "model": "claude-example",
+  "status": "completed",
+  "prompt": "Fix the typos in the README.",
+  "timeoutSeconds": 900,
+  "result": "Fixed three typos.",
+  "changedFiles": [{ "path": "README.md", "change": "modified" }],
+  "failure": null,
+  "cancelRequestedAt": null,
+  "startedAt": "2026-12-23T10:01:00.000Z",
+  "finishedAt": "2026-12-23T10:02:00.000Z",
+  "createdAt": "2026-12-23T10:00:00.000Z",
+  "updatedAt": "2026-12-23T10:02:00.000Z"
+}
+```
+
+| Field | Type | Rules |
+|---|---|---|
+| `agentProfileName`, `projectName` | string | Copies made at creation; later edits do not change them |
+| `taskId` | string/null | An active task of the same project, or a global task |
+| `model` | string/null | The model the CLI reported; null until it is known |
+| `prompt` | string | Required, trimmed, 1–20,000 chars |
+| `timeoutSeconds` | integer | 60–3,600, default 900. Counted from `startedAt` |
+| `result` | string/null | The agent's last message, max 100,000 chars |
+| `changedFiles` | array | Max 1,000 items; paths are relative to the project folder. Also filled in for failed and cancelled executions |
+| `failure` | object/null | `code`, `message` (max 500 chars) and `retryAt`. Set exactly when `status` is `failed` |
+| `cancelRequestedAt` | datetime/null | Always set when `status` is `cancelled` |
+| `startedAt` | datetime/null | When the worker took the execution; null while `queued` |
+| `finishedAt` | datetime/null | Set exactly when the status is final |
+
+Lists return the same object without `prompt`, `timeoutSeconds`, `result` and `changedFiles`. The project folder, the snapshot of the agent's input, account details and cost estimates are never returned.
+
+| Failure code | Meaning |
+|---|---|
+| `cli_unavailable` | The CLI is missing, too old or did not start |
+| `not_signed_in` | The CLI is not signed in |
+| `vendor_key_in_use` | The CLI would use an API key instead of the subscription |
+| `plan_limit_reached` | The plan limit was reached; `retryAt` holds the reset time when known |
+| `project_path_unavailable` | The project folder is missing or no longer allowed |
+| `working_tree_not_clean` | The folder has uncommitted changes |
+| `timed_out` | The time limit was reached |
+| `worker_stopped` | The worker stopped during the run |
+| `agent_failed` | Any other failure of the agent |
+
+These are values of a stored execution, not HTTP errors: reading a failed execution returns `200`.
+
+#### Execution events
+
+An event is one visible step: `sequence` (integer from 1, ascending, gaps allowed), `type`, `createdAt`, and the fields of its type.
+
+| `type` | Fields |
+|---|---|
+| `status_changed` | `status` |
+| `message` | `text`: what the agent wrote, 1–20,000 chars |
+| `tool_used` | `tool`, `path`, `succeeded` |
+| `action_denied` | `tool`, `path` |
+
+`path` is relative to the project folder, and null when there is no single path or it is outside the project. File contents, raw CLI output and the model's thinking are never stored or returned as events.
 
 ## 8. Endpoint inventory and behavior
 
@@ -555,6 +633,29 @@ Response:
 
 Search result fields: `type`, `id`, `title`, nullable `excerpt`, frontend `url`, and `updatedAt`. Enforce normal access/archive visibility rules. Never return secrets, full private instructions, or entire document bodies as excerpts. Query parsing, result limits and `url` paths: G-21 (§19).
 
+### 8.10 Agent Executions
+
+> The API keeps the records and the queue. The worker that runs them is not implemented yet: until then a queued execution stays `queued`, and the web application does not offer executions.
+
+| Method and path | Request | Success |
+|---|---|---|
+| `GET /executions` | Query: pagination, `projectId`, `agentProfileId`, `taskId`, `status`, `sortBy=createdAt\|updatedAt` (default `createdAt`), `sortOrder` | 200 paginated Execution without long fields |
+| `POST /executions` | `agentProfileId`, `projectId`, `prompt`; optional `taskId`, `timeoutSeconds` | 201 Execution, `queued` |
+| `GET /executions/:executionId` | Path ID | 200 Execution |
+| `GET /executions/:executionId/events` | Query: `after` (default 0), `limit` 1–200 (default 100) | 200 `{ status, events, nextAfter, hasMore }` |
+| `GET /executions/:executionId/diff` | Path ID | 200 `{ diff, truncated }` |
+| `POST /executions/:executionId/cancel` | No body | 200 Execution |
+
+- **Create.** The profile must be enabled (`422 AGENT_PROFILE_DISABLED`). The project must be active (`422 PROJECT_ARCHIVED`) and have a folder (`422 PROJECT_PATH_REQUIRED`). Unknown references return `422 INVALID_REFERENCE`, and so do an archived task and a task of another project; `details[]` has one entry per bad reference, with the code `not_found`, `archived` or `other_project`. The Git working tree is checked when the run starts, because the execution may wait in the queue.
+- **Profile links.** `projectIds` of a profile does not limit where it can run. Its preferred tool and model are not applied in this version: the adapter is Claude Code with the model chosen by the CLI.
+- **Input.** The agent receives the state of the profile, project, linked knowledge documents and task at creation; later edits do not change a waiting execution. Archived documents are left out.
+- **Filters.** An unknown `projectId` returns `404 PROJECT_NOT_FOUND`, as for Tasks and Knowledge. An unknown `agentProfileId` or `taskId` matches nothing.
+- **Order.** Executions run one at a time, oldest first.
+- **Cancel.** A queued execution is cancelled at once. For a started one, `cancelRequestedAt` is set and the status changes when the process has stopped. Repeating the request before that returns the same execution. A finished execution returns `409 EXECUTION_FINISHED`.
+- **Events.** The client sends the last `nextAfter` as `after`. It asks again at once while `hasMore` is true, and stops when the status is final and `hasMore` is false.
+- **Diff.** A unified diff against the commit the run started from, taken when the run ended, at most 500,000 characters. Empty while the execution is not finished.
+- Executions cannot be edited or deleted in this version.
+
 ## 9. Validation and PATCH semantics
 
 - Trim user-facing strings before validation and persistence.
@@ -585,14 +686,14 @@ Search result fields: `type`, `id`, `title`, nullable `excerpt`, frontend `url`,
 | `NOT_ARCHIVED` | 409 | Resource is not archived |
 | `CONFLICT` | 409 | General state/uniqueness conflict |
 | `PROJECT_NAME_CONFLICT` | 409 | Only if project-name uniqueness is adopted |
-| `EXECUTION_FINISHED` | 409 | The execution has already finished (§21) |
+| `EXECUTION_FINISHED` | 409 | The execution has already finished (§8.10) |
 | `INVALID_REFERENCE` | 422 | Referenced record invalid |
 | `PROJECT_ARCHIVED` | 422 | Operation requires active project |
 | `INVALID_STATUS_TRANSITION` | 422 | Task transition not allowed |
 | `INVALID_MODEL_METADATA` | 422 | Model metadata violates domain rules |
 | `INVALID_PROJECT_PATH` | 422 | `localPath` is not a Git working tree in an allowed folder (§7.1) |
-| `PROJECT_PATH_REQUIRED` | 422 | The project has no `localPath` (§21) |
-| `AGENT_PROFILE_DISABLED` | 422 | The agent profile is not enabled (§21) |
+| `PROJECT_PATH_REQUIRED` | 422 | The project has no `localPath` (§8.10) |
+| `AGENT_PROFILE_DISABLED` | 422 | The agent profile is not enabled (§8.10) |
 | `RATE_LIMITED` | 429 | Rate limit exceeded |
 | `INTERNAL_ERROR` | 500 | Unexpected server failure |
 
@@ -654,6 +755,7 @@ packages/contracts/
     ├── knowledge/knowledge.schema.js
     ├── overview/overview.schema.js
     ├── search/search.schema.js
+    ├── executions/execution.schema.js
     └── index.js
 ```
 
@@ -803,109 +905,8 @@ G-01…G-15 were accepted by the project owner on 13 December 2026 (GitHub issue
 | 1.0.9 | 2026-12-22 | Clarification, no schema change: a local installation runs without `Authorization` and answers `403 FORBIDDEN` to foreign `Host` and `Origin` values (§3 headers, §11), as accepted by the owner in ADR-003 (D-014) and implemented in issue #56. |
 | 1.1.0 | 2026-12-23 | Additive: agent executions (§21, not implemented yet) and four error codes (§10), accepted by the owner in issue #162 (ADR-005, D-016). No change to existing fields or endpoints. |
 | 1.2.0 | 2026-12-23 | Additive: Project `localPath` (§7.1) is implemented, as accepted in ADR-005 (D-016). Existing projects return `null`. Issue #168. |
+| 1.3.0 | 2026-12-23 | Additive: the agent execution endpoints are implemented, as accepted in ADR-005 (D-016); §21 moved to §6, §7.8 and §8.10. New there: the `details[]` codes of `INVALID_REFERENCE`, the treatment of unknown filter IDs, and that archived documents are not part of the agent's input. The worker is not implemented yet. Issue #174. |
 
-## 21. Agent executions (accepted, not implemented)
+## 21. Agent executions (moved)
 
-> **Status:** accepted in ADR-005 (D-016, issue #162). The shared schemas exist in `packages/contracts/src/executions`; no execution endpoint exists yet; the project folder does (§7.1). When the API implements them, the DTOs move to §7 and the endpoints to §8 in the same change.
-
-An execution is one run of an agent profile on one project. The agent reads, searches, edits and writes files in the project folder. It cannot run commands.
-
-### Project `localPath`
-
-The agent works in the project's `localPath` (§7.1).
-
-### Enums
-
-- **ExecutionStatus:** `queued`, `starting`, `running`, `completed`, `failed`, `cancelled`. The last three are final.
-- **ExecutionAdapter:** `claude_code`.
-- **ExecutionFailureCode:** see below.
-- **ExecutionTool:** `read`, `search`, `edit`, `write`, `other`.
-- **FileChange:** `added`, `modified`, `deleted`.
-
-### Execution
-
-```json
-{
-  "id": "exe_01J...",
-  "agentProfileId": "agent_01J...",
-  "agentProfileName": "Code Reviewer",
-  "projectId": "prj_01J...",
-  "projectName": "DevPilot",
-  "taskId": null,
-  "adapter": "claude_code",
-  "model": "claude-example",
-  "status": "completed",
-  "prompt": "Fix the typos in the README.",
-  "timeoutSeconds": 900,
-  "result": "Fixed three typos.",
-  "changedFiles": [{ "path": "README.md", "change": "modified" }],
-  "failure": null,
-  "cancelRequestedAt": null,
-  "startedAt": "2026-12-23T10:01:00.000Z",
-  "finishedAt": "2026-12-23T10:02:00.000Z",
-  "createdAt": "2026-12-23T10:00:00.000Z",
-  "updatedAt": "2026-12-23T10:02:00.000Z"
-}
-```
-
-| Field | Type | Rules |
-|---|---|---|
-| `agentProfileName`, `projectName` | string | Copies made at creation; later edits do not change them |
-| `taskId` | string/null | An active task of the same project, or a global task |
-| `model` | string/null | The model the CLI reported; null until it is known |
-| `prompt` | string | Required, trimmed, 1–20,000 chars |
-| `timeoutSeconds` | integer | 60–3,600, default 900. Counted from `startedAt` |
-| `result` | string/null | The agent's last message, max 100,000 chars |
-| `changedFiles` | array | Max 1,000 items; paths are relative to the project folder. Also filled in for failed and cancelled executions |
-| `failure` | object/null | `code`, `message` (max 500 chars) and `retryAt`. Set exactly when `status` is `failed` |
-| `cancelRequestedAt` | datetime/null | Always set when `status` is `cancelled` |
-| `startedAt` | datetime/null | When the worker took the execution; null while `queued` |
-| `finishedAt` | datetime/null | Set exactly when the status is final |
-
-Lists return the same object without `prompt`, `timeoutSeconds`, `result` and `changedFiles`. The project folder, the snapshot of the agent's input, account details and cost estimates are never returned.
-
-| Failure code | Meaning |
-|---|---|
-| `cli_unavailable` | The CLI is missing, too old or did not start |
-| `not_signed_in` | The CLI is not signed in |
-| `vendor_key_in_use` | The CLI would use an API key instead of the subscription |
-| `plan_limit_reached` | The plan limit was reached; `retryAt` holds the reset time when known |
-| `project_path_unavailable` | The project folder is missing or no longer allowed |
-| `working_tree_not_clean` | The folder has uncommitted changes |
-| `timed_out` | The time limit was reached |
-| `worker_stopped` | The worker stopped during the run |
-| `agent_failed` | Any other failure of the agent |
-
-These are values of a stored execution, not HTTP errors: reading a failed execution returns `200`.
-
-### Events
-
-An event is one visible step: `sequence` (integer from 1, ascending, gaps allowed), `type`, `createdAt`, and the fields of its type.
-
-| `type` | Fields |
-|---|---|
-| `status_changed` | `status` |
-| `message` | `text`: what the agent wrote, 1–20,000 chars |
-| `tool_used` | `tool`, `path`, `succeeded` |
-| `action_denied` | `tool`, `path` |
-
-`path` is relative to the project folder, and null when there is no single path or it is outside the project. File contents, raw CLI output and the model's thinking are never stored or returned as events.
-
-### Endpoints
-
-| Method and path | Request | Success |
-|---|---|---|
-| `GET /executions` | Query: pagination, `projectId`, `agentProfileId`, `taskId`, `status`, `sortBy=createdAt\|updatedAt` (default `createdAt`), `sortOrder` | 200 paginated Execution without long fields |
-| `POST /executions` | `agentProfileId`, `projectId`, `prompt`; optional `taskId`, `timeoutSeconds` | 201 Execution, `queued` |
-| `GET /executions/:executionId` | Path ID | 200 Execution |
-| `GET /executions/:executionId/events` | Query: `after` (default 0), `limit` 1–200 (default 100) | 200 `{ status, events, nextAfter, hasMore }` |
-| `GET /executions/:executionId/diff` | Path ID | 200 `{ diff, truncated }` |
-| `POST /executions/:executionId/cancel` | No body | 200 Execution |
-
-- **Create.** The profile must be enabled (`422 AGENT_PROFILE_DISABLED`). The project must be active (`422 PROJECT_ARCHIVED`) and have a folder (`422 PROJECT_PATH_REQUIRED`). Unknown references return `422 INVALID_REFERENCE`. The Git working tree is checked when the run starts, because the execution may wait in the queue.
-- **Profile links.** `projectIds` of a profile does not limit where it can run. Its preferred tool and model are not applied in this version: the adapter is Claude Code with the model chosen by the CLI.
-- **Order.** Executions run one at a time, oldest first.
-- **Cancel.** A queued execution is cancelled at once. For a started one, `cancelRequestedAt` is set and the status changes when the process has stopped. Repeating the request before that returns the same execution. A finished execution returns `409 EXECUTION_FINISHED`.
-- **Events.** The client sends the last `nextAfter` as `after`. It asks again at once while `hasMore` is true, and stops when the status is final and `hasMore` is false.
-- **Diff.** A unified diff against the commit the run started from, taken when the run ended, at most 500,000 characters. Empty while the execution is not finished.
-- Executions cannot be edited or deleted in this version.
+Agent executions are described in §6 (enums), §7.8 (DTO and events) and §8.10 (endpoints). `localPath` is described in §7.1. This section stays because other documents refer to it.

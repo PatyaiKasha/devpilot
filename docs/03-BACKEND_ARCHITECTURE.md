@@ -824,7 +824,7 @@ details are implementation tasks.
   status           VARCHAR(16)    `active` \| `archived`; default `active`
   tech_stack       TEXT[]         Default `{}`
   repository_url   TEXT           Nullable, HTTP(S), max 2,048 (validated)
-  local_path       TEXT           Nullable, folder for agent executions (contract §21)
+  local_path       TEXT           Nullable, folder for agent executions (contract §7.8)
   instructions     TEXT           Nullable, max 20,000 (validated)
   created_at       TIMESTAMPTZ    Required
   updated_at       TIMESTAMPTZ    Required
@@ -985,7 +985,11 @@ mapper.
   updated_at            TIMESTAMPTZ    Required
 
 The table is also the queue: the worker takes the oldest `queued` row.
-`CHECK` constraints enforce the lifecycle rules of contract §21.
+The API creates rows, reads them and handles cancel requests; it locks the
+row (`FOR UPDATE`) before a cancel, and the worker must do the same before
+it changes a status. `input_snapshot` is `{ version, profile, project,
+knowledgeDocuments, task }`, written by the API at creation.
+`CHECK` constraints enforce the lifecycle rules of contract §7.8.
 
 #### `execution_events` (post-MVP, ADR-005)
 

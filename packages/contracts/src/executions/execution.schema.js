@@ -7,7 +7,7 @@ import { queryIntSchema, sortQueryShape } from '../common/query.schema.js';
 import { requiredTextInputSchema } from '../common/text.schema.js';
 import { dateTimeSchema } from '../common/timestamp.schema.js';
 
-/** Agent Execution limits (contract §21). */
+/** Agent Execution limits (contract §7.8). */
 export const EXECUTION_LIMITS = Object.freeze({
   PROMPT_MAX: 20_000,
   RESULT_MAX: 100_000,
@@ -23,7 +23,7 @@ export const EXECUTION_LIMITS = Object.freeze({
   EVENTS_PAGE_MAX: 200,
 });
 
-/** Lifecycle of an execution, in order; the last three are final (contract §21). */
+/** Lifecycle of an execution, in order; the last three are final (contract §7.8). */
 export const EXECUTION_STATUSES = Object.freeze(['queued', 'starting', 'running', 'completed', 'failed', 'cancelled']);
 export const executionStatusSchema = z.enum(EXECUTION_STATUSES);
 
@@ -38,7 +38,7 @@ export const EXECUTION_ADAPTERS = Object.freeze(['claude_code']);
 export const executionAdapterSchema = z.enum(EXECUTION_ADAPTERS);
 
 /**
- * Why an execution failed (contract §21). Not an HTTP error code: the request
+ * Why an execution failed (contract §7.8). Not an HTTP error code: the request
  * that reads a failed execution succeeds.
  */
 export const EXECUTION_FAILURE_CODES = Object.freeze([
@@ -122,7 +122,7 @@ const executionSummaryShape = {
   updatedAt: dateTimeSchema,
 };
 
-/** Rules that tie the status to the other fields (contract §21). */
+/** Rules that tie the status to the other fields (contract §7.8). */
 function checkLifecycle(execution, context) {
   const { status, startedAt, finishedAt, failure, cancelRequestedAt } = execution;
   const issue = (field, message) => context.addIssue({ code: 'custom', path: [field], message });
@@ -148,7 +148,7 @@ function checkLifecycle(execution, context) {
 export const executionSummarySchema = z.strictObject(executionSummaryShape).superRefine(checkLifecycle);
 
 /**
- * Agent Execution DTO (contract §21): one run of an agent profile on a
+ * Agent Execution DTO (contract §7.8): one run of an agent profile on a
  * project. The names are copies made at creation, so later edits of the
  * profile or project do not change them.
  */
@@ -162,7 +162,7 @@ export const executionSchema = z
   })
   .superRefine(checkLifecycle);
 
-/** `POST /executions` body (contract §21). The service checks every reference. */
+/** `POST /executions` body (contract §8.10). The service checks every reference. */
 export const createExecutionInputSchema = z.strictObject({
   agentProfileId: idSchema,
   projectId: idSchema,
@@ -178,7 +178,7 @@ export const createExecutionInputSchema = z.strictObject({
 
 export const EXECUTION_SORT_FIELDS = Object.freeze(['createdAt', 'updatedAt']);
 
-/** `GET /executions` query (contract §21): newest first. */
+/** `GET /executions` query (contract §8.10): newest first. */
 export const listExecutionsQuerySchema = z.strictObject({
   ...paginationQueryShape,
   projectId: idSchema.optional(),
@@ -203,7 +203,7 @@ const eventShape = (type, shape) =>
 const eventPathSchema = projectRelativePathSchema.nullable();
 
 /**
- * One visible step of an execution (contract §21), in DevPilot's own terms:
+ * One visible step of an execution (contract §7.8), in DevPilot's own terms:
  * raw CLI events, file contents and the model's thinking are never included.
  */
 export const executionEventSchema = z.discriminatedUnion('type', [

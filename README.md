@@ -138,7 +138,7 @@ Details: [`packages/database/README.md`](packages/database/README.md).
 
 ## MVP boundary
 
-Not in the MVP, and never shown as working: AI provider calls, agent execution, workflow engine, execution sessions, IDE control or telemetry, GitHub sync, live pricing, Worker/Redis/BullMQ, SSE/WebSockets, multi-user collaboration. An enabled agent profile is saved configuration, not a running agent.
+Not in the MVP, and never shown as working: AI provider calls, running agents, workflow engine, execution sessions, IDE control or telemetry, GitHub sync, live pricing, Worker/Redis/BullMQ, SSE/WebSockets, multi-user collaboration. An enabled agent profile is saved configuration, not a running agent. After the MVP, the API can queue agent executions (contract §8.10), but nothing runs them yet and the web application does not show them.
 
 ## License
 
