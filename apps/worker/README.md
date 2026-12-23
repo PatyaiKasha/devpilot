@@ -2,14 +2,15 @@
 
 Runs queued agent executions with Claude Code, one at a time (contract §7.8 and §8.10, ADR-004, ADR-005). The API writes `queued` rows; this separate process takes them, so restarting the API does not stop a run.
 
-> **Read the changes before you run anything in the project.** The security review that ADR-005 requires, with the remaining risks, is in [`docs/research/worker-security-review.md`](../../docs/research/worker-security-review.md) (issue #178). Neither `pnpm dev` nor `pnpm local:start` starts the worker, and the web application does not offer executions yet.
+> **Read the changes before you run anything in the project.** The security review that ADR-005 requires, with the remaining risks, is in [`docs/research/worker-security-review.md`](../../docs/research/worker-security-review.md) (issue #178). `pnpm local:start` starts the worker, `pnpm dev` does not. The web application does not offer executions yet.
 
 ## Run
 
 Needs Linux (it finds processes through `/proc`) with `setpriv` from util-linux, Git 2.41 or newer, and Claude Code 2.1.355 or newer, signed in with a Claude subscription.
 
 ```bash
-pnpm --filter @devpilot/worker start   # reads the root .env; stop with Ctrl+C
+pnpm local:start                       # the installed DevPilot, with .env.production
+pnpm --filter @devpilot/worker start   # development: reads the root .env; stop with Ctrl+C
 ```
 
 | Variable | Default | Meaning |

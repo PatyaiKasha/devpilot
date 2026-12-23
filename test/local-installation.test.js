@@ -1,16 +1,17 @@
 // The scripts of the local installation (scripts/local/). Containers are
 // replaced by a fake `run`, so nothing here touches a real database.
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeSync } from 'node:fs';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseEnv } from 'node:util';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ENV_TEMPLATE, InstallError, installationEnv, parseSettings, setEnvValue } from '../scripts/local/config.js';
 import { assertNotRunning, isHealthy, waitUntilHealthy } from '../scripts/local/health.js';
 import { backupDatabase, detectEngine, ensureDatabase, startPostgres } from '../scripts/local/postgres.js';
+import { installationProcesses, startProcess, stopProcess, watchProcesses } from '../scripts/local/processes.js';
 
 const TEMPLATE = parseEnv(readFileSync(ENV_TEMPLATE, 'utf8'));
 const settingsWith = (overrides = {}) => parseSettings({ ...TEMPLATE, ...overrides }, { home: '/home/someone' });
@@ -177,5 +178,58 @@ describe('health', () => {
 
   it('refuses to start while the port is in use', async () => {
     await expect(assertNotRunning({ apiPort: server.address().port })).rejects.toThrow(/in use/);
+  });
+});
+
+describe('processes', () => {
+  let logsDir;
+  let started;
+  beforeEach(() => {
+    logsDir = mkdtempSync(path.join(tmpdir(), 'devpilot-logs-'));
+    started = [];
+  });
+  afterEach(async () => {
+    for (const { child } of started) child.kill('SIGKILL');
+    await Promise.all(started.map(({ exited }) => exited));
+    rmSync(logsDir, { recursive: true, force: true });
+  });
+
+  function start(code, spec = {}) {
+    const args = ['-e', code];
+    const item = startProcess({ name: 'x', args, cwd: logsDir, required: true, stopTimeoutMs: 10_000, ...spec }, { env: process.env, logsDir });
+    started.push(item);
+    return item;
+  }
+  const FOREVER = 'setInterval(() => {}, 1000)';
+
+  it('are the API, the web app and, on Linux only, the worker, which DevPilot can do without', () => {
+    const list = (platform) => installationProcesses(platform).map(({ name, required }) => [name, required]);
+    expect(list('linux')).toEqual([['api', true], ['web', true], ['worker', false]]);
+    expect(list('darwin')).toEqual([['api', true], ['web', true]]);
+    for (const { cwd, args } of installationProcesses('linux')) expect(existsSync(path.join(cwd, args[0]))).toBe(true);
+  });
+
+  it('go on when the worker ends, and report it; a required one ends the wait', async () => {
+    const optional = [];
+    const api = start(FOREVER, { name: 'api' });
+    const worker = start('process.exitCode = 1', { name: 'worker', required: false });
+    const first = watchProcesses([api, worker], (item) => optional.push(item.name));
+    let ended = null;
+    first.then((item) => (ended = item.name));
+    await worker.exited;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(optional).toEqual(['worker']);
+    expect(ended).toBe(null);
+    api.child.kill('SIGKILL');
+    expect((await first).name).toBe('api');
+  });
+
+  it('get time to stop, and are killed when they do not', async () => {
+    const good = start(`process.on('SIGTERM', () => setTimeout(() => { console.log('bye'); process.exit(0); }, 100)); console.log('up'); ${FOREVER}`);
+    const bad = start(`process.on('SIGTERM', () => {}); console.log('up'); ${FOREVER}`, { name: 'bad', stopTimeoutMs: 200 });
+    await vi.waitFor(() => { for (const { logFile } of [good, bad]) expect(readFileSync(logFile, 'utf8')).toBe('up\n'); }, 5000);
+    await Promise.all([stopProcess(good), stopProcess(bad)]);
+    expect(readFileSync(good.logFile, 'utf8')).toBe('up\nbye\n');
+    expect(bad.child.signalCode).toBe('SIGKILL');
   });
 });

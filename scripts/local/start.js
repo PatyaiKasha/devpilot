@@ -1,49 +1,18 @@
-// `pnpm local:start`: runs PostgreSQL, the API and the web app as production
-// builds until Ctrl+C. PostgreSQL keeps running afterwards (stop it with
+// `pnpm local:start`: runs PostgreSQL, the API, the web app and the
+// worker until Ctrl+C. PostgreSQL keeps running afterwards (stop it with
 // `<docker|podman> compose stop`).
-import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, openSync, closeSync, renameSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 
 import { backUp, BACKUP_CHECK_MS, BACKUP_INTERVAL_MS } from './backups.js';
-import { InstallError, installationEnv, loadSettings, ROOT, WEB_DIST_DIR, WEB_PORT, WEB_URL } from './config.js';
+import { InstallError, installationEnv, loadSettings, ROOT, WEB_DIST_DIR, WEB_URL } from './config.js';
 import { assertNotRunning, healthChecks, waitUntilHealthy } from './health.js';
 import { hasCurrentMigrations } from './migrations.js';
 import { startPostgres } from './postgres.js';
+import { installationProcesses, startProcess, stopProcess, watchProcesses } from './processes.js';
 import { main } from './run.js';
 
 const WEB_DIR = path.join(ROOT, 'apps/web');
-/** Longer than the API's own shutdown limit (10 s). */
-const STOP_TIMEOUT_MS = 12_000;
-
-/** Opens an empty `<name>.log`, keeping the log of the previous run as `<name>.previous.log`. */
-function openLog(logsDir, name) {
-  const file = path.join(logsDir, `${name}.log`);
-  try {
-    renameSync(file, path.join(logsDir, `${name}.previous.log`));
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error; // the first run has no log yet
-  }
-  return { file, fd: openSync(file, 'a', 0o600) };
-}
-
-function startProcess(name, args, { cwd, env, logsDir }) {
-  const log = openLog(logsDir, name);
-  const child = spawn(process.execPath, args, { cwd, env, stdio: ['ignore', log.fd, log.fd] });
-  closeSync(log.fd);
-  const exited = new Promise((resolve) => {
-    child.once('exit', resolve);
-    child.once('error', resolve);
-  });
-  return { name, child, exited, logFile: log.file };
-}
-
-async function stopProcess({ child, exited }) {
-  child.kill('SIGTERM');
-  const timer = setTimeout(() => child.kill('SIGKILL'), STOP_TIMEOUT_MS);
-  await exited;
-  clearTimeout(timer);
-}
 
 /** Backs up and prints the result. The hourly checks repeat a warning only when it changes. */
 function createBackupReporter(settings) {
@@ -79,16 +48,15 @@ await main(async () => {
   // `on`, not `once`: Ctrl+C may arrive twice, from the terminal and from pnpm.
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => stopping.abort());
 
-  const processes = [
-    startProcess('api', ['src/server.js'], { cwd: path.join(ROOT, 'apps/api'), env, logsDir }),
-    startProcess(
-      'web',
-      ['node_modules/next/dist/bin/next', 'start', '--hostname', '127.0.0.1', '--port', String(WEB_PORT)],
-      { cwd: WEB_DIR, env, logsDir },
-    ),
-  ];
+  const processes = installationProcesses().map((spec) => startProcess(spec, { env, logsDir }));
+  if (!processes.some(({ name }) => name === 'worker')) {
+    console.warn('\nWARNING: Agents cannot run on this computer: the worker needs Linux.');
+  }
   const stopRequested = new Promise((resolve) => stopping.signal.addEventListener('abort', () => resolve(null)));
-  const firstExit = Promise.race(processes.map((item) => item.exited.then(() => item)));
+  const firstExit = watchProcesses(processes, ({ name, logFile }) => {
+    if (stopping.signal.aborted) return;
+    console.warn(`\nWARNING: The ${name} stopped, so queued agent executions wait. Restart DevPilot to start it again. See ${logFile}`);
+  });
   const ended = Promise.race([stopRequested, firstExit]);
 
   // A check every hour rather than one 24-hour timer, which would stand still while the computer sleeps.
