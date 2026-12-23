@@ -19,3 +19,4 @@ export * from './ai-models/ai-model.schema.js';
 export * from './knowledge/knowledge.schema.js';
 export * from './agent-profiles/agent-profile.schema.js';
 export * from './search/search.schema.js';
+export * from './executions/execution.schema.js';

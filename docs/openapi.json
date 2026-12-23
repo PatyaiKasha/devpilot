@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "DevPilot API",
-    "version": "1.0.9",
+    "version": "1.1.0",
     "description": "Generated from the shared Zod schemas (@devpilot/contracts). The authoritative contract is docs/04-API_CONTRACTS.md. A local installation needs no token and answers 403 FORBIDDEN to a foreign Host or Origin (contract §11)."
   },
   "components": {
@@ -39,10 +39,14 @@
                         "NOT_ARCHIVED",
                         "CONFLICT",
                         "PROJECT_NAME_CONFLICT",
+                        "EXECUTION_FINISHED",
                         "INVALID_REFERENCE",
                         "PROJECT_ARCHIVED",
                         "INVALID_STATUS_TRANSITION",
                         "INVALID_MODEL_METADATA",
+                        "INVALID_PROJECT_PATH",
+                        "PROJECT_PATH_REQUIRED",
+                        "AGENT_PROFILE_DISABLED",
                         "RATE_LIMITED",
                         "INTERNAL_ERROR"
                       ]

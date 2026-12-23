@@ -1096,6 +1096,10 @@ return the result directly.
 
 ### 11.2 Post-MVP: BullMQ
 
+> **Superseded for the first version** by ADR-005 (D-016): the queue is a
+> PostgreSQL table with one execution at a time, without automatic
+> retries. BullMQ is reconsidered only if DevPilot needs many workers.
+
 Introduce Redis + BullMQ when DevPilot starts supporting long-running
 agent runs, workflow executions, indexing, imports, or other
 asynchronous jobs.
@@ -1323,6 +1327,9 @@ correctness.
 
 MVP can use ordinary request/response fetching. Do not add realtime
 infrastructure until there is a feature that needs it.
+
+The first version of agent executions polls stored events (ADR-005,
+D-016). SSE can be added later on the same data.
 
 For future execution progress, prefer Server-Sent Events (SSE) if the
 browser only needs to receive server events. Use WebSockets only if
@@ -1615,13 +1622,17 @@ no UI capability falsely implies unsupported AI execution.
 Only start after product requirements and provider/tool permissions are
 defined:
 
--   [ ] Introduce Redis + BullMQ.
+Decided in ADR-005 (D-016): files only, no commands; a PostgreSQL queue
+instead of Redis + BullMQ; polling instead of SSE; no approval questions
+in the first version.
+
+-   [ ] Add the PostgreSQL queue: one execution at a time.
 -   [ ] Add Worker runtime and graceful shutdown.
 -   [ ] Add execution and event persistence.
 -   [ ] Implement one agent CLI adapter: Claude Code (ADR-004).
 -   [ ] Implement one narrowly scoped agent execution.
--   [ ] Add cancellation, retries, and approval gates.
--   [ ] Add SSE progress updates.
+-   [ ] Add cancellation and time limits.
+-   [ ] Add progress through stored events and polling.
 -   [ ] Add operational metrics and audit events.
 
 ### Phase 8 --- Workflow engine
