@@ -4,7 +4,7 @@ import { createProjectInputSchema, projectSchema } from '@devpilot/contracts';
 import { describe, expect, it } from 'vitest';
 import { SAMPLE_PROJECT_IDS, SAMPLE_PROJECTS } from '../src/index.js';
 
-const EDITABLE = ['name', 'description', 'techStack', 'repositoryUrl', 'instructions'];
+const EDITABLE = ['name', 'description', 'techStack', 'repositoryUrl', 'localPath', 'instructions'];
 const pick = (object, keys) => Object.fromEntries(keys.map((key) => [key, object[key]]));
 
 describe('sample projects', () => {
