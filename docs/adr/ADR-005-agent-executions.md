@@ -4,6 +4,7 @@
 **Date:** 23 December 2026  
 **Decided by:** project owner (issue #162, E-00…E-08)  
 **Recorded as:** D-016  
+**Amended:** 23 December 2026, files with keys and passwords (issue #170)  
 **Builds on:** ADR-003 (local, one user), ADR-004 (the vendor's CLI on the owner's subscription)  
 **Affects:** `04-API_CONTRACTS.md` §21; `03-BACKEND_ARCHITECTURE.md` §3, §11, §12, §14 and Phase 7
 
@@ -21,13 +22,24 @@ The architecture planned Redis, BullMQ and SSE for this phase. It was written be
 4. **The queue is a PostgreSQL table**, and one execution runs at a time. No Redis and no BullMQ.
 5. **A separate worker process** (`apps/worker`) starts the CLI, so restarting the API does not stop a run.
 6. **The browser polls** for new events every second or two. Every event is stored with a sequence number, so SSE can be added later without changing the data.
-7. **No approval questions in this version.** Edits inside the project are applied, and everything else is denied and shown. `.env*`, `.git` and the agent's own settings are closed to the agent.
+7. **No approval questions in this version.** Edits inside the project are applied, and everything else is denied and shown. `.env*`, `.git` the agent's own settings, and files with keys and passwords are closed to the agent (see the addition below).
 8. **The run keeps a snapshot** of what the agent received: profile, project instructions, linked knowledge documents, task and request.
 9. **A time limit per run**, 15 minutes by default. No automatic retry.
 
+## Addition: files with keys and passwords
+
+Accepted by the owner on 23 December 2026. The agent cannot read, find or write these files, at any depth of the project:
+
+- keys and certificates: `*.pem`, `*.key`, `*.p12`, `*.pfx`;
+- SSH keys: `id_rsa*`, `id_dsa*`, `id_ecdsa*`, `id_ed25519*`;
+- sign-in settings of tools: `.npmrc`, `.netrc`, `.pypirc`;
+- `credentials*.json` and everything in a folder named `secrets`.
+
+The list works by name, so it cannot be complete: a password in an ordinary file stays readable, and what the agent reads goes to the vendor. A project that needs a change in one of these files gets it from the owner.
+
 ## Conditions before the worker is used on real projects
 
-- The rules that close `.env*`, `.git` and the agent's settings are tested against the real CLI, not only configured.
+- The rules that close `.env*`, `.git`, the agent's settings and the files of the addition below are tested against the real CLI, not only configured.
 - A symbolic link inside the project cannot lead the agent outside it.
 - The conditions of ADR-004 hold: no vendor credentials in DevPilot, an allowlisted environment, the `local` auth adapter only.
 - A security review covers the new ability to change files on the computer.
