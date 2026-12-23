@@ -1132,6 +1132,12 @@ database.
 This section defines extension points only. It is not MVP implementation
 scope.
 
+Agents run through the vendor's local CLI on the owner's subscription
+(D-015, `docs/adr/ADR-004-agent-execution-access.md`). Such a CLI runs its
+own agent loop, so it needs an agent adapter (start, events, resume,
+cancel) beside the inference interface of §12.1. That adapter is designed
+together with the execution contract.
+
 ### 12.1 Provider abstraction
 
 The application should call a provider-neutral interface rather than
@@ -1612,7 +1618,7 @@ defined:
 -   [ ] Introduce Redis + BullMQ.
 -   [ ] Add Worker runtime and graceful shutdown.
 -   [ ] Add execution and event persistence.
--   [ ] Implement one provider adapter.
+-   [ ] Implement one agent CLI adapter: Claude Code (ADR-004).
 -   [ ] Implement one narrowly scoped agent execution.
 -   [ ] Add cancellation, retries, and approval gates.
 -   [ ] Add SSE progress updates.

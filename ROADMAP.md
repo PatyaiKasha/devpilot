@@ -225,6 +225,6 @@ Goal: an empty but real system. The shell is navigable, the API answers with doc
 
 ## 7. After the MVP
 
-In order, and only after S8: workflow templates and session records (MVP plan release 1.1) → GitHub read integration (1.2) → usage/analytics foundation (1.3) → execution foundation: worker, queue, one provider adapter, SSE, approvals (architecture Phase 7) → workflow engine (Phase 8). Each one starts with a contract change and an ADR.
+In order, and only after S8: execution foundation: worker, queue, one agent CLI adapter (Claude Code first), SSE, approvals (architecture Phase 7; D-015, ADR-004) → workflow templates and session records (MVP plan release 1.1) → GitHub read integration (1.2) → usage/analytics foundation (1.3) → workflow engine (Phase 8). Each one starts with a contract change and an ADR.
 
 Estimates are added after DG-1…DG-3 and DG-6 are closed (MVP plan §3).

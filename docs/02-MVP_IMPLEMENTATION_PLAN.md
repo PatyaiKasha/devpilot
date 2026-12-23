@@ -929,6 +929,10 @@ The real installation was then started and answered.
 
 ## 13. Post-MVP roadmap
 
+> The order is set in `ROADMAP.md` §7. By D-015 (ADR-004) the execution
+> foundation (worker, agent adapter, execution logs and status,
+> cancellation), listed below under release 2.0, comes before release 1.1.
+
 ### Release 1.1 --- Workflow templates and session records
 
 -   Manual AI session records.
