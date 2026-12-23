@@ -123,6 +123,7 @@ Details: [`packages/database/README.md`](packages/database/README.md).
 | [`docs/02-MVP_IMPLEMENTATION_PLAN.md`](docs/02-MVP_IMPLEMENTATION_PLAN.md) | MVP scope, epics, screen checklists, QA plan |
 | [`docs/01-PRODUCT_BLUEPRINT.md`](docs/01-PRODUCT_BLUEPRINT.md) | Product vision and UX direction |
 | [`docs/adr/`](docs/adr/) | Architecture decision records |
+| [`docs/research/`](docs/research/) | Findings of technical probes (observations, not contracts) |
 | [`DECISIONS_AND_OPEN_QUESTIONS.md`](DECISIONS_AND_OPEN_QUESTIONS.md) | Decision log, open questions |
 | [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md) | Product summary and MVP non-goals |
 | [`AGENT_HANDOFF.md`](AGENT_HANDOFF.md) | Instructions for AI agents joining the project |
