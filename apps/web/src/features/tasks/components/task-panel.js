@@ -1,5 +1,6 @@
 import { Dialog } from '../../../components/dialog/dialog.js';
 import { useToast } from '../../../components/toast/toast-provider.js';
+import { useConfirmLeave } from '../../../unsaved-changes/unsaved-changes-provider.js';
 import { formatDateTime } from '../../projects/format.js';
 import { changedFields, emptyTaskFormValues, taskToFormValues } from '../task-form-values.js';
 import { createTask, updateTask } from '../tasks-api.js';
@@ -18,6 +19,7 @@ import { TaskStatus } from './task-status.js';
  */
 export function TaskPanel({ panel, projects, onClose, onSaved }) {
   const toast = useToast();
+  const confirmLeave = useConfirmLeave();
   const editing = panel?.mode === 'edit';
 
   async function submit(input) {
@@ -32,8 +34,10 @@ export function TaskPanel({ panel, projects, onClose, onSaved }) {
     onSaved(saved);
   }
 
+  const close = () => confirmLeave(onClose);
+
   return (
-    <Dialog open={panel !== null} onClose={onClose} title={editing ? 'Edit task' : 'New task'} placement="side">
+    <Dialog open={panel !== null} onClose={close} title={editing ? 'Edit task' : 'New task'} placement="side">
       {panel ? (
         <>
           {editing ? (
@@ -59,7 +63,7 @@ export function TaskPanel({ panel, projects, onClose, onSaved }) {
             submitLabel={editing ? 'Save changes' : 'Create task'}
             requireChanges={editing}
             onSubmit={submit}
-            onCancel={onClose}
+            onCancel={close}
           />
         </>
       ) : null}

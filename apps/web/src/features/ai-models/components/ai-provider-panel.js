@@ -4,6 +4,7 @@ import { ErrorState } from '../../../components/error-state/error-state.js';
 import { Input } from '../../../components/form/input.js';
 import { Textarea } from '../../../components/form/textarea.js';
 import { useToast } from '../../../components/toast/toast-provider.js';
+import { useConfirmLeave } from '../../../unsaved-changes/unsaved-changes-provider.js';
 import { formatDateTime } from '../../projects/format.js';
 import { createAiProvider, updateAiProvider } from '../ai-catalog-api.js';
 import {
@@ -27,6 +28,7 @@ import styles from './catalog-form.module.css';
  */
 export function AiProviderPanel({ panel, onClose, onSaved }) {
   const toast = useToast();
+  const confirmLeave = useConfirmLeave();
   const editing = panel?.mode === 'edit';
 
   async function submit(input) {
@@ -40,8 +42,10 @@ export function AiProviderPanel({ panel, onClose, onSaved }) {
     onSaved(saved);
   }
 
+  const close = () => confirmLeave(onClose);
+
   return (
-    <Dialog open={panel !== null} onClose={onClose} title={editing ? 'Edit provider' : 'New provider'} placement="side">
+    <Dialog open={panel !== null} onClose={close} title={editing ? 'Edit provider' : 'New provider'} placement="side">
       {panel ? (
         <>
           {editing ? (
@@ -62,7 +66,7 @@ export function AiProviderPanel({ panel, onClose, onSaved }) {
             submitLabel={editing ? 'Save changes' : 'Add provider'}
             requireChanges={editing}
             onSubmit={submit}
-            onCancel={onClose}
+            onCancel={close}
           />
         </>
       ) : null}

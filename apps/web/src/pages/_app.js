@@ -12,6 +12,7 @@ import { SignOutButton } from '../features/auth/components/sign-out-button.js';
 import { GlobalSearch } from '../features/search/components/global-search.js';
 import { breadcrumbsFor, NAVIGATION } from '../navigation/navigation.js';
 import { themePreference } from '../preferences/preferences.js';
+import { UnsavedChangesProvider } from '../unsaved-changes/unsaved-changes-provider.js';
 
 /**
  * Every page renders inside the AuthProvider. Pages marked `publicPage`
@@ -25,26 +26,28 @@ export default function App({ Component, pageProps, authClient }) {
   return (
     <AuthProvider client={authClient}>
       <ToastProvider>
-        {Component.publicPage ? (
-          <Component {...pageProps} />
-        ) : (
-          <AuthGate>
-            <AppShell
-              navigation={NAVIGATION}
-              currentPath={router.pathname}
-              breadcrumbs={breadcrumbsFor(router.pathname, router.query)}
-              topbarActions={
-                <>
-                  <GlobalSearch />
-                  <ThemeSwitcher value={theme} onChange={setTheme} />
-                  <SignOutButton />
-                </>
-              }
-            >
-              <Component {...pageProps} />
-            </AppShell>
-          </AuthGate>
-        )}
+        <UnsavedChangesProvider>
+          {Component.publicPage ? (
+            <Component {...pageProps} />
+          ) : (
+            <AuthGate>
+              <AppShell
+                navigation={NAVIGATION}
+                currentPath={router.pathname}
+                breadcrumbs={breadcrumbsFor(router.pathname, router.query)}
+                topbarActions={
+                  <>
+                    <GlobalSearch />
+                    <ThemeSwitcher value={theme} onChange={setTheme} />
+                    <SignOutButton />
+                  </>
+                }
+              >
+                <Component {...pageProps} />
+              </AppShell>
+            </AuthGate>
+          )}
+        </UnsavedChangesProvider>
       </ToastProvider>
     </AuthProvider>
   );

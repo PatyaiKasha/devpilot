@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { isApiError } from '../../api/index.js';
+import { useUnsavedChanges } from '../../unsaved-changes/unsaved-changes-provider.js';
 
 /**
  * State and submit flow of a catalog form (provider or model).
@@ -23,6 +24,8 @@ export function useCatalogForm({ initialValues, fields, validate, fieldErrors, a
   const [pending, setPending] = useState(false);
 
   const changed = fields.some((field) => values[field] !== initialValues[field]);
+  // Not while saving: a create page opens the new record before the form is gone.
+  useUnsavedChanges(changed && !pending);
 
   // Focus the first invalid field once it is enabled again (fields are
   // disabled while the request is pending).

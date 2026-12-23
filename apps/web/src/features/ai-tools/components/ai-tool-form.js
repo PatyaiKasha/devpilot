@@ -7,6 +7,7 @@ import { Checkbox } from '../../../components/form/checkbox.js';
 import { Input } from '../../../components/form/input.js';
 import { Select } from '../../../components/form/select.js';
 import { Textarea } from '../../../components/form/textarea.js';
+import { useUnsavedChanges } from '../../../unsaved-changes/unsaved-changes-provider.js';
 import { AI_TOOL_CATEGORY_OPTIONS } from '../ai-tool-display.js';
 import { AI_TOOL_FIELDS, fieldErrorsFrom, validateAiToolForm } from '../ai-tool-form-values.js';
 
@@ -34,6 +35,8 @@ export function AiToolForm({ initialValues, submitLabel, requireChanges = false,
   const focusRequest = useRef(null);
 
   const changed = AI_TOOL_FIELDS.some((field) => values[field] !== initialValues[field]);
+  // Not while saving: a create page opens the new record before the form is gone.
+  useUnsavedChanges(changed && !pending);
 
   // Focus the first invalid field once it is enabled again (fields are
   // disabled while the request is pending).

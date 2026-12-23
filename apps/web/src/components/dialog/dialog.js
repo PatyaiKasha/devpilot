@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useEffectEvent, useId, useRef } from 'react';
 
 import { IconButton } from '../button/icon-button.js';
 import { classNames } from '../class-names.js';
@@ -8,9 +8,12 @@ import styles from './dialog.module.css';
 
 const FOCUSABLE = 'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
+/** Open dialogs, the topmost last: Escape is for that one only. */
+const openDialogs = [];
+
 /**
  * A modal dialog on the native <dialog> element: the browser traps focus,
- * makes the page inert and maps Escape to `cancel`.
+ * and makes the page inert.
  *
  * - Controlled: `open` shows it; Escape, the close button and a click on the
  *   backdrop call `onClose`. Set `dismissible={false}` to ignore them while
@@ -61,6 +64,28 @@ export function Dialog({
   function requestClose() {
     if (dismissible) onClose?.();
   }
+
+  // Escape is handled here and not left to the browser: after a second Escape
+  // with no other input in between, Chrome closes modal dialogs without a
+  // `cancel` event, so the parent could neither refuse nor notice.
+  const handleEscape = useEffectEvent((event) => {
+    if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented) return;
+    if (openDialogs.at(-1) !== dialogRef.current) return;
+    event.preventDefault();
+    requestClose();
+  });
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!open || !dialog) return undefined;
+    const onKeyDown = (event) => handleEscape(event);
+    openDialogs.push(dialog);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      openDialogs.splice(openDialogs.indexOf(dialog), 1);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
 
   function handleCancel(event) {
     // Keep the dialog controlled: the parent decides whether it closes.
