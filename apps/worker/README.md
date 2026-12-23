@@ -2,7 +2,7 @@
 
 Runs queued agent executions with Claude Code, one at a time (contract §7.8 and §8.10, ADR-004, ADR-005). The API writes `queued` rows; this separate process takes them, so restarting the API does not stop a run.
 
-> **Not for real projects yet.** ADR-005 requires a security review first. Until then neither `pnpm dev` nor `pnpm local:start` starts the worker, and the web application does not offer executions.
+> **Not for real projects yet.** ADR-005 requires a security review first (issue #178). Until then neither `pnpm dev` nor `pnpm local:start` starts the worker, and the web application does not offer executions.
 
 ## Run
 

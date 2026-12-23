@@ -1,5 +1,6 @@
 // The real worker process: lock, crash recovery and shutdown.
 import { spawn } from 'node:child_process';
+import { renameSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { LOCAL_ACTOR_ID } from '@devpilot/api/shared';
@@ -95,6 +96,15 @@ describe.skipIf(!TEST_DATABASE_URL)('worker process', () => {
     const { id } = await fixtures.createExecution({ status: 'running', startedAt: new Date(), cancelRequestedAt: new Date() });
     await isReady(startWorker({ scenario: 'silent' }));
     expect((await fixtures.read(id)).status).toBe('cancelled');
+  });
+
+  it('after a crash, says so when the project folder is gone', async () => {
+    const { id } = await fixtures.createExecution({ status: 'running', startedAt: new Date(), baseCommit: 'a'.repeat(40) });
+    renameSync(workspace.project, `${workspace.project}-old`);
+    await isReady(startWorker({ scenario: 'silent' }));
+    const record = await fixtures.read(id);
+    expect(record).toMatchObject({ status: 'failed', failureCode: 'worker_stopped' });
+    expect(record.failureMessage).toContain('could not be read');
   });
 
   it('stops the run and exits when the database connection that holds the lock is lost', async () => {

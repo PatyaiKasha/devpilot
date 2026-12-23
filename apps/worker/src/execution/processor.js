@@ -82,9 +82,13 @@ export function createProcessor({ queue, config, logger, env: source = process.e
     return { folder, baseCommit };
   }
 
-  /** What the run changed. A diff that cannot be read must not look like "no changes". */
+  /**
+   * What the run changed. A diff that cannot be read, or a folder that is gone
+   * (null), must not look like "no changes".
+   */
   async function withChanges(outcome, { folder, baseCommit, executionId }) {
     try {
+      if (folder === null) throw new Error('the project folder is gone');
       const { omittedFiles, ...changes } = await createGit({ folder, env }).changesSince(baseCommit);
       if (omittedFiles > 0) logger.warn('changed files left out of the list', { executionId, omittedFiles });
       return { ...outcome, ...changes };
@@ -181,12 +185,7 @@ export function createProcessor({ queue, config, logger, env: source = process.e
         let outcome = { status: 'stopped', failure: new ExecutionFailure('worker_stopped', message), result: null };
         if (execution.baseCommit !== null) {
           const folder = await requireFolder(execution.inputSnapshot).catch(() => null);
-          // Without the folder, `withChanges` fails and says so.
-          outcome = await withChanges(outcome, {
-            folder: folder ?? '/nonexistent',
-            baseCommit: execution.baseCommit,
-            executionId,
-          });
+          outcome = await withChanges(outcome, { folder, baseCommit: execution.baseCommit, executionId });
         }
         await finish(executionId, outcome);
       }
