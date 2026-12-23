@@ -1,0 +1,211 @@
+// The `agent_executions` and `execution_events` tables and
+// `projects.local_path` (architecture §8.1, contract §21, ADR-005) against the
+// test database: defaults, CHECK constraints compared with the contract, the
+// one-active rule, foreign keys and indexes.
+import {
+  EXECUTION_ADAPTERS,
+  EXECUTION_EVENT_TYPES,
+  EXECUTION_FAILURE_CODES,
+  EXECUTION_LIMITS,
+  EXECUTION_STATUSES,
+} from '@devpilot/contracts';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { createDbClient } from '../src/index.js';
+import { getTestDatabaseUrl } from '../src/testing.js';
+
+const url = getTestDatabaseUrl();
+// This file's own owners, so parallel test files never see their rows.
+const OWNER_ID = '7ab1e000-0000-4000-8000-000000000007';
+const OTHER_OWNER_ID = '7ab1e000-0000-4000-8000-000000000008';
+const UNKNOWN_ID = '7ab1e000-0000-4000-8000-0000000000ff';
+const NOW = new Date('2026-12-23T10:00:00.000Z');
+
+describe.skipIf(!url)('agent execution tables', () => {
+  const db = url ? createDbClient({ connectionString: url }) : undefined;
+  const owners = { ownerId: { in: [OWNER_ID, OTHER_OWNER_ID] } };
+  let references;
+
+  const cleanUp = async () => {
+    await db.agentExecution.deleteMany({ where: owners });
+    await db.agentProfile.deleteMany({ where: owners });
+    await db.task.deleteMany({ where: owners });
+    await db.project.deleteMany({ where: owners });
+  };
+  beforeEach(async () => {
+    await cleanUp();
+    const project = await db.project.create({ data: { ownerId: OWNER_ID, name: 'Project' } });
+    const profile = await db.agentProfile.create({
+      data: { ownerId: OWNER_ID, name: 'Reviewer', role: 'reviewer', instructions: 'Review.' },
+    });
+    references = { projectId: project.id, agentProfileId: profile.id };
+  });
+  afterAll(async () => {
+    if (db) await cleanUp();
+    await db?.$disconnect();
+  });
+
+  const create = (data) =>
+    db.agentExecution.create({
+      data: {
+        ownerId: OWNER_ID,
+        ...references,
+        agentProfileName: 'Reviewer',
+        projectName: 'Project',
+        prompt: 'Fix the typos.',
+        inputSnapshot: { profile: { role: 'reviewer' } },
+        ...data,
+      },
+    });
+  const failed = { status: 'failed', failureCode: 'timed_out', failureMessage: 'Too long.', startedAt: NOW, finishedAt: NOW };
+  const valid = {
+    queued: {},
+    starting: { status: 'starting', startedAt: NOW },
+    running: { status: 'running', startedAt: NOW },
+    completed: { status: 'completed', startedAt: NOW, finishedAt: NOW },
+    failed,
+    cancelled: { status: 'cancelled', cancelRequestedAt: NOW, finishedAt: NOW },
+  };
+  /** The quoted values of a CHECK constraint, as PostgreSQL stores it. */
+  const checkValues = async (name) => {
+    const [row] = await db.$queryRaw`SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conname = ${name}`;
+    return [...row.def.matchAll(/'([^']+)'/g)].map((match) => match[1]);
+  };
+
+  it('creates a queued execution with server defaults', async () => {
+    expect(await create({})).toMatchObject({
+      status: 'queued',
+      adapter: 'claude_code',
+      taskId: null,
+      model: null,
+      timeoutSeconds: EXECUTION_LIMITS.TIMEOUT_SECONDS_DEFAULT,
+      baseCommit: null,
+      result: null,
+      changedFiles: [],
+      diff: '',
+      diffTruncated: false,
+      failureCode: null,
+      failureMessage: null,
+      retryAt: null,
+      cancelRequestedAt: null,
+      startedAt: null,
+      finishedAt: null,
+      createdAt: expect.any(Date),
+      updatedAt: expect.any(Date),
+    });
+  });
+
+  it('allows exactly the enum values of the contract', async () => {
+    expect(await checkValues('agent_executions_status_check')).toEqual(EXECUTION_STATUSES);
+    expect(await checkValues('agent_executions_adapter_check')).toEqual(EXECUTION_ADAPTERS);
+    expect(await checkValues('agent_executions_failure_code_check')).toEqual(EXECUTION_FAILURE_CODES);
+    expect(await checkValues('execution_events_event_type_check')).toEqual(EXECUTION_EVENT_TYPES);
+  });
+
+  it.each(EXECUTION_STATUSES)('accepts a consistent %s execution', async (status) => {
+    await expect(create(valid[status])).resolves.toMatchObject({ status });
+  });
+
+  it('accepts a failure before the worker took the execution, and a reset time for the plan limit', async () => {
+    await expect(create({ ...failed, startedAt: null })).resolves.toBeTruthy();
+    await expect(create({ ...failed, failureCode: 'plan_limit_reached', retryAt: NOW })).resolves.toBeTruthy();
+  });
+
+  it.each([
+    ['an unknown status', { status: 'paused' }, /status_check/],
+    ['an unknown adapter', { adapter: 'codex' }, /adapter_check/],
+    ['an unknown failure code', { ...failed, failureCode: 'boom' }, /failure_code_check/],
+    ['a failed execution without a code', { ...failed, failureCode: null }, /failure_check/],
+    ['a failed execution without a message', { ...failed, failureMessage: null }, /failure_check/],
+    ['a completed execution with a failure', { ...failed, status: 'completed' }, /failure_check/],
+    ['a reset time for another failure', { ...failed, retryAt: NOW }, /retry_at_check/],
+    ['a reset time without a failure', { retryAt: NOW }, /retry_at_check/],
+    ['a queued execution that started', { startedAt: NOW }, /started_at_check/],
+    ['a running execution that did not start', { status: 'running' }, /started_at_check/],
+    ['a running execution that finished', { ...valid.running, finishedAt: NOW }, /finished_at_check/],
+    ['a completed execution that did not finish', { ...valid.completed, finishedAt: null }, /finished_at_check/],
+    ['a cancelled execution nobody cancelled', { ...valid.cancelled, cancelRequestedAt: null }, /cancel_requested_at_check/],
+    ['a timeout under the limit', { timeoutSeconds: EXECUTION_LIMITS.TIMEOUT_SECONDS_MIN - 1 }, /timeout_seconds_check/],
+    ['a timeout over the limit', { timeoutSeconds: EXECUTION_LIMITS.TIMEOUT_SECONDS_MAX + 1 }, /timeout_seconds_check/],
+    ['a snapshot that is not an object', { inputSnapshot: [] }, /json_check/],
+    ['changed files that are not an array', { changedFiles: {} }, /json_check/],
+  ])('rejects %s', async (_case, data, constraint) => {
+    await expect(create(data)).rejects.toThrow(constraint);
+  });
+
+  it('accepts the timeout limits of the contract', async () => {
+    await expect(create({ timeoutSeconds: EXECUTION_LIMITS.TIMEOUT_SECONDS_MIN })).resolves.toBeTruthy();
+    await expect(create({ timeoutSeconds: EXECUTION_LIMITS.TIMEOUT_SECONDS_MAX })).resolves.toBeTruthy();
+  });
+
+  it('allows one active execution per owner, beside any number of queued and finished ones', async () => {
+    for (const status of ['queued', 'queued', 'completed', 'failed', 'running']) await create(valid[status]);
+    await expect(create(valid.starting)).rejects.toMatchObject({ code: 'P2002' });
+    await expect(create(valid.running)).rejects.toMatchObject({ code: 'P2002' });
+    await expect(create({ ...valid.running, ownerId: OTHER_OWNER_ID })).resolves.toBeTruthy();
+
+    await db.agentExecution.updateMany({ where: { ownerId: OWNER_ID, status: 'running' }, data: valid.completed });
+    await expect(create(valid.starting)).resolves.toBeTruthy();
+  });
+
+  it.each([
+    ['project', { projectId: UNKNOWN_ID }, /agent_executions_project_id_fkey/],
+    ['agent profile', { agentProfileId: UNKNOWN_ID }, /agent_executions_agent_profile_id_fkey/],
+    ['task', { taskId: UNKNOWN_ID }, /agent_executions_task_id_fkey/],
+  ])('rejects an unknown %s', async (_case, data, constraint) => {
+    await expect(create(data)).rejects.toThrow(constraint);
+  });
+
+  it('keeps the project, profile and task of an execution (RESTRICT)', async () => {
+    const task = await db.task.create({ data: { ownerId: OWNER_ID, title: 'Task', position: 1000 } });
+    await create({ taskId: task.id });
+    await expect(db.project.delete({ where: { id: references.projectId } })).rejects.toThrow(/project_id_fkey/);
+    await expect(db.agentProfile.delete({ where: { id: references.agentProfileId } })).rejects.toThrow(/profile_id_fkey/);
+    await expect(db.task.delete({ where: { id: task.id } })).rejects.toThrow(/task_id_fkey/);
+  });
+
+  describe('events', () => {
+    const event = (executionId, sequence, data) => ({
+      executionId, sequence, eventType: 'message', payload: { text: 'Hello' }, ...data,
+    });
+
+    it('stores one event per sequence number and deletes them with the execution', async () => {
+      const { id } = await create({});
+      await db.executionEvent.createMany({ data: [event(id, 2), event(id, 1)] });
+      await expect(db.executionEvent.create({ data: event(id, 2) })).rejects.toMatchObject({ code: 'P2002' });
+      const rows = await db.executionEvent.findMany({ where: { executionId: id }, orderBy: { sequence: 'asc' } });
+      expect(rows).toMatchObject([{ sequence: 1, payload: { text: 'Hello' } }, { sequence: 2 }]);
+
+      await db.agentExecution.delete({ where: { id } });
+      expect(await db.executionEvent.count({ where: { executionId: id } })).toBe(0);
+    });
+
+    it.each([
+      ['an unknown type', 1, { eventType: 'thinking' }, /event_type_check/],
+      ['sequence 0', 0, {}, /sequence_check/],
+      ['a payload that is not an object', 1, { payload: 'text' }, /payload_check/],
+    ])('rejects %s', async (_case, sequence, data, constraint) => {
+      const { id } = await create({});
+      await expect(db.executionEvent.create({ data: event(id, sequence, data) })).rejects.toThrow(constraint);
+    });
+
+    it('rejects an event of an unknown execution', async () => {
+      await expect(db.executionEvent.create({ data: event(UNKNOWN_ID, 1) })).rejects.toThrow(/execution_id_fkey/);
+    });
+  });
+
+  it('indexes the list, the queue and the foreign keys', async () => {
+    const rows = await db.$queryRaw`SELECT indexdef FROM pg_indexes WHERE tablename = 'agent_executions'`;
+    const columns = rows.map(({ indexdef }) => indexdef.match(/USING btree \((.+?)\)/)[1]);
+    expect(columns).toEqual(
+      expect.arrayContaining(['owner_id, created_at', 'status, created_at', 'agent_profile_id', 'project_id', 'task_id']),
+    );
+  });
+
+  it('a project has no folder until one is set', async () => {
+    const project = await db.project.findUnique({ where: { id: references.projectId } });
+    expect(project.localPath).toBeNull();
+    await expect(
+      db.project.update({ where: { id: project.id }, data: { localPath: '/srv/projects/devpilot' } }),
+    ).resolves.toMatchObject({ localPath: '/srv/projects/devpilot' });
+  });
+});

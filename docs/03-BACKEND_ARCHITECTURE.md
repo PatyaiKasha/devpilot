@@ -824,6 +824,7 @@ details are implementation tasks.
   status           VARCHAR(16)    `active` \| `archived`; default `active`
   tech_stack       TEXT[]         Default `{}`
   repository_url   TEXT           Nullable, HTTP(S), max 2,048 (validated)
+  local_path       TEXT           Nullable, folder for agent executions (contract §21)
   instructions     TEXT           Nullable, max 20,000 (validated)
   created_at       TIMESTAMPTZ    Required
   updated_at       TIMESTAMPTZ    Required
@@ -952,6 +953,53 @@ the full set in one transaction.
 `scope` is not stored. It is derived from `project_id` in the DTO
 mapper.
 
+#### `agent_executions` (post-MVP, ADR-005)
+
+  Column                Type           Notes
+  --------------------- -------------- --------------------------------------------------
+  id                    UUID           Primary key
+  owner_id              UUID/TEXT      Actor/workspace scope
+  agent_profile_id      UUID           FK → agent_profiles (`RESTRICT`)
+  agent_profile_name    VARCHAR(100)   Copy made at creation
+  project_id            UUID           FK → projects (`RESTRICT`)
+  project_name          VARCHAR(100)   Copy made at creation
+  task_id               UUID           Nullable FK → tasks (`RESTRICT`)
+  adapter               VARCHAR(32)    `claude_code`
+  model                 TEXT           Nullable, reported by the CLI
+  status                VARCHAR(16)    `ExecutionStatus` value; default `queued`
+  prompt                TEXT           Required, max 20,000 (validated)
+  timeout_seconds       INTEGER        60–3,600; default 900
+  input_snapshot        JSONB          What the agent received; never returned by the API
+  base_commit           VARCHAR(64)    Nullable, the commit the run started from
+  result                TEXT           Nullable, max 100,000 (validated)
+  changed_files         JSONB          Array of `{ path, change }`; default `[]`
+  diff                  TEXT           Default empty, max 500,000 (validated)
+  diff_truncated        BOOLEAN        Default false
+  failure_code          VARCHAR(32)    Nullable, `ExecutionFailureCode` value
+  failure_message       VARCHAR(500)   Nullable
+  retry_at              TIMESTAMPTZ    Nullable, only for `plan_limit_reached`
+  cancel_requested_at   TIMESTAMPTZ    Nullable; required when `cancelled`
+  started_at            TIMESTAMPTZ    Nullable; null while `queued`
+  finished_at           TIMESTAMPTZ    Nullable; set exactly when the status is final
+  created_at            TIMESTAMPTZ    Required
+  updated_at            TIMESTAMPTZ    Required
+
+The table is also the queue: the worker takes the oldest `queued` row.
+`CHECK` constraints enforce the lifecycle rules of contract §21.
+
+#### `execution_events` (post-MVP, ADR-005)
+
+  Column         Type          Notes
+  -------------- ------------- ---------------------------------------------------------------
+  execution_id   UUID          FK → agent_executions (`CASCADE`)
+  sequence       INTEGER       From 1, ascending
+  event_type     VARCHAR(32)   `status_changed` \| `message` \| `tool_used` \| `action_denied`
+  payload        JSONB         Object with the fields of the type
+  created_at     TIMESTAMPTZ   Required
+
+Primary key `(execution_id, sequence)`. File contents, raw CLI output
+and the model's thinking are never stored.
+
 **Removed from the earlier draft:** `projects.color`,
 `projects.is_archived`, project statuses `on-hold`/`completed`, task
 status `blocked`, `ai_models.provider` (free text),
@@ -969,6 +1017,10 @@ ai_tools        1 ---- * agent_profiles             (preferred_tool_id)
 ai_models       1 ---- * agent_profiles             (preferred_model_id)
 agent_profiles  * ---- * projects                   (agent_profile_projects)
 agent_profiles  * ---- * knowledge_documents        (agent_profile_knowledge_documents)
+projects        1 ---- * agent_executions
+agent_profiles  1 ---- * agent_executions
+tasks           1 ---- * agent_executions           (nullable)
+agent_executions 1 --- * execution_events
 ```
 
 No relationship uses `ON DELETE CASCADE` toward user content. v1 has no
@@ -988,6 +1040,10 @@ are actor-scoped):
 -   `ai_models(owner_id, provider_id)`;
 -   partial unique index `ai_models(owner_id) WHERE is_preferred` (at most
     one preferred model);
+-   `agent_executions(owner_id, created_at)` for lists and
+    `agent_executions(status, created_at)` for the queue;
+-   partial unique index `agent_executions(owner_id) WHERE started_at IS
+    NOT NULL AND finished_at IS NULL` (one active execution at a time);
 -   text search indexes (e.g. `GIN` on `to_tsvector`) for searchable
     title/name/content columns, added in the Search phase;
 -   `CHECK` constraints for every enum column and for non-negative
@@ -1203,6 +1259,9 @@ states persisted by the backend.
 
 ### 12.3 Execution records
 
+> Implemented as the `agent_executions` table of §8.1 (ADR-005); the list
+> below is the original sketch.
+
 Future `agent_executions` table:
 
   Field                     Purpose
@@ -1226,6 +1285,9 @@ configuration used at execution time. Editing a profile later must not
 silently change the configuration of an already-running execution.
 
 ### 12.4 Execution events
+
+> Implemented as the `execution_events` table of §8.1 (ADR-005); the list
+> below is the original sketch.
 
 Future `execution_events` table:
 
