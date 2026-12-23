@@ -1,0 +1,449 @@
+// @vitest-environment jsdom
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { RouterContext } from 'next/dist/shared/lib/router-context.shared-runtime.js';
+
+import { ToastProvider } from '../../src/components/toast/toast-provider.js';
+import { POLL_MS } from '../../src/features/runs/use-run.js';
+import { makeProfile } from '../agent-profiles/fake-agent-profiles-api.js';
+import { makeProject } from '../projects/fake-projects-api.js';
+import { makeTask } from '../tasks/fake-tasks-api.js';
+
+import { createFakeRunsApi, makeRun } from './fake-runs-api.js';
+
+const router = vi.hoisted(() => ({ pathname: '/runs', query: {}, asPath: '/runs', isReady: true, push: null, replace: null }));
+vi.mock('next/router', () => ({ useRouter: () => router }));
+
+const { default: RunsPage } = await import('../../src/pages/runs/index.js');
+const { default: NewRunPage } = await import('../../src/pages/runs/new.js');
+const { default: RunPage } = await import('../../src/pages/runs/[executionId].js');
+
+let api;
+
+function renderPage(Page, query = {}) {
+  router.query = query;
+  return render(
+    <RouterContext.Provider value={router}>
+      <ToastProvider>
+        <Page />
+      </ToastProvider>
+    </RouterContext.Provider>,
+  );
+}
+
+function serve(data) {
+  api = createFakeRunsApi(data);
+  vi.stubGlobal('fetch', api.fetch);
+  return api;
+}
+
+const requestsTo = (method, path) =>
+  api.requests.filter((r) => r.method === method && (path instanceof RegExp ? path.test(r.path) : r.path === path));
+
+beforeEach(() => {
+  router.isReady = true;
+  router.push = vi.fn(async () => true);
+  router.replace = vi.fn(async () => true);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('Runs list', () => {
+  it('shows status, project, profile and duration, and opens a run by its date', async () => {
+    const done = makeRun({ status: 'completed', startedAt: '2026-12-23T10:00:00.000Z', finishedAt: '2026-12-23T10:02:05.000Z' });
+    serve({ runs: [done, makeRun({ status: 'running', cancelRequestedAt: '2026-12-23T10:00:00.000Z', projectName: 'Other' })] });
+    renderPage(RunsPage);
+
+    const table = await screen.findByRole('table', { name: 'Runs' });
+    const [cancelling, completed] = within(table).getAllByRole('row').slice(1);
+    expect(within(cancelling).getByText('Cancelling')).toBeTruthy();
+    expect(within(cancelling).getByText('Other')).toBeTruthy();
+    expect(within(completed).getByText('Completed')).toBeTruthy();
+    expect(within(completed).getByText('Writer')).toBeTruthy();
+    expect(within(completed).getByText('2 min 5 s')).toBeTruthy();
+    expect(within(completed).getByRole('link').getAttribute('href')).toBe(`/runs/${done.id}`);
+  });
+
+  it('sends the filters of the address and keeps changes there', async () => {
+    const profile = makeProfile({ name: 'Writer' });
+    const project = makeProject({ name: 'App' });
+    const task = makeTask({ title: 'Typos' });
+    serve({ profiles: [profile], projects: [project], tasks: [task] });
+    const user = userEvent.setup();
+    renderPage(RunsPage, { status: 'failed', taskId: task.id, page: '2' });
+
+    expect(await screen.findByRole('heading', { name: 'No runs match these filters' })).toBeTruthy();
+    expect(await screen.findByText('Only runs for the task “Typos”.')).toBeTruthy();
+    expect(requestsTo('GET', '/executions')[0].query).toMatchObject({ status: 'failed', taskId: task.id, page: '2' });
+
+    await screen.findByRole('option', { name: 'App' });
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Project' }), 'App');
+    expect(router.push).toHaveBeenLastCalledWith(
+      { pathname: '/runs', query: { status: 'failed', taskId: task.id, projectId: project.id } },
+      undefined,
+      { shallow: true, scroll: false },
+    );
+  });
+
+  it('has an empty state and an error state', async () => {
+    serve();
+    api.failNext('GET', /^\/executions$/, { status: 500, code: 'INTERNAL_ERROR' });
+    const user = userEvent.setup();
+    renderPage(RunsPage);
+    expect(await screen.findByRole('heading', { name: 'Could not load runs' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('heading', { name: 'No runs yet' })).toBeTruthy();
+  });
+});
+
+describe('New run', () => {
+  const field = (name) => screen.getByRole('combobox', { name });
+  const optionsOf = (name) => within(field(name)).getAllByRole('option').map((option) => option.textContent);
+
+  function data() {
+    const app = makeProject({ name: 'App', localPath: '/work/app' });
+    const other = makeProject({ name: 'Other', localPath: '/work/other' });
+    const bare = makeProject({ name: 'Bare' });
+    const old = makeProject({ name: 'Old', status: 'archived' });
+    const writer = makeProfile({ name: 'Writer' });
+    const off = makeProfile({ name: 'Off', isEnabled: false });
+    const typos = makeTask({ title: 'Typos', projectId: app.id });
+    const global = makeTask({ title: 'Global' });
+    const done = makeTask({ title: 'Done already', projectId: app.id, status: 'done' });
+    serve({ projects: [app, other, bare, old], profiles: [writer, off], tasks: [typos, global, done] });
+    return { app, other, bare, old, writer, off, typos, global };
+  }
+
+  it('fills in the linked records, says what happens, and opens the run it created', async () => {
+    const { app, writer, typos } = data();
+    const user = userEvent.setup();
+    renderPage(NewRunPage, { projectId: app.id, agentProfileId: writer.id, taskId: typos.id });
+
+    await screen.findByRole('option', { name: 'Typos' });
+    expect([field(/^Project/).value, field(/^Agent profile/).value, field(/^Task/).value]).toEqual([app.id, writer.id, typos.id]);
+    const before = screen.getByRole('region', { name: 'Before you start' });
+    expect(before.textContent).toMatch(/no uncommitted changes/);
+    expect(before.textContent).toMatch(/changes files in that folder at once/);
+    expect(before.textContent).toMatch(/sent to Anthropic/);
+
+    await user.type(screen.getByRole('textbox', { name: /^Request/ }), 'Fix them.');
+    await user.click(screen.getByRole('button', { name: 'Start run' }));
+    await waitFor(() => expect(router.push).toHaveBeenCalled());
+    expect(requestsTo('POST', '/executions').map((r) => r.body)).toEqual([
+      { projectId: app.id, agentProfileId: writer.id, taskId: typos.id, prompt: 'Fix them.', timeoutSeconds: 900 },
+    ]);
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/runs/[executionId]', query: { executionId: api.runs[0].id } });
+  });
+
+  it('offers active projects, enabled profiles, and the open tasks that fit the project', async () => {
+    const { app } = data();
+    const user = userEvent.setup();
+    renderPage(NewRunPage);
+    await screen.findByRole('button', { name: 'Start run' });
+    expect(optionsOf(/^Project/)).toEqual(['Choose a project', 'App', 'Bare', 'Other']);
+    expect(optionsOf(/^Agent profile/)).toEqual(['Choose a profile', 'Writer']);
+    expect(field(/^Task/).disabled).toBe(true);
+
+    await user.selectOptions(field(/^Project/), app.id);
+    await screen.findByRole('option', { name: 'Typos' });
+    expect(optionsOf(/^Task/)).toEqual(['No task', 'Typos', 'Global (no project)']);
+
+    // A task of the old project goes away with it.
+    await user.selectOptions(field(/^Task/), 'Typos');
+    await user.selectOptions(field(/^Project/), 'Other');
+    expect(field(/^Task/).value).toBe('');
+  });
+
+  it('explains a project without a folder, and does not send the run', async () => {
+    const { bare, writer } = data();
+    const user = userEvent.setup();
+    renderPage(NewRunPage, { projectId: bare.id, agentProfileId: writer.id });
+    const link = await screen.findByRole('link', { name: 'project settings' });
+    expect(link.getAttribute('href')).toBe(`/projects/${bare.id}/settings`);
+    await user.type(screen.getByRole('textbox', { name: /^Request/ }), 'x');
+    await user.click(screen.getByRole('button', { name: 'Start run' }));
+    expect(field(/^Project/).getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(field(/^Project/));
+    expect(requestsTo('POST', '/executions')).toEqual([]);
+  });
+
+  it('says when a linked project or profile cannot be used', async () => {
+    const { old, off } = data();
+    renderPage(NewRunPage, { projectId: old.id, agentProfileId: off.id });
+    expect(await screen.findByText(/linked project is archived/)).toBeTruthy();
+    expect(screen.getByText(/linked profile is disabled/)).toBeTruthy();
+    expect([field(/^Project/).value, field(/^Agent profile/).value]).toEqual(['', '']);
+  });
+
+  it('shows a refusal of the API on its field, and any other failure above the buttons', async () => {
+    const { app, writer } = data();
+    const user = userEvent.setup();
+    renderPage(NewRunPage, { projectId: app.id, agentProfileId: writer.id });
+    await user.type(await screen.findByRole('textbox', { name: /^Request/ }), 'x');
+    const submit = screen.getByRole('button', { name: 'Start run' });
+
+    api.failNext('POST', /^\/executions$/, { status: 422, code: 'AGENT_PROFILE_DISABLED' });
+    await user.click(submit);
+    expect(await screen.findByText('The agent profile is disabled. Enable it first.')).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(field(/^Agent profile/)));
+
+    api.failNext('POST', /^\/executions$/, { status: 500, code: 'INTERNAL_ERROR' });
+    await user.click(submit);
+    expect(await screen.findByRole('heading', { name: 'The run was not started' })).toBeTruthy();
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it('says what is missing when no run can be started', async () => {
+    serve({ projects: [makeProject()], profiles: [makeProfile({ isEnabled: false })] });
+    renderPage(NewRunPage);
+    expect(await screen.findByRole('heading', { name: 'No enabled agent profiles' })).toBeTruthy();
+  });
+});
+
+describe('Run page', () => {
+  const open = (run) => renderPage(RunPage, { executionId: run.id });
+  const polls = () => requestsTo('GET', /\/events$/);
+  const status = () => within(screen.getByRole('region', { name: 'Status' })).getByRole('status').textContent;
+  const tick = (ms = POLL_MS) => act(() => vi.advanceTimersByTimeAsync(ms));
+  const withClock = () => vi.useFakeTimers();
+  /** A click under fake timers, where user-event would wait for real ones. A browser focuses the button too. */
+  const press = async (button) => {
+    button.focus();
+    fireEvent.click(button);
+    await tick(0);
+  };
+
+  it('follows a run from the queue to its review, then stops asking', async () => {
+    withClock();
+    const run = makeRun();
+    serve({ runs: [run], diffs: { [run.id]: { diff: 'diff --git a/a b/a\n@@ -1 +1 @@\n-old\n+new\n', truncated: false } } });
+    open(run);
+    await tick(0);
+    expect(status()).toBe('Queued');
+    expect(screen.getByText(/the worker may not be running/).textContent).toMatch(/24 hours/);
+
+    api.advance(run, { status: 'running', model: 'claude-fake' });
+    api.addEvents(run, [
+      { type: 'message', text: 'Working on it.' },
+      { type: 'tool_used', tool: 'edit', path: 'a', succeeded: true },
+      { type: 'action_denied', tool: 'read', path: '.env' },
+      { type: 'action_denied', tool: 'write', path: null },
+    ]);
+    await tick();
+    expect(status()).toBe('Running');
+    expect(screen.getByText('claude-fake')).toBeTruthy();
+    const events = within(screen.getByRole('region', { name: 'Events' }));
+    expect(events.getAllByRole('listitem').map((item) => item.lastChild.textContent)).toEqual([
+      'Running',
+      'Working on it.',
+      'Edited a',
+      'Denied: read .env',
+      'Denied: write (outside the project, or no single file)',
+    ]);
+    expect(requestsTo('GET', /\/diff$/)).toEqual([]);
+
+    api.advance(run, { status: 'completed', result: 'Done.', changedFiles: [{ path: 'a', change: 'modified' }] });
+    await tick();
+    expect(status()).toBe('Completed');
+    expect(within(screen.getByRole('region', { name: 'Result' })).getByText('Done.')).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Diff' }).textContent).toContain('-old\n+new');
+
+    // Each poll asked for what came after the last event, and there are no more of them.
+    expect(polls().map((r) => r.query.after)).toEqual(['0', '0', '5']);
+    await tick(POLL_MS * 10);
+    expect(polls()).toHaveLength(3);
+  });
+
+  it('reads waiting events at once, also of a finished run', async () => {
+    withClock();
+    const run = makeRun({ status: 'completed' });
+    const messages = Array.from({ length: 5 }, (_, index) => ({ type: 'message', text: `Message ${index}` }));
+    serve({ runs: [run], events: { [run.id]: messages }, pageSize: 2 });
+    open(run);
+    await tick(0);
+    expect(within(screen.getByRole('region', { name: 'Events' })).getAllByRole('listitem')).toHaveLength(5);
+    expect(polls()).toHaveLength(3);
+    expect(screen.getByText('No files were changed.')).toBeTruthy();
+  });
+
+  it('sends one request at a time while the API is slow, and none after the page is left', async () => {
+    withClock();
+    const run = makeRun({ status: 'running' });
+    serve({ runs: [run] });
+    const { unmount } = open(run);
+    await tick(0);
+    api.hold(/\/events$/);
+    await tick(POLL_MS * 20);
+    expect(polls()).toHaveLength(2);
+
+    api.release();
+    await tick(0);
+    unmount();
+    const { signal } = api.fetch.mock.lastCall[1];
+    expect(signal.aborted).toBe(true);
+    await tick(POLL_MS * 20);
+    expect(polls()).toHaveLength(2);
+  });
+
+  it('keeps what is shown when a poll fails, says so, and recovers', async () => {
+    withClock();
+    const run = makeRun({ status: 'running' });
+    serve({ runs: [run] });
+    open(run);
+    await tick(0);
+    api.failNext('GET', /\/events$/, { status: 500, code: 'INTERNAL_ERROR' });
+    await tick();
+    expect(screen.getByText(/may be out of date/)).toBeTruthy();
+    expect(status()).toBe('Running');
+    await tick(POLL_MS * 2);
+    expect(screen.queryByText(/may be out of date/)).toBeNull();
+  });
+
+  it('cancels after a confirmation and shows "Cancelling" until the run is final', async () => {
+    withClock();
+    const run = makeRun({ status: 'running' });
+    serve({ runs: [run] });
+    open(run);
+    await tick(0);
+
+    await press(screen.getByRole('button', { name: 'Cancel run' }));
+    const dialog = screen.getByRole('dialog', { name: 'Cancel this run?' });
+    expect(requestsTo('POST', /\/cancel$/)).toEqual([]);
+    await press(within(dialog).getByRole('button', { name: 'Cancel run' }));
+    expect(status()).toBe('Cancelling');
+    expect(screen.queryByRole('button', { name: 'Cancel run' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Status' }));
+
+    api.advance(run, { status: 'cancelled', changedFiles: [{ path: 'a', change: 'added' }] });
+    await tick();
+    expect(status()).toBe('Cancelled');
+    // What it changed before it was stopped is there to review.
+    expect(within(screen.getByRole('list', { name: 'Changed files' })).getByText('a')).toBeTruthy();
+  });
+
+  it('keeps a failed cancel in the dialog, and accepts that the run has just finished', async () => {
+    withClock();
+    const run = makeRun({ status: 'running' });
+    serve({ runs: [run] });
+    open(run);
+    await tick(0);
+    await press(screen.getByRole('button', { name: 'Cancel run' }));
+    const dialog = screen.getByRole('dialog', { name: 'Cancel this run?' });
+    const confirm = within(dialog).getByRole('button', { name: 'Cancel run' });
+
+    api.failNext('POST', /\/cancel$/, { status: 500, code: 'INTERNAL_ERROR' });
+    await press(confirm);
+    expect(within(dialog).getByRole('heading', { name: 'The run was not cancelled' })).toBeTruthy();
+
+    api.failNext('POST', /\/cancel$/, { status: 409, code: 'EXECUTION_FINISHED' });
+    await press(confirm);
+    expect(screen.queryByRole('dialog', { name: 'Cancel this run?' })).toBeNull();
+    expect(screen.getByText('It had already finished.')).toBeTruthy();
+  });
+
+  it('does not move the keyboard focus when events arrive', async () => {
+    withClock();
+    const run = makeRun({ status: 'running' });
+    serve({ runs: [run] });
+    open(run);
+    await tick(0);
+    const cancel = screen.getByRole('button', { name: 'Cancel run' });
+    cancel.focus();
+    api.addEvents(run, [{ type: 'message', text: 'News.' }]);
+    await tick();
+    expect(screen.getByText('News.')).toBeTruthy();
+    expect(document.activeElement).toBe(cancel);
+
+    // The button goes away with the end of the run: its focus stays near.
+    api.advance(run, { status: 'completed' });
+    await tick();
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Status' }));
+  });
+
+  it('leaves the focus alone when the run ends and the Cancel button did not have it', async () => {
+    withClock();
+    const run = makeRun({ status: 'running' });
+    serve({ runs: [run] });
+    open(run);
+    await tick(0);
+    api.advance(run, { status: 'completed' });
+    await tick();
+    expect(status()).toBe('Completed');
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('explains a failure, with the time after which the plan limit is reset', async () => {
+    const retryAt = '2026-12-24T08:30:00.000Z';
+    const run = makeRun({ status: 'failed', failure: { code: 'plan_limit_reached', message: 'Limit.', retryAt } });
+    serve({ runs: [run] });
+    const { container } = open(run);
+    expect(await screen.findByText('The limit of your Claude plan was reached.')).toBeTruthy();
+    expect(container.querySelector(`time[datetime="${retryAt}"]`)).toBeTruthy();
+  });
+
+  it('marks the files that run later and puts them first', async () => {
+    const run = makeRun({
+      status: 'completed',
+      changedFiles: [
+        { path: 'README.md', change: 'modified' },
+        { path: '.github/workflows/ci.yml', change: 'added' },
+        { path: 'package.json', change: 'modified' },
+      ],
+    });
+    serve({ runs: [run] });
+    open(run);
+    const list = await screen.findByRole('list', { name: 'Changed files' });
+    expect(within(list).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'Added.github/workflows/ci.ymlRuns later: CI workflow',
+      'Modifiedpackage.jsonRuns later: build or package file',
+      'ModifiedREADME.md',
+    ]);
+    expect(screen.getByText(/Read the changes before you run anything/)).toBeTruthy();
+    expect(screen.getByText(/Edits that you made in the folder during the run/)).toBeTruthy();
+  });
+
+  it('says when the diff was cut and when the list of files reached its limit', async () => {
+    const changedFiles = Array.from({ length: 1000 }, (_, index) => ({ path: `f${index}`, change: 'added' }));
+    const run = makeRun({ status: 'failed', changedFiles });
+    serve({ runs: [run], diffs: { [run.id]: { diff: 'diff --git a/f0 b/f0\n', truncated: true } } });
+    const { container } = open(run);
+    // Not findByText: it looks at each of the 1,000 rows, again and again.
+    await waitFor(() => expect(container.textContent).toContain('The diff was too long and was cut'));
+    expect(container.textContent).toContain('The list ends at 1,000 files');
+  });
+
+  it('shows text from the agent and from files as text, never as markup', async () => {
+    const evil = '<img src=x onerror="globalThis.hacked = true"><script>globalThis.hacked = true</script>';
+    const run = makeRun({
+      status: 'failed',
+      prompt: evil,
+      result: evil,
+      model: evil,
+      failure: { code: 'agent_failed', message: evil, retryAt: null },
+      changedFiles: [{ path: evil.replaceAll('/', ''), change: 'added' }],
+    });
+    serve({
+      runs: [run],
+      events: { [run.id]: [{ type: 'message', text: evil }, { type: 'tool_used', tool: 'write', path: evil.replaceAll('/', ''), succeeded: true }] },
+      diffs: { [run.id]: { diff: `diff --git a/a b/a\n@@ -0,0 +1 @@\n+${evil}\n+a\u202Eb\n`, truncated: false } },
+    });
+    const { container } = open(run);
+    const diff = await screen.findByRole('region', { name: 'Diff' });
+    expect(diff.textContent).toContain(`+${evil}\n+a⟨U+202E⟩b`);
+    expect(await screen.findByText('Wrote', { exact: false, selector: 'p' })).toBeTruthy();
+    expect(container.querySelectorAll('img, script')).toHaveLength(0);
+    expect(globalThis.hacked).toBeUndefined();
+  });
+
+  it('says that an unknown run was not found, and offers to repeat a failed load', async () => {
+    serve();
+    open({ id: 'unknown' });
+    expect(await screen.findByRole('heading', { name: 'Run not found' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+});

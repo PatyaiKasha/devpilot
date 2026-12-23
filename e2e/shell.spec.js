@@ -18,7 +18,7 @@ test.beforeAll(async ({ request }) => {
 });
 
 /**
- * Every MVP route (MVP plan §7): its path, its <h1> and its document title
+ * Every MVP route (MVP plan §7) and Runs: its path, its <h1> and its document title
  * (default: the <h1>). `{id}` stands for the project created above.
  */
 const ROUTES = [
@@ -31,6 +31,8 @@ const ROUTES = [
   ['/projects/{id}/settings', 'Project settings', `Settings · ${PROJECT_NAME}`],
   ['/tasks', 'Tasks'],
   ['/agents', 'Agents'],
+  ['/runs', 'Runs'],
+  ['/runs/new', 'New run'],
   ['/models', 'AI Models'],
   ['/tools', 'AI Tools'],
   ['/knowledge', 'Knowledge Hub'],
@@ -42,6 +44,7 @@ const NAV_ITEMS = [
   ['Projects', '/projects'],
   ['Tasks', '/tasks'],
   ['Agents', '/agents'],
+  ['Runs', '/runs'],
   ['AI Models', '/models'],
   ['AI Tools', '/tools'],
   ['Knowledge Hub', '/knowledge'],

@@ -60,6 +60,7 @@ describe('AppShell', () => {
       'Projects',
       'Tasks',
       'Agents',
+      'Runs',
       'AI Models',
       'AI Tools',
       'Knowledge Hub',

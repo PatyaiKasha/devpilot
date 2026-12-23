@@ -1,10 +1,10 @@
 // How Agent Profiles are shown. A profile is a saved configuration, never a
-// running agent (contract §7.6): `isEnabled` means "can be selected", so the
-// words never suggest a run, an execution state or a live connection.
+// running agent (contract §7.6): `isEnabled` means "can be selected" for a run,
+// so the words never suggest an execution state or a live connection.
 
 /** The one-line reminder every Agent Profiles screen carries. */
 export const CONFIGURATION_NOTICE =
-  'An agent profile is a saved configuration: instructions, a preferred tool and model, and context. DevPilot does not run agents.';
+  'An agent profile is a saved configuration, not a running agent. A run uses its instructions and documents, but not its preferred tool and model.';
 
 /** The `isEnabled` filter choices (query values `true` and `false`). */
 export const ENABLED_FILTER_OPTIONS = Object.freeze([

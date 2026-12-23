@@ -1,7 +1,10 @@
+import Link from 'next/link';
+
 import { Dialog } from '../../../components/dialog/dialog.js';
 import { useToast } from '../../../components/toast/toast-provider.js';
 import { useConfirmLeave } from '../../../unsaved-changes/unsaved-changes-provider.js';
 import { formatDateTime } from '../../projects/format.js';
+import { newRunHref } from '../../runs/run-display.js';
 import { changedFields, emptyTaskFormValues, taskToFormValues } from '../task-form-values.js';
 import { createTask, updateTask } from '../tasks-api.js';
 
@@ -53,6 +56,11 @@ export function TaskPanel({ panel, projects, onClose, onSaved }) {
               <dt>Updated</dt>
               <dd>
                 <time dateTime={panel.task.updatedAt}>{formatDateTime(panel.task.updatedAt)}</time>
+              </dd>
+              <dt>Agent runs</dt>
+              <dd className={styles.links}>
+                <Link href={newRunHref({ projectId: panel.task.projectId, taskId: panel.task.id })}>New run</Link>
+                <Link href={{ pathname: '/runs', query: { taskId: panel.task.id } }}>Runs for this task</Link>
               </dd>
             </dl>
           ) : null}

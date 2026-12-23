@@ -73,7 +73,7 @@ Core UI components live in `src/components/<name>/` (one folder per component fa
 
 ## Shell, navigation and preferences
 
-- **Routes.** `src/navigation/navigation.js` holds the sidebar (`NAVIGATION`: MVP routes only, MVP plan §7, grouped as in Blueprint §4) and the breadcrumb trail of each page pattern (`breadcrumbsFor(pathname, query)`). Add a page there when you add a route.
+- **Routes.** `src/navigation/navigation.js` holds the sidebar (`NAVIGATION`: the MVP routes, MVP plan §7, grouped as in Blueprint §4, and Runs) and the breadcrumb trail of each page pattern (`breadcrumbsFor(pathname, query)`). Add a page there when you add a route.
 - **Pages.** Every MVP route has a page in `src/pages`; all of them are built. A future route whose feature is not built must not offer actions that do nothing. Unknown paths render `404.js` inside the shell.
 - **Features.** A built feature lives in `src/features/<name>/` (MVP plan §5.3): its API calls, helpers and components. Pages compose them.
 - **Preferences.** `src/preferences/preferences.js` defines the theme (`data-theme`: `system`, `light`, `dark`) and sidebar (`data-sidebar`: `expanded`, `collapsed`) preferences. Each is stored in `localStorage` (`devpilot.theme`, `devpilot.sidebar`) and mirrored as an attribute on `<html>` that CSS reads. An inline script in `_document.js` applies the stored values before the first paint, so a reload shows them without a flash; read and change them in components with `usePreference()`.
@@ -177,7 +177,7 @@ Component tests use Testing Library in jsdom (`// @vitest-environment jsdom` at 
 
 ## Agent Profiles (S6)
 
-`src/features/agent-profiles/` implements contract §8.6. A profile is a saved configuration, never a running agent: every screen says so (`CONFIGURATION_NOTICE`), **Enabled** means "can be selected", and no control starts, runs or stops anything.
+`src/features/agent-profiles/` implements contract §8.6. A profile is a saved configuration, never a running agent: every screen says so (`CONFIGURATION_NOTICE`), **Enabled** means "can be selected for a run", and no control starts, runs or stops anything. The page of an enabled profile links to the form of a new run.
 
 | Route | Page |
 |---|---|
@@ -187,8 +187,25 @@ Component tests use Testing Library in jsdom (`// @vitest-environment jsdom` at 
 
 - **References.** `useReferenceChoices()` loads tools, models (with provider names), projects and non-archived knowledge documents, one page of 100 each. The form offers active projects only (G-08); a stored reference that is no longer offered (an archived project, an archived document) stays ticked and named as such until the user unticks it, so saving never drops it silently. Reference arrays are compared as sets: ticking the same items in another order is no change.
 - **Form:** validated with `createAgentProfileInputSchema`; edit sends only the changed fields, a changed array whole (contract §7.6). `INVALID_REFERENCE` details (`projectIds.2`, `not_found` / `archived`) mark the field and the refused items.
-- **Not here:** archive or delete (none in v1), anything that runs an agent (post-MVP), global search (S7).
+- **Not here:** archive or delete (none in v1), runs (see below), global search (S7).
 - **Tests.** `test/agent-profiles/` runs the three pages against an in-memory fake of the Agent Profiles endpoints with the tools, catalog, knowledge and projects fakes behind it (`fake-agent-profiles-api.js`).
+
+## Runs (agent executions, ADR-005)
+
+`src/features/runs/` implements contract §8.10. The screens say "run", the API "execution".
+
+| Route | Page |
+|---|---|
+| `/runs` | The runs: filters for project, profile and status, sort, pagination, kept in the URL (`run-list-query.js`). `?taskId=` comes from a task's panel. The list does not poll; **Refresh** reads it again. |
+| `/runs/new` | The form. `?projectId=`, `?agentProfileId=` and `?taskId=` fill it in (links from a project, an enabled profile, a task and an earlier run). It offers active projects, enabled profiles, and the open tasks of the project or without one. It says what a run needs and does before it starts. |
+| `/runs/[executionId]` | One run: status and **Cancel run**, request, result, changes, events, details. |
+
+- **Polling** (`use-run.js`): one request at a time, the next one 1.5 s after the last answer, at once while `hasMore` is true, until the status is final. A failed poll is repeated after a longer pause, and the page says that it may be out of date. Leaving the page aborts it. The run itself is read again only when its status changed.
+- **Review** (`run-changes.js`): changed files and diff, also for failed and cancelled runs. `runsLater(path)` (`files-that-run-later.js`) marks files that a tool can run later, or that decide what runs; they come first. It works by name: extend the rules and their test together.
+- **Text from the agent and from files** is always a React text node: no HTML, no Markdown. `visibleText` spells out control, zero-width and direction characters, which could make a change look like something else.
+- **Focus:** new events never move it. When the Cancel button disappears while it has the focus, the focus goes to the Status section.
+- **Not here:** approval questions, commands, resuming a run, committing or reverting.
+- **Tests.** `test/runs/` runs the pages against an in-memory fake of the endpoints (`fake-runs-api.js`), where the test plays the worker. `e2e/runs.spec.js` uses the real API and worker with a fake CLI.
 
 ## Lint
 

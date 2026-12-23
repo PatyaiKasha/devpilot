@@ -4,11 +4,23 @@
 export const API_PORT = 4100;
 /** A second API on the same database whose actor owns nothing: a new user's workspace. */
 export const EMPTY_API_PORT = 4101;
+/** A third API, of the local installation's actor: the worker runs only that actor's executions (ADR-004). */
+export const LOCAL_API_PORT = 4102;
 export const WEB_PORT = 3100;
 export const API_ORIGIN = `http://127.0.0.1:${API_PORT}`;
 export const EMPTY_API_ORIGIN = `http://127.0.0.1:${EMPTY_API_PORT}`;
+export const LOCAL_API_ORIGIN = `http://127.0.0.1:${LOCAL_API_PORT}`;
 export const WEB_ORIGIN = `http://127.0.0.1:${WEB_PORT}`;
 export const API_BASE_URL = `${API_ORIGIN}/api/v1`;
+
+/** The `_test` database of the run (`pnpm db:reset:test` first); never the development one. */
+export const E2E_DATABASE_URL =
+  process.env.TEST_DATABASE_URL ||
+  process.env.DATABASE_URL ||
+  'postgresql://devpilot:devpilot@localhost:5432/devpilot_test';
+if (!new URL(E2E_DATABASE_URL).pathname.endsWith('_test')) {
+  throw new Error('E2E tests need a database whose name ends in _test (TEST_DATABASE_URL)');
+}
 
 /**
  * Values the web build must never pass on to the browser. The build gets them

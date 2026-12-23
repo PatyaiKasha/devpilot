@@ -69,7 +69,7 @@ test('B: change priority, edit and complete a task; the project and global lists
   expect(errors).toEqual([]);
 });
 
-test('C: a profile with a registered tool and model; nothing offers to run it', async ({ page, request }) => {
+test('C: a profile with a registered tool and model; only the link to the run form leads to a run', async ({ page, request }) => {
   const errors = collectErrors(page);
   const tool = await createRecord(request, 'ai-tools', { name: unique('tool'), category: 'coding_assistant' });
   const provider = await createRecord(request, 'ai-providers', { name: unique('provider') });
@@ -97,7 +97,8 @@ test('C: a profile with a registered tool and model; nothing offers to run it', 
     await expect(page.getByText(name).first()).toBeVisible();
     const main = page.getByRole('main');
     await expect(main.getByRole('button', { name: execution })).toHaveCount(0);
-    await expect(main.getByRole('link', { name: execution })).toHaveCount(0);
+    // An enabled profile links to the form of a new run (D-017); nothing runs from these pages.
+    await expect(main.getByRole('link', { name: execution }).and(main.locator(':not([href^="/runs/new?"])'))).toHaveCount(0);
   }
   expect(errors).toEqual([]);
 });

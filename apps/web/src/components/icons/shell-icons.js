@@ -57,6 +57,15 @@ export function AgentsIcon() {
   );
 }
 
+export function RunsIcon() {
+  return (
+    <Icon>
+      <circle cx="8" cy="8" r="5.5" />
+      <path d="M6.75 5.75v4.5L10.25 8z" />
+    </Icon>
+  );
+}
+
 export function ModelsIcon() {
   return (
     <Icon>

@@ -1,6 +1,6 @@
 # DevPilot: known limitations
 
-What the MVP does not do, or does with a catch. Features that are out of the MVP by design (running agents, calling AI providers, live prices, GitHub sync and others) are listed in the [`README`](../README.md#mvp-boundary) and never appear as working.
+What the MVP does not do, or does with a catch. Features that are out of the MVP by design (calling AI providers, workflows, live prices, GitHub sync and others) are listed in the [`README`](../README.md#mvp-boundary) and never appear as working.
 
 ## Installation
 
@@ -20,6 +20,16 @@ What the MVP does not do, or does with a catch. Features that are out of the MVP
 
 - **Search matches whole words and beginnings of words,** not the middle of a word: `pilot` does not find `DevPilot`. It does not know word forms, and it does not look into the instructions of agent profiles.
 - **"Overdue" can differ for a few hours.** The mark on a task follows the date of your computer, but My Focus sorts by the UTC date (contract G-02). Around midnight a task can be marked overdue and not be sorted first yet, or the other way round.
+
+## Agent runs
+
+- **Files only.** The agent reads and changes files of one project. It cannot run commands or tests, asks no questions, and a finished run cannot be continued. Runs need Linux and Claude Code signed in with a subscription ([worker](../apps/worker/README.md#run)).
+- **A run needs a clean folder.** Commit or stash before each run. DevPilot never commits or reverts: after a run, that is up to you.
+- **The mark "Runs later" goes by file names.** It names common build files, CI workflows, hooks, scripts and folders of installed code. A file without the mark can run too, and DevPilot does not know which files Git ignores: read the changes before you run anything ([remaining risks](research/worker-security-review.md#remaining-risks)).
+- **Your own edits during a run can appear as the agent's.** The list of changed files ends at 1,000 files and the diff at 500,000 characters; the page says so when that happens.
+- **The list of runs does not update by itself.** Use Refresh, or open the run: its page follows it.
+- **A cancel from another tab** is shown as "Cancelling" only after a reload, or when the run has stopped.
+- **Runs cannot be edited or deleted,** and the search does not find them.
 
 ## Accessibility and browsers
 

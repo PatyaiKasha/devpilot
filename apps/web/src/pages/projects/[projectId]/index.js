@@ -11,6 +11,7 @@ import { ProjectTabs } from '../../../features/projects/components/project-tabs.
 import { formatDateTime } from '../../../features/projects/format.js';
 import styles from '../../../features/projects/project-pages.module.css';
 import { useRouteProject } from '../../../features/projects/use-route-project.js';
+import { newRunHref } from '../../../features/runs/run-display.js';
 
 const PATHNAME = '/projects/[projectId]';
 
@@ -33,9 +34,12 @@ export default function ProjectOverviewPage() {
         description={project.description}
         actions={
           archived ? null : (
-            <ButtonLink href={{ pathname: '/projects/[projectId]/settings', query: { projectId } }}>
-              Edit project
-            </ButtonLink>
+            <>
+              <ButtonLink href={{ pathname: '/projects/[projectId]/settings', query: { projectId } }}>
+                Edit project
+              </ButtonLink>
+              <ButtonLink href={newRunHref({ projectId })}>New run</ButtonLink>
+            </>
           )
         }
       />
