@@ -32,5 +32,7 @@ export const CLAUDE_ARGUMENTS = Object.freeze([
   '--permission-prompts', 'none',
   '--strict-mcp-config',
   '--disable-slash-commands',
+  // Otherwise the CLI keeps a copy of everything the agent read, outside DevPilot.
+  '--no-session-persistence',
   '--settings', JSON.stringify({ permissions: { deny: DENY_RULES } }),
 ]);

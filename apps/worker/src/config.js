@@ -3,6 +3,8 @@ import path from 'node:path';
 import { databaseUrlSchema, projectRootsSchema } from '@devpilot/api/shared';
 import { z } from 'zod';
 
+import { isInProjectRoots } from './system/child-env.js';
+
 const envSchema = z.strictObject({
   DATABASE_URL: databaseUrlSchema,
   PROJECT_ROOTS: projectRootsSchema,
@@ -13,6 +15,9 @@ const envSchema = z.strictObject({
     .trim()
     .refine((value) => path.isAbsolute(value) || !value.includes('/'), 'must be a command name or an absolute path')
     .default('claude'),
+}).refine((env) => !path.isAbsolute(env.CLAUDE_CODE_PATH) || !isInProjectRoots(env.CLAUDE_CODE_PATH, env.PROJECT_ROOTS), {
+  path: ['CLAUDE_CODE_PATH'],
+  message: 'must be outside PROJECT_ROOTS: an agent could change a program there',
 });
 
 export class ConfigError extends Error {

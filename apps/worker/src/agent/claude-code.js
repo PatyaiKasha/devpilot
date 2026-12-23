@@ -10,6 +10,13 @@ import { findRunProcesses, killRunProcesses, RUN_MARKER } from '../system/proces
 import { CLAUDE_ARGUMENTS } from './claude-arguments.js';
 import { checkFirstMessage, createEventTranslator } from './claude-events.js';
 
+/**
+ * `setpriv` (util-linux) asks the kernel to kill the CLI when the worker dies,
+ * however that happens, and then becomes the CLI: the process ID stays the
+ * same. Without it the agent goes on changing files after a crash.
+ */
+const DIE_WITH_WORKER = ['setpriv', '--pdeathsig', 'KILL', '--'];
+
 /** The CLI ends about 0.8 s after SIGTERM. */
 export const STOP_GRACE_MS = 5000;
 /** After a stop, how long output may stay open without a process to write it. */
@@ -56,7 +63,8 @@ export async function runClaudeCode({
   if (signal.aborted) return { status: 'stopped', failure: null, result: null };
 
   // `detached`: Ctrl+C in the worker's terminal must not reach the CLI; the worker stops it itself.
-  const child = spawn(command, CLAUDE_ARGUMENTS, {
+  const [launcher, ...launcherArguments] = DIE_WITH_WORKER;
+  const child = spawn(launcher, [...launcherArguments, command, ...CLAUDE_ARGUMENTS], {
     cwd: folder,
     env: { ...env, [RUN_MARKER]: executionId },
     stdio: ['pipe', 'pipe', 'ignore'],
@@ -136,7 +144,7 @@ export async function runClaudeCode({
 
   const result = translator.lastMessage();
   if (startError) {
-    failure = new ExecutionFailure('cli_unavailable', 'Claude Code could not be started. Check that it is installed.');
+    failure = new ExecutionFailure('cli_unavailable', 'Claude Code could not be started. Check that it and `setpriv` (util-linux) are installed.');
   }
   if (failure) return { status: 'failed', failure, result };
   if (translator.succeeded()) return { status: 'completed', failure: null, result };

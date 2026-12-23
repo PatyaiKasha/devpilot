@@ -116,6 +116,15 @@ describe.skipIf(!TEST_DATABASE_URL)('execution processor', () => {
     expect(JSON.stringify(record) + logs.join()).not.toContain('private@example');
   });
 
+  it('shows files the agent wrote that Git ignores', async () => {
+    const record = await run({ scenario: 'ignoredFiles' });
+    expect(record.changedFiles).toEqual([
+      { path: '.gitignore', change: 'modified' }, { path: 'hidden.js', change: 'added' }, { path: 'ignored.txt', change: 'added' },
+    ]);
+    expect(record.diff).toContain('+HIDDEN');
+    expect(record.diff).toContain('+IGNORED');
+  });
+
   it('keeps the changes of a failed run', async () => {
     const record = await run({ scenario: 'crash' });
     expect(record.changedFiles).toHaveLength(2);
@@ -214,6 +223,16 @@ describe.skipIf(!TEST_DATABASE_URL)('execution processor', () => {
   ])('does not start in %s', async (_name, change) => {
     change();
     expect(await run({ scenario: 'success' })).toMatchObject({ status: 'failed', failureCode: 'project_path_unavailable' });
+    expect(workspace.records()).toEqual([]);
+  });
+
+  it('does not start in a project with submodules', async () => {
+    const commit = git(workspace.project, 'rev-parse', 'HEAD').trim();
+    git(workspace.project, 'update-index', '--add', '--cacheinfo', `160000,${commit},sub`);
+    git(workspace.project, 'commit', '-qm', 'submodule');
+    const record = await run({ scenario: 'success' });
+    expect(record).toMatchObject({ status: 'failed', failureCode: 'project_path_unavailable' });
+    expect(record.failureMessage).toContain('submodules');
     expect(workspace.records()).toEqual([]);
   });
 

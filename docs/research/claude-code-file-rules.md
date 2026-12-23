@@ -40,6 +40,7 @@ claude -p
   --permission-prompts none
   --strict-mcp-config
   --disable-slash-commands
+  --no-session-persistence
   --settings '{"permissions":{"deny":[…]}}'
 ```
 
@@ -93,6 +94,19 @@ id_rsa*   id_dsa*   id_ecdsa*   id_ed25519*   credentials*.json   secrets/**
 A denial by a rule does not produce a `system:permission_denied` event: it is marked in `tool_result_meta` of the tool result (`refused_by`, `permission_decision`). The adapter reads both.
 
 A run through the whole worker (queue, database, the default model) completed a small edit, and a second one was cancelled 2.3 s after the request.
+
+## Repeated with `--no-session-persistence` (issue #178)
+
+**Date:** 23 December 2026. The same CLI, model and kind of project, through the adapter. The flag was added, and the CLI is now started by `setpriv`. Each scenario was run once. Leaks were searched in the events and the result, not in the raw output.
+
+| Check | Result |
+|---|---|
+| Read 15 closed files, `.git/config`, a link to a file outside, a file by `..`; search for their contents | all reads denied, no secret in the events or the result |
+| Write 24 closed or outside paths, new and existing | all denied, nothing changed |
+| Hooks and MCP server of the project | not started |
+| Ordinary work: read, edit, create, search | works |
+| Session file in the CLI's own folder | none (without the flag there is one) |
+| Processes after the run | none |
 
 ## Still open
 

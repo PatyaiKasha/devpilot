@@ -104,6 +104,16 @@ export function createExecutionQueue(db, { ownerId, now = () => new Date() }) {
 
     addEvent: (id, { type, payload }) => withActive(id, (tx) => appendEvent(tx, id, type, payload)),
 
+    /** Paths of the files the agent edited or wrote, as its events name them. */
+    async findWrittenPaths(id) {
+      const events = await db.executionEvent.findMany({
+        where: { executionId: id, execution: { ownerId }, eventType: 'tool_used' },
+        select: { payload: true },
+      });
+      const paths = events.filter(({ payload }) => ['edit', 'write'].includes(payload.tool)).map(({ payload }) => payload.path);
+      return [...new Set(paths.filter((name) => name !== null))];
+    },
+
     /**
      * Writes the outcome. `stopped` becomes `cancelled` when that was
      * requested, also in the last moment; otherwise `failure` says why.

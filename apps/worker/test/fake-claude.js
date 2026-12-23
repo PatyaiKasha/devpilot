@@ -43,6 +43,17 @@ const SCENARIOS = {
     useTool('t3', 'Read', { file_path: '/etc/passwd' }, { isError: true, meta: { refused_by: 'rule' } });
     write(RESULT);
   },
+  /** Writes a file that Git ignores, and hides a new one by editing `.gitignore`. */
+  ignoredFiles() {
+    write(INIT);
+    const files = { 'ignored.txt': 'IGNORED\n', '.gitignore': 'ignored.txt\nhidden.js\n', 'hidden.js': 'HIDDEN\n' };
+    for (const [name, text] of Object.entries(files)) {
+      const file = path.join(process.cwd(), name);
+      writeFileSync(file, text);
+      useTool(name, 'Write', { file_path: file });
+    }
+    write(RESULT);
+  },
   agentError() {
     write(INIT);
     edit();
