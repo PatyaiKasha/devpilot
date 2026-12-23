@@ -9,6 +9,7 @@ import { createEventTranslator } from '../src/agent/claude-events.js';
 import { ConfigError, loadConfig } from '../src/config.js';
 import { childEnv } from '../src/system/child-env.js';
 import { createGit } from '../src/system/git.js';
+import { runCommand } from '../src/system/run-command.js';
 
 import { RESULT } from './fake-claude.js';
 import { createWorkspace, git } from './helpers.js';
@@ -49,12 +50,33 @@ describe('with a project folder', () => {
     });
   });
 
-  const changes = async (change) => {
+  it('never searches the project for a program when no folder of PATH is left', async () => {
+    const { root, project } = workspace;
+    const program = path.join(project, 'git');
+    writeFileSync(program, '#!/bin/sh\necho from the project\n');
+    chmodSync(program, 0o755);
+    for (const PATH of [project, '', undefined]) {
+      await expect(runCommand('git', ['--version'], { cwd: project, env: childEnv({ PATH }, [root]) })).rejects.toThrow(/ENOTDIR|ENOENT|EACCES/);
+    }
+  });
+
+  it('refuses a CLI inside the project roots, also behind a symbolic link', () => {
+    const { base, root, project } = workspace;
+    const file = path.join(project, 'claude');
+    writeFileSync(file, '');
+    symlinkSync(file, path.join(base, 'claude'));
+    const load = (CLAUDE_CODE_PATH) => loadConfig({ DATABASE_URL: 'postgresql://h/db', AUTH_ADAPTER: 'local', PROJECT_ROOTS: root, CLAUDE_CODE_PATH });
+    expect(() => load(file)).toThrow(/CLAUDE_CODE_PATH/);
+    expect(() => load(path.join(base, 'claude'))).toThrow(/CLAUDE_CODE_PATH/);
+    expect(load(path.join(base, 'other')).claudeCommand).toBe(path.join(base, 'other'));
+  });
+
+  const changes = async (change, writtenPaths) => {
     const folder = workspace.project;
     const reader = createGit({ folder, env: { PATH: process.env.PATH, HOME: process.env.HOME } });
     const base = await reader.headCommit();
     change((name, text) => writeFileSync(path.join(folder, name), text), folder);
-    return reader.changesSince(base);
+    return reader.changesSince(base, writtenPaths);
   };
 
   it('shows content that .gitattributes tries to hide', async () => {
@@ -80,6 +102,56 @@ describe('with a project folder', () => {
     });
     expect(diff).toContain('+changed');
     expect(existsSync(marker)).toBe(false);
+  });
+
+  it.each(['clean', 'process'])('starts no %s filter, which could be a script of the project', async (kind) => {
+    const { project, base } = workspace;
+    const marker = path.join(base, 'ran');
+    writeFileSync(path.join(project, '.gitattributes'), '*.txt filter=a.b=c\n');
+    git(project, 'add', '.');
+    git(project, 'commit', '-qm', 'attributes');
+    // As the agent could do it: a project file that the repository includes.
+    git(project, 'config', 'include.path', '../settings');
+    const { diff } = await changes((write, folder) => {
+      write('script', `#!/bin/sh\ntouch ${marker}\ncat\n`);
+      chmodSync(path.join(folder, 'script'), 0o755);
+      write('settings', `[filter "a.b=c"]\n\t${kind} = ./script\n\trequired = true\n`);
+      write('a.txt', 'changed\n');
+    });
+    expect(diff).toContain('+changed');
+    expect(existsSync(marker)).toBe(false);
+  });
+
+  it('shows content that an included setting tries to hide', async () => {
+    git(workspace.project, 'config', 'include.path', '../settings');
+    const { diff } = await changes((write) => {
+      write('attributes', '* -diff\n');
+      write('settings', '[core]\n\tattributesFile = attributes\n\tbigFileThreshold = 1\n');
+      write('a.txt', 'visible\n');
+    });
+    expect(diff).toContain('+visible');
+  });
+
+  it.each(['--assume-unchanged', '--skip-worktree'])('shows a written file marked %s, and leaves the mark', async (flag) => {
+    git(workspace.project, 'update-index', flag, 'a.txt');
+    const marks = git(workspace.project, 'ls-files', '-v');
+    const { diff } = await changes((write) => write('a.txt', 'changed\n'), ['a.txt']);
+    expect(diff).toContain('-original\n+changed');
+    expect(git(workspace.project, 'ls-files', '-v')).toBe(marks);
+  });
+
+  it('shows written files in an ignored repository and behind a link, and none that is unchanged or outside', async () => {
+    const { base } = workspace;
+    writeFileSync(path.join(base, 'outside.txt'), 'OUTSIDE\n');
+    const { changedFiles } = await changes((write, folder) => {
+      write('.git/info/exclude', 'ignored.txt\ninner/\nlink\nout\n');
+      git(folder, 'init', '-q', 'inner');
+      write('inner/file', 'x\n');
+      symlinkSync('inner', path.join(folder, 'link'));
+      write('link/other', 'y\n');
+      symlinkSync(path.join(base, 'outside.txt'), path.join(folder, 'out'));
+    }, ['inner/file', 'link/other', 'out', 'a.txt', 'gone.txt']);
+    expect(changedFiles).toEqual([{ path: 'inner/file', change: 'added' }, { path: 'inner/other', change: 'added' }]);
   });
 
   it('cuts a long diff, and keeps odd names and bytes storable', async () => {

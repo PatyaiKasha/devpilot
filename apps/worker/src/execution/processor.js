@@ -66,13 +66,19 @@ export function createProcessor({ queue, config, logger, env: source = process.e
     const folder = await requireFolder(snapshot);
     const git = createGit({ folder, env, signal });
     let baseCommit;
+    let hasSubmodules;
     let isClean;
     try {
       baseCommit = await git.headCommit();
-      isClean = await git.isClean();
+      hasSubmodules = await git.hasSubmodules();
+      isClean = hasSubmodules || (await git.isClean());
     } catch (error) {
       if (signal.aborted) throw error;
       throw new ExecutionFailure('project_path_unavailable', 'Git could not read the project folder, or it has no commits yet.');
+    }
+    if (hasSubmodules) {
+      const message = 'The project has Git submodules. Changes inside them would not be shown, so agents cannot work in it yet.';
+      throw new ExecutionFailure('project_path_unavailable', message);
     }
     if (!isClean) {
       throw new ExecutionFailure('working_tree_not_clean', 'The project folder has uncommitted changes. Commit or stash them first.');
@@ -89,7 +95,7 @@ export function createProcessor({ queue, config, logger, env: source = process.e
   async function withChanges(outcome, { folder, baseCommit, executionId }) {
     try {
       if (folder === null) throw new Error('the project folder is gone');
-      const { omittedFiles, ...changes } = await createGit({ folder, env }).changesSince(baseCommit);
+      const { omittedFiles, ...changes } = await createGit({ folder, env }).changesSince(baseCommit, await queue.findWrittenPaths(executionId));
       if (omittedFiles > 0) logger.warn('changed files left out of the list', { executionId, omittedFiles });
       return { ...outcome, ...changes };
     } catch {

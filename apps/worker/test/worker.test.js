@@ -76,17 +76,19 @@ describe.skipIf(!TEST_DATABASE_URL)('worker process', () => {
     expect(isAlive(workspace.records().at(-1).childPid)).toBe(false);
   });
 
-  it('after a crash, stops the processes left behind and finishes the execution', async () => {
+  it('after a crash, the CLI ends at once, and the next worker stops the rest and finishes the execution', async () => {
     const { id } = await fixtures.createExecution();
     const crashed = startWorker({ scenario: 'hang' });
     await isRunning(id);
     crashed.child.kill('SIGKILL');
     await crashed.exited;
     const left = workspace.records().at(-1);
-    expect(isAlive(left.pid) && isAlive(left.childPid)).toBe(true);
+    // The kernel ends the CLI with the worker, before anyone starts another one.
+    await waitFor(() => !isAlive(left.pid));
+    expect(isAlive(left.childPid)).toBe(true);
 
     await isReady(startWorker({ scenario: 'silent' }));
-    expect(isAlive(left.pid) || isAlive(left.childPid)).toBe(false);
+    expect(isAlive(left.childPid)).toBe(false);
     const record = await fixtures.read(id);
     expect(record).toMatchObject({ status: 'failed', failureCode: 'worker_stopped' });
     expect(record.changedFiles).toHaveLength(2);

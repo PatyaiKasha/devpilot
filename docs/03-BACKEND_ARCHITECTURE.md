@@ -1701,7 +1701,8 @@ in the first version.
 -   [x] Add cancellation and time limits.
 -   [x] Add progress through stored events and polling (API and worker; no
     screens yet).
--   [ ] Pass the security review of ADR-005 before use on real projects.
+-   [x] Pass the security review of ADR-005 before use on real projects
+    (`docs/research/worker-security-review.md`).
 -   [ ] Add operational metrics and audit events.
 
 ### Phase 8 --- Workflow engine
