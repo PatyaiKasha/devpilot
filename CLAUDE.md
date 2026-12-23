@@ -39,6 +39,7 @@ Database tests need PostgreSQL with a `devpilot_test` database (`DATABASE_URL` i
 
 - One GitHub issue → one branch (`feat/<N>-…`, `chore/<N>-…`, `ci/<N>-…`) → one PR. Commit and PR carry `Closes #N`. Conventional commit subjects (`feat(scope): …`).
 - Start an issue with `/start-issue <N>` (Project status and slice, epic link, branch from an up-to-date `main`); hand it over with `/handoff-pr` (mutation check, PR from the template, CI report). Skills live in `.claude/skills/`, their scripts in `scripts/github/`.
+- `/autopilot <goal>` is for autonomous work: decide everything reversible, ask only about actions that cannot be undone and changes to the plan, and report the decisions made.
 - **Never merge a PR** and never enable or disable auto-merge. Never push to `main` or force-push (the `main` ruleset requires CI).
 - The **Auto-merge** workflow (`scripts/github/auto-merge-policy.js`) enables auto-merge when the PR is low-risk and the "Not verified" section says "nothing". It runs from `main` on `workflow_run` after the **Auto-merge trigger** workflow (`pull_request`); GitHub blocks `pull_request_target` on public repositories. GitHub merges once the required checks pass, including **AI review** and CodeQL.
 - The **Close linked issues** workflow (`scripts/github/close-linked-issues.js`) closes the `Closes #N` issues of merged PRs, because GitHub does not do it for merges made with `GITHUB_TOKEN`. It runs after the PR checks complete and once a day; an issue reopened after the merge stays open.
