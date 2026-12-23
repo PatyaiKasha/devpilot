@@ -66,7 +66,8 @@ describe.skipIf(!TEST_DATABASE_URL)('execution processor', () => {
 
     expect(record).toMatchObject({
       status: 'completed', model: 'claude-fake', result: 'All done.', failureCode: null, baseCommit: base, diffTruncated: false,
-      changedFiles: [{ path: 'a.txt', change: 'modified' }, { path: 'new.txt', change: 'added' }],
+      changedFiles: [{ path: 'a.txt', change: 'modified', ignored: false }, { path: 'new.txt', change: 'added', ignored: false }],
+      changesTree: expect.stringMatching(/^[0-9a-f]{40}$/), commitState: null,
     });
     expect(record.diff).toContain('-original\n+changed');
     expect(record.diff).toContain('+++ b/new.txt');
@@ -119,7 +120,9 @@ describe.skipIf(!TEST_DATABASE_URL)('execution processor', () => {
   it('shows files the agent wrote that Git ignores', async () => {
     const record = await run({ scenario: 'ignoredFiles' });
     expect(record.changedFiles).toEqual([
-      { path: '.gitignore', change: 'modified' }, { path: 'hidden.js', change: 'added' }, { path: 'ignored.txt', change: 'added' },
+      { path: '.gitignore', change: 'modified', ignored: false },
+      { path: 'hidden.js', change: 'added', ignored: true },
+      { path: 'ignored.txt', change: 'added', ignored: true },
     ]);
     expect(record.diff).toContain('+HIDDEN');
     expect(record.diff).toContain('+IGNORED');

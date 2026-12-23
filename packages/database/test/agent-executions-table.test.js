@@ -4,6 +4,7 @@
 // one-active rule, foreign keys and indexes.
 import {
   EXECUTION_ADAPTERS,
+  EXECUTION_COMMIT_FAILURE_CODES,
   EXECUTION_EVENT_TYPES,
   EXECUTION_FAILURE_CODES,
   EXECUTION_LIMITS,
@@ -65,6 +66,10 @@ describe.skipIf(!url)('agent execution tables', () => {
     failed,
     cancelled: { status: 'cancelled', cancelRequestedAt: NOW, finishedAt: NOW },
   };
+  const committable = { ...valid.completed, baseCommit: 'a'.repeat(40), changesTree: 'b'.repeat(40) };
+  const requested = { ...committable, commitState: 'requested', commitMessage: 'Fix', commitRequestedAt: NOW };
+  const committed = { ...requested, commitState: 'committed', commitHash: 'c'.repeat(40), commitFinishedAt: NOW };
+  const refused = { ...requested, commitState: 'failed', commitFailureCode: 'head_moved', commitFailureMessage: 'Moved.', commitFinishedAt: NOW };
   /** The quoted values of a CHECK constraint, as PostgreSQL stores it. */
   const checkValues = async (name) => {
     const [row] = await db.$queryRaw`SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conname = ${name}`;
@@ -98,6 +103,9 @@ describe.skipIf(!url)('agent execution tables', () => {
     expect(await checkValues('agent_executions_status_check')).toEqual(EXECUTION_STATUSES);
     expect(await checkValues('agent_executions_adapter_check')).toEqual(EXECUTION_ADAPTERS);
     expect(await checkValues('agent_executions_failure_code_check')).toEqual(EXECUTION_FAILURE_CODES);
+    // `available` and `unavailable` are not stored: they follow from the tree.
+    expect(await checkValues('agent_executions_commit_state_check')).toEqual(['requested', 'committed', 'failed']);
+    expect(await checkValues('agent_executions_commit_failure_code_check')).toEqual(EXECUTION_COMMIT_FAILURE_CODES);
     expect(await checkValues('execution_events_event_type_check')).toEqual(EXECUTION_EVENT_TYPES);
   });
 
@@ -128,6 +136,37 @@ describe.skipIf(!url)('agent execution tables', () => {
     ['a timeout over the limit', { timeoutSeconds: EXECUTION_LIMITS.TIMEOUT_SECONDS_MAX + 1 }, /timeout_seconds_check/],
     ['a snapshot that is not an object', { inputSnapshot: [] }, /json_check/],
     ['changed files that are not an array', { changedFiles: {} }, /json_check/],
+  ])('rejects %s', async (_case, data, constraint) => {
+    await expect(create(data)).rejects.toThrow(constraint);
+  });
+
+  it.each([
+    ['none', committable],
+    ['requested', requested],
+    ['about to be made', { ...requested, commitHash: 'c'.repeat(40) }],
+    ['made', committed],
+    ['refused', refused],
+  ])('accepts a consistent commit: %s', async (_case, data) => {
+    await expect(create(data)).resolves.toBeTruthy();
+  });
+
+  it.each([
+    ['a tree of an execution that has not finished', { ...valid.running, baseCommit: 'a', changesTree: 'b' }, /changes_tree_check/],
+    ['a tree without a base commit', { ...committable, baseCommit: null }, /changes_tree_check/],
+    ['an unknown commit state', { ...requested, commitState: 'available' }, /commit_state_check/],
+    ['an unknown commit failure code', { ...refused, commitFailureCode: 'boom' }, /commit_failure_code_check/],
+    ['a request without a message', { ...requested, commitMessage: null }, /commit_request_check/],
+    ['a request without a time', { ...requested, commitRequestedAt: null }, /commit_request_check/],
+    ['a request without a tree', { ...requested, changesTree: null }, /commit_request_check/],
+    ['a message without a request', { ...committable, commitMessage: 'Fix' }, /commit_request_check/],
+    ['a refused commit without a code', { ...refused, commitFailureCode: null }, /commit_failure_check/],
+    ['a refused commit without a message', { ...refused, commitFailureMessage: null }, /commit_failure_check/],
+    ['a made commit with a failure', { ...refused, commitState: 'committed', commitHash: 'c' }, /commit_failure_check/],
+    ['an open request that finished', { ...requested, commitFinishedAt: NOW }, /commit_finished_at_check/],
+    ['a made commit that did not finish', { ...committed, commitFinishedAt: null }, /commit_finished_at_check/],
+    ['a made commit without a hash', { ...committed, commitHash: null }, /commit_hash_check/],
+    ['a refused commit with a hash', { ...refused, commitHash: 'c' }, /commit_hash_check/],
+    ['a hash without a request', { ...committable, commitHash: 'c' }, /commit_hash_check/],
   ])('rejects %s', async (_case, data, constraint) => {
     await expect(create(data)).rejects.toThrow(constraint);
   });
@@ -197,7 +236,7 @@ describe.skipIf(!url)('agent execution tables', () => {
     const rows = await db.$queryRaw`SELECT indexdef FROM pg_indexes WHERE tablename = 'agent_executions'`;
     const columns = rows.map(({ indexdef }) => indexdef.match(/USING btree \((.+?)\)/)[1]);
     expect(columns).toEqual(
-      expect.arrayContaining(['owner_id, created_at', 'status, created_at', 'agent_profile_id', 'project_id', 'task_id']),
+      expect.arrayContaining(['owner_id, created_at', 'status, created_at', 'agent_profile_id', 'project_id', 'task_id', 'owner_id, commit_requested_at']),
     );
   });
 

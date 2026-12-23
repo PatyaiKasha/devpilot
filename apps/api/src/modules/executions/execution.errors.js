@@ -35,3 +35,14 @@ export const projectPathRequired = () =>
 /** Cancelling an execution whose status is final (contract §8.10). */
 export const executionFinished = () =>
   new ApiError(ERROR_CODES.EXECUTION_FINISHED, 'The execution has already finished.');
+
+/** Committing the changes of an execution whose status is not final yet (contract §8.10). */
+export const executionNotFinished = () =>
+  new ApiError(ERROR_CODES.EXECUTION_NOT_FINISHED, 'The execution has not finished yet.');
+
+/** No changes, or changes that were not shown in full (contract §8.10). */
+export const executionNotCommittable = () =>
+  new ApiError(ERROR_CODES.EXECUTION_NOT_COMMITTABLE, 'The execution has no changes that DevPilot can commit.');
+
+export const executionAlreadyCommitted = () =>
+  new ApiError(ERROR_CODES.EXECUTION_ALREADY_COMMITTED, 'The commit was already made or requested.');

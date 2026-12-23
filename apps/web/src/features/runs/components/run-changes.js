@@ -10,13 +10,15 @@ import { runsLater } from '../files-that-run-later.js';
 import { FILE_CHANGE_LABELS, visibleText } from '../run-display.js';
 import { getRunDiff } from '../runs-api.js';
 
+import { RunCommit } from './run-commit.js';
 import styles from './run-page.module.css';
 
 /**
  * The review of a finished run: the changed files, the ones that run later
- * first and marked, and the diff. Everything from files is plain text.
+ * first and marked, the diff, and below them the commit. Everything from files
+ * is plain text.
  */
-export function RunChanges({ run }) {
+export function RunChanges({ run, onCommitRequested }) {
   const { changedFiles } = run;
   const diff = useApiResource(run.id, (signal) => getRunDiff(run.id, { signal }));
   const files = changedFiles.map((file) => ({ ...file, reason: runsLater(file.path) }));
@@ -32,9 +34,9 @@ export function RunChanges({ run }) {
     <>
       <div className={styles.warning}>
         <p>
-          <strong>Read the changes before you run anything in the project.</strong> DevPilot never commits or reverts:
-          commit or discard them yourself. Edits that you made in the folder during the run can appear here as the
-          agent’s.
+          <strong>Read the changes before you run anything in the project.</strong> DevPilot commits them only when
+          you ask for it below, and never pushes or reverts. Edits that you made in the folder during the run can appear
+          here as the agent’s.
         </p>
         {marked.length > 0 ? (
           <p>
@@ -52,6 +54,7 @@ export function RunChanges({ run }) {
               <span className={styles.change}>{FILE_CHANGE_LABELS[file.change]}</span>
               <code>{visibleText(file.path)}</code>
               {file.reason ? <Badge tone="warning">Runs later: {file.reason}</Badge> : null}
+              {file.ignored ? <Badge>Ignored by Git: not committed</Badge> : null}
             </li>
           ))}
         </ul>
@@ -64,6 +67,10 @@ export function RunChanges({ run }) {
       ) : null}
 
       <DiffContent diff={diff} />
+      {/* Nobody can have read changes that did not load. */}
+      {diff.status === 'success' ? (
+        <RunCommit run={run} filesThatRunLater={marked} onRequested={onCommitRequested} />
+      ) : null}
     </>
   );
 }

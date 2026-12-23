@@ -327,7 +327,7 @@ apps/worker/
 │   ├── worker.js        # Process entry point and graceful shutdown
 │   ├── run-worker.js    # The loop: lock, recovery, one execution at a time
 │   ├── config.js        # Validated environment configuration
-│   ├── execution/       # Queue, lifecycle of one execution, worker lock
+│   ├── execution/       # Queue, lifecycle of one execution, commit on request, worker lock
 │   ├── agent/           # Claude Code adapter: flags, checks, events, prompt
 │   └── system/          # Git, processes, child environment, logging
 └── test/                # With a fake CLI: no subscription needed
@@ -976,13 +976,21 @@ mapper.
   input_snapshot        JSONB          What the agent received; never returned by the API
   base_commit           VARCHAR(64)    Nullable, the commit the run started from
   result                TEXT           Nullable, max 100,000 (validated)
-  changed_files         JSONB          Array of `{ path, change }`; default `[]`
+  changed_files         JSONB          Array of `{ path, change, ignored }`; default `[]`
   diff                  TEXT           Default empty, max 500,000 (validated)
   diff_truncated        BOOLEAN        Default false
   failure_code          VARCHAR(32)    Nullable, `ExecutionFailureCode` value
   failure_message       VARCHAR(500)   Nullable
   retry_at              TIMESTAMPTZ    Nullable, only for `plan_limit_reached`
   cancel_requested_at   TIMESTAMPTZ    Nullable; required when `cancelled`
+  changes_tree          VARCHAR(64)    Nullable, Git tree of the changes; set only when they can be committed
+  commit_state          VARCHAR(16)    Nullable; `requested` \| `committed` \| `failed`
+  commit_message        TEXT           Nullable, max 10,000 (validated)
+  commit_hash           VARCHAR(64)    Nullable; while `requested`, the commit about to be made
+  commit_failure_code   VARCHAR(32)    Nullable, `ExecutionCommitFailureCode` value
+  commit_failure_message VARCHAR(500)  Nullable
+  commit_requested_at   TIMESTAMPTZ    Nullable
+  commit_finished_at    TIMESTAMPTZ    Nullable
   started_at            TIMESTAMPTZ    Nullable; null while `queued`
   finished_at           TIMESTAMPTZ    Nullable; set exactly when the status is final
   created_at            TIMESTAMPTZ    Required
@@ -993,6 +1001,9 @@ The API creates rows, reads them and handles cancel requests; it locks the
 row (`FOR UPDATE`) before a cancel, and the worker must do the same before
 it changes a status. `input_snapshot` is `{ version, profile, project,
 knowledgeDocuments, task }`, written by the API at creation.
+The API also stores commit requests (`commit_*`), and the worker answers
+them between runs. It writes `commit_hash` before the branch moves: after a
+crash the next worker looks for that commit and does not make a second one.
 `CHECK` constraints enforce the lifecycle rules of contract §7.8.
 
 #### `execution_events` (post-MVP, ADR-005)
@@ -1052,6 +1063,8 @@ are actor-scoped):
     `agent_executions(status, created_at)` for the queue;
 -   partial unique index `agent_executions(owner_id) WHERE started_at IS
     NOT NULL AND finished_at IS NULL` (one active execution at a time);
+-   partial index `agent_executions(owner_id, commit_requested_at)` on open
+    commit requests;
 -   text search indexes (e.g. `GIN` on `to_tsvector`) for searchable
     title/name/content columns, added in the Search phase;
 -   `CHECK` constraints for every enum column and for non-negative
@@ -1705,6 +1718,7 @@ in the first version.
     screens yet).
 -   [x] Pass the security review of ADR-005 before use on real projects
     (`docs/research/worker-security-review.md`).
+-   [x] Commit the changes of a run when the owner asks for it (D-018).
 -   [ ] Add operational metrics and audit events.
 
 ### Phase 8 --- Workflow engine

@@ -29,8 +29,12 @@ const newer = (current, next) =>
 
 const INITIAL = { status: 'loading', run: null, events: [], error: null, pollError: null };
 
+/** How long to wait after this many failed requests in a row. */
+const retryDelay = (failures) => Math.min(POLL_MS * 2 ** failures, MAX_RETRY_MS);
+
 /**
- * One run and its events, polled until the run is final (contract §8.10).
+ * One run and its events, polled until the run is final (contract §8.10), and
+ * again while the worker has a commit to make.
  * Use it in a component with `key={runId}`: the state belongs to one run.
  *
  * One request at a time: the next poll starts after the previous answer, so
@@ -40,7 +44,7 @@ const INITIAL = { status: 'loading', run: null, events: [], error: null, pollErr
  * Returns `{ status, run, events, error, pollError, reload, applyRun }`:
  * - `status`: `loading`, `error` (nothing could be loaded) or `success`;
  * - `pollError`: the last poll failed; what is shown may be out of date;
- * - `applyRun(run)`: puts in the run that a cancel returned.
+ * - `applyRun(run)`: puts in the run that a cancel or a commit request returned.
  */
 export function useRun(runId) {
   const [attempt, setAttempt] = useState(0);
@@ -84,7 +88,7 @@ export function useRun(runId) {
             return;
           }
           failures += 1;
-          wait = Math.min(POLL_MS * 2 ** failures, MAX_RETRY_MS);
+          wait = retryDelay(failures);
           setState((current) => ({ ...current, pollError: error }));
         }
         await pause(wait, signal);
@@ -95,6 +99,33 @@ export function useRun(runId) {
     follow().catch(() => {});
     return () => controller.abort();
   }, [runId, attempt]);
+
+  const isCommitting = state.run?.commit.state === 'requested';
+  useEffect(() => {
+    if (!isCommitting) return undefined;
+    const controller = new AbortController();
+    const { signal } = controller;
+
+    // Until the state changes: this effect is then cleaned up.
+    async function followCommit() {
+      let failures = 0;
+      for (;;) {
+        await pause(retryDelay(failures), signal);
+        try {
+          const run = await getRun(runId, { signal });
+          failures = 0;
+          setState((current) => ({ ...current, run: newer(current.run, run), pollError: null }));
+        } catch (error) {
+          if (signal.aborted) return;
+          failures += 1;
+          setState((current) => ({ ...current, pollError: error }));
+        }
+      }
+    }
+
+    followCommit().catch(() => {});
+    return () => controller.abort();
+  }, [runId, isCommitting]);
 
   const reload = useCallback(() => {
     setState(INITIAL);

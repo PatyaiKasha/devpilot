@@ -7,7 +7,7 @@ import { LOCAL_ACTOR_ID } from '@devpilot/api/shared';
 import { createDbClient } from '@devpilot/database';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { createFixtures, createWorkspace, isAlive, TEST_DATABASE_URL, waitFor } from './helpers.js';
+import { createFixtures, createWorkspace, git, isAlive, TEST_DATABASE_URL, waitFor } from './helpers.js';
 
 const WORKER = fileURLToPath(new URL('../src/worker.js', import.meta.url));
 
@@ -57,6 +57,24 @@ describe.skipIf(!TEST_DATABASE_URL)('worker process', () => {
     await isFinished(second.id);
     worker.child.kill('SIGTERM');
     expect(await worker.exited).toBe(0);
+  });
+
+  it('makes a requested commit before it starts the next run, which needs a clean folder', async () => {
+    git(workspace.project, 'config', 'user.name', 'The Owner');
+    git(workspace.project, 'config', 'user.email', 'owner@example.com');
+    const first = await fixtures.createExecution();
+    const worker = startWorker({ scenario: 'success' });
+    await isFinished(first.id);
+    worker.child.kill('SIGTERM');
+    await worker.exited;
+
+    await db.agentExecution.update({ where: { id: first.id }, data: { commitState: 'requested', commitMessage: 'Reviewed', commitRequestedAt: new Date() } });
+    const second = await fixtures.createExecution();
+    startWorker({ scenario: 'success' });
+    await isFinished(second.id);
+    expect((await fixtures.read(first.id)).commitState).toBe('committed');
+    // The second run started and changed nothing: the files already have these texts.
+    expect(await fixtures.read(second.id)).toMatchObject({ status: 'completed', changedFiles: [], changesTree: null });
   });
 
   it('refuses to start beside another worker', async () => {

@@ -1,4 +1,4 @@
-// The six Agent Executions endpoints (contract §8.10), checked against the
+// The seven Agent Executions endpoints (contract §8.10), checked against the
 // shared schemas from @devpilot/contracts. The screens call an execution a
 // "run". Every call rejects with an ApiClientError (src/api/api-errors.js),
 // or with the AbortError of an aborted `signal`.
@@ -43,4 +43,9 @@ export function getRunDiff(runId, { signal } = {}) {
 /** Cancels a queued run at once; asks the worker to stop a started one. */
 export function cancelRun(runId) {
   return getApiClient().post(apiPath`/executions/${runId}/cancel`, { schema: executionSchema });
+}
+
+/** Asks the worker to commit the changes of a finished run; `run.commit` tells how it goes. */
+export function commitRun(runId, { message }) {
+  return getApiClient().post(apiPath`/executions/${runId}/commit`, { schema: executionSchema, body: { message } });
 }

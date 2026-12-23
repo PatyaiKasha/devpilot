@@ -24,7 +24,8 @@ What the MVP does not do, or does with a catch. Features that are out of the MVP
 ## Agent runs
 
 - **Files only.** The agent reads and changes files of one project. It cannot run commands or tests, asks no questions, and a finished run cannot be continued. Runs need Linux and Claude Code signed in with a subscription ([worker](../apps/worker/README.md#run)).
-- **A run needs a clean folder.** Commit or stash before each run. DevPilot never commits or reverts: after a run, that is up to you.
+- **A run needs a clean folder.** Commit or stash before each run. DevPilot commits the changes of a run only when you ask for it on its page, and never pushes or reverts.
+- **A commit takes all changes of a run or none,** without the files that Git ignores. It is refused when anything changed after the run. Your Git hooks and commit signing do not run, so run your checks yourself. Runs whose changes were not shown in full, and runs from before this feature, have no button.
 - **The mark "Runs later" goes by file names.** It names common build files, CI workflows, hooks, scripts and folders of installed code. A file without the mark can run too, and DevPilot does not know which files Git ignores: read the changes before you run anything ([remaining risks](research/worker-security-review.md#remaining-risks)).
 - **Your own edits during a run can appear as the agent's.** The list of changed files ends at 1,000 files and the diff at 500,000 characters; the page says so when that happens.
 - **The list of runs does not update by itself.** Use Refresh, or open the run: its page follows it.

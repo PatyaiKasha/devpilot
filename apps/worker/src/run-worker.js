@@ -3,6 +3,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { LOCAL_ACTOR_ID } from '@devpilot/api/shared';
 import { createDbClient } from '@devpilot/database';
 
+import { createCommitter } from './execution/committer.js';
 import { createProcessor } from './execution/processor.js';
 import { createExecutionQueue } from './execution/queue.js';
 import { acquireWorkerLock } from './execution/worker-lock.js';
@@ -13,7 +14,9 @@ export class WorkerError extends Error {
 
 /**
  * Runs queued executions one at a time until `signal` aborts; a run in
- * progress is then stopped and stored. Throws when the worker cannot go on.
+ * progress is then stopped and stored. Commits that the owner asked for are
+ * made between runs, before the next one: it needs a clean folder. Throws
+ * when the worker cannot go on.
  *
  * @param {{ config: ReturnType<typeof import('./config.js').loadConfig>, logger: object, signal: AbortSignal,
  *   ownerId?: string, pollMs?: number, processorOptions?: object }} options
@@ -30,9 +33,15 @@ export async function runWorker({ config, logger, signal, ownerId = LOCAL_ACTOR_
   try {
     const queue = createExecutionQueue(db, { ownerId });
     const processor = createProcessor({ queue, config, logger, ...processorOptions });
+    const committer = createCommitter({ queue, config, logger });
     await processor.recover();
     logger.info('worker started');
     while (!stop.aborted) {
+      const request = await queue.findCommitRequest();
+      if (request) {
+        await committer.run(request);
+        continue;
+      }
       const execution = await queue.takeNext();
       if (execution) await processor.run(execution, stop);
       else await sleep(pollMs, undefined, { signal: stop }).catch(() => {});

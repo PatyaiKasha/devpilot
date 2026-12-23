@@ -11,7 +11,7 @@ import { makeProfile } from '../agent-profiles/fake-agent-profiles-api.js';
 import { makeProject } from '../projects/fake-projects-api.js';
 import { makeTask } from '../tasks/fake-tasks-api.js';
 
-import { createFakeRunsApi, makeRun } from './fake-runs-api.js';
+import { createFakeRunsApi, makeCommit, makeRun } from './fake-runs-api.js';
 
 const router = vi.hoisted(() => ({ pathname: '/runs', query: {}, asPath: '/runs', isReady: true, push: null, replace: null }));
 vi.mock('next/router', () => ({ useRouter: () => router }));
@@ -247,7 +247,7 @@ describe('Run page', () => {
     ]);
     expect(requestsTo('GET', /\/diff$/)).toEqual([]);
 
-    api.advance(run, { status: 'completed', result: 'Done.', changedFiles: [{ path: 'a', change: 'modified' }] });
+    api.advance(run, { status: 'completed', result: 'Done.', changedFiles: [{ path: 'a', change: 'modified', ignored: false }] });
     await tick();
     expect(status()).toBe('Completed');
     expect(within(screen.getByRole('region', { name: 'Result' })).getByText('Done.')).toBeTruthy();
@@ -319,7 +319,7 @@ describe('Run page', () => {
     expect(screen.queryByRole('button', { name: 'Cancel run' })).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Status' }));
 
-    api.advance(run, { status: 'cancelled', changedFiles: [{ path: 'a', change: 'added' }] });
+    api.advance(run, { status: 'cancelled', changedFiles: [{ path: 'a', change: 'added', ignored: false }] });
     await tick();
     expect(status()).toBe('Cancelled');
     // What it changed before it was stopped is there to review.
@@ -390,9 +390,9 @@ describe('Run page', () => {
     const run = makeRun({
       status: 'completed',
       changedFiles: [
-        { path: 'README.md', change: 'modified' },
-        { path: '.github/workflows/ci.yml', change: 'added' },
-        { path: 'package.json', change: 'modified' },
+        { path: 'README.md', change: 'modified', ignored: false },
+        { path: '.github/workflows/ci.yml', change: 'added', ignored: false },
+        { path: 'package.json', change: 'modified', ignored: false },
       ],
     });
     serve({ runs: [run] });
@@ -408,7 +408,7 @@ describe('Run page', () => {
   });
 
   it('says when the diff was cut and when the list of files reached its limit', async () => {
-    const changedFiles = Array.from({ length: 1000 }, (_, index) => ({ path: `f${index}`, change: 'added' }));
+    const changedFiles = Array.from({ length: 1000 }, (_, index) => ({ path: `f${index}`, change: 'added', ignored: false }));
     const run = makeRun({ status: 'failed', changedFiles });
     serve({ runs: [run], diffs: { [run.id]: { diff: 'diff --git a/f0 b/f0\n', truncated: true } } });
     const { container } = open(run);
@@ -425,7 +425,7 @@ describe('Run page', () => {
       result: evil,
       model: evil,
       failure: { code: 'agent_failed', message: evil, retryAt: null },
-      changedFiles: [{ path: evil.replaceAll('/', ''), change: 'added' }],
+      changedFiles: [{ path: evil.replaceAll('/', ''), change: 'added', ignored: false }],
     });
     serve({
       runs: [run],
@@ -438,6 +438,142 @@ describe('Run page', () => {
     expect(await screen.findByText('Wrote', { exact: false, selector: 'p' })).toBeTruthy();
     expect(container.querySelectorAll('img, script')).toHaveLength(0);
     expect(globalThis.hacked).toBeUndefined();
+  });
+
+  describe('Commit changes', () => {
+    const files = [
+      { path: 'README.md', change: 'modified', ignored: false },
+      { path: 'package.json', change: 'modified', ignored: false },
+      { path: 'dist/out.js', change: 'added', ignored: true },
+    ];
+    const committable = (overrides) => makeRun({ status: 'completed', changedFiles: files, commit: makeCommit('available'), ...overrides });
+    const section = () => screen.getByRole('region', { name: 'Commit' });
+    const button = () => within(section()).getByRole('button', { name: 'Commit changes' });
+    const openDialog = async () => {
+      await press(button());
+      return screen.getByRole('dialog', { name: 'Commit these changes?' });
+    };
+    const messageField = (dialog) => within(dialog).getByRole('textbox', { name: /Commit message/ });
+    const requests = () => requestsTo('POST', /\/commit$/);
+
+    it('asks for a message, sends it once, and follows the worker until the hash is there', async () => {
+      withClock();
+      const run = committable({ prompt: 'Fix the typos.\nAll of them.' });
+      serve({ runs: [run], diffs: { [run.id]: { diff: 'diff --git a/a b/a\n', truncated: false } } });
+      open(run);
+      await tick(0);
+      // Below the diff: it is read first.
+      const position = screen.getByRole('region', { name: 'Diff' }).compareDocumentPosition(section());
+      expect(position & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(within(screen.getByRole('list', { name: 'Changed files' })).getByText('Ignored by Git: not committed')).toBeTruthy();
+
+      const dialog = await openDialog();
+      expect(dialog.textContent).toContain('2 files in one commit');
+      expect(dialog.textContent).toContain('1 file that Git ignores is not part of the commit');
+      expect(within(dialog).getByRole('list', { name: 'Files that run later' }).textContent).toBe('package.json');
+      expect(dialog.textContent).not.toContain('The status of this run');
+      expect(messageField(dialog).value).toBe('Fix the typos.');
+
+      fireEvent.change(messageField(dialog), { target: { value: ' ' } });
+      await press(within(dialog).getByRole('button', { name: 'Commit' }));
+      expect(within(dialog).getByText('Write a commit message.')).toBeTruthy();
+      expect(requests()).toEqual([]);
+
+      fireEvent.change(messageField(dialog), { target: { value: 'Fix two typos' } });
+      await press(within(dialog).getByRole('button', { name: 'Commit' }));
+      expect(requests().map((r) => r.body)).toEqual([{ message: 'Fix two typos' }]);
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(within(section()).queryByRole('button')).toBeNull();
+      expect(section().textContent).toMatch(/Waiting for the worker.*pnpm local:start/);
+      expect(document.activeElement).toBe(section());
+
+      const runs = () => requestsTo('GET', `/executions/${run.id}`).length;
+      const before = runs();
+      await tick(POLL_MS * 2);
+      expect(runs()).toBe(before + 2);
+      const hash = '0123456789'.repeat(4);
+      api.advance(run, { commit: { ...api.runs[0].commit, state: 'committed', hash, finishedAt: '2026-12-23T12:00:00.000Z' } });
+      await tick();
+      expect(section().textContent).toContain('Committed as 0123456.');
+      const after = runs();
+      await tick(POLL_MS * 10);
+      expect(runs()).toBe(after);
+    });
+
+    it('goes on after a reload of the page, and through failed polls', async () => {
+      withClock();
+      const run = committable({ commit: makeCommit('requested', { message: 'Fix', requestedAt: '2026-12-23T12:00:00.000Z' }) });
+      serve({ runs: [run] });
+      open(run);
+      await tick(0);
+      expect(section().textContent).toContain('Waiting for the worker');
+      api.failNext('GET', /\/executions\/[^/]+$/, { status: 500, code: 'INTERNAL_ERROR' });
+      await tick();
+      expect(screen.getByText(/may be out of date/)).toBeTruthy();
+      await tick(POLL_MS * 2);
+      expect(screen.queryByText(/may be out of date/)).toBeNull();
+    });
+
+    it('explains a refusal and offers another try with the same message', async () => {
+      withClock();
+      const failure = { code: 'changes_differ', message: 'Not the same.' };
+      const times = { requestedAt: '2026-12-23T12:00:00.000Z', finishedAt: '2026-12-23T12:00:01.000Z' };
+      const run = committable({ commit: makeCommit('failed', { message: 'My message', failure, ...times }) });
+      serve({ runs: [run] });
+      open(run);
+      await tick(0);
+      expect(section().textContent).toMatch(/Nothing was committed\. The files or the staged changes are not the ones shown here.*Not the same\./);
+      const dialog = await openDialog();
+      expect(messageField(dialog).value).toBe('My message');
+      await press(within(dialog).getByRole('button', { name: 'Commit' }));
+      expect(section().textContent).toContain('Waiting for the worker');
+    });
+
+    it('takes the message from the task, and names the status of a run that did not complete', async () => {
+      const project = makeProject({ name: 'App' });
+      const task = makeTask({ title: 'Correct the README', projectId: project.id });
+      const run = committable({ status: 'cancelled', taskId: task.id });
+      serve({ runs: [run], projects: [project], tasks: [task] });
+      open(run);
+      await userEvent.click(await screen.findByRole('button', { name: 'Commit changes' }));
+      const dialog = screen.getByRole('dialog', { name: 'Commit these changes?' });
+      await waitFor(() => expect(messageField(dialog).value).toBe('Correct the README'));
+      expect(dialog.textContent).toContain('The status of this run is Cancelled');
+    });
+
+    it('keeps a failed request in the dialog, and shows a commit that another tab asked for', async () => {
+      withClock();
+      const run = committable();
+      serve({ runs: [run] });
+      open(run);
+      await tick(0);
+      const dialog = await openDialog();
+      api.failNext('POST', /\/commit$/, { status: 500, code: 'INTERNAL_ERROR' });
+      await press(within(dialog).getByRole('button', { name: 'Commit' }));
+      expect(within(dialog).getByText('The commit was not requested')).toBeTruthy();
+
+      api.advance(run, { commit: makeCommit('requested', { message: 'Other tab', requestedAt: '2026-12-23T12:00:00.000Z' }) });
+      await press(within(dialog).getByRole('button', { name: 'Commit' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.getByText('No second commit was requested')).toBeTruthy();
+      expect(section().textContent).toContain('Waiting for the worker');
+    });
+
+    it('has no button when DevPilot cannot commit, or when the diff did not load', async () => {
+      const run = committable({ commit: makeCommit('unavailable') });
+      serve({ runs: [run] });
+      const { unmount } = open(run);
+      expect((await screen.findByRole('region', { name: 'Commit' })).textContent).toMatch(/cannot commit these changes.*git diff/);
+      expect(screen.queryByRole('button', { name: 'Commit changes' })).toBeNull();
+      unmount();
+
+      const other = committable();
+      serve({ runs: [other] });
+      api.failNext('GET', /\/diff$/, { status: 500, code: 'INTERNAL_ERROR' });
+      open(other);
+      expect(await screen.findByText('Could not load the diff')).toBeTruthy();
+      expect(screen.queryByRole('region', { name: 'Commit' })).toBeNull();
+    });
   });
 
   it('says that an unknown run was not found, and offers to repeat a failed load', async () => {

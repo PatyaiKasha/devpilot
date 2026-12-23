@@ -1,4 +1,4 @@
-/* The page of one run: status, request, result, changes and events beside its details. */
+/* The page of one run: status, request, result, changes with their commit, and events beside its details. */
 
 .layout {
   display: grid;
@@ -145,6 +145,27 @@ p.warning {
 
 .context {
   background-color: var(--color-surface);
+}
+
+.commit,
+.commitForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.commit {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+
+.commitFiles {
+  max-height: 120px;
+  padding: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  list-style: none;
 }
 
 .events {

@@ -22,6 +22,7 @@ export const EXECUTION_LIMITS = Object.freeze({
   EVENTS_PAGE_DEFAULT: 100,
   EVENTS_PAGE_MAX: 200,
   QUEUE_HOURS_MAX: 24,
+  COMMIT_MESSAGE_MAX: 10_000,
 });
 
 /** Lifecycle of an execution, in order; the last three are final (contract §7.8). */
@@ -55,6 +56,25 @@ export const EXECUTION_FAILURE_CODES = Object.freeze([
   'agent_failed',
 ]);
 export const executionFailureCodeSchema = z.enum(EXECUTION_FAILURE_CODES);
+
+/**
+ * The commit of a run's changes (contract §7.8): `available` accepts a
+ * request, and so does `failed`; `unavailable` has nothing DevPilot may commit.
+ */
+export const EXECUTION_COMMIT_STATES = Object.freeze(['unavailable', 'available', 'requested', 'committed', 'failed']);
+export const executionCommitStateSchema = z.enum(EXECUTION_COMMIT_STATES);
+
+/** Why a requested commit was not made (contract §7.8). Like a failure code, not an HTTP error. */
+export const EXECUTION_COMMIT_FAILURE_CODES = Object.freeze([
+  'request_expired',
+  'project_path_unavailable',
+  'filter_not_allowed',
+  'head_moved',
+  'changes_differ',
+  'author_unknown',
+  'commit_failed',
+]);
+export const executionCommitFailureCodeSchema = z.enum(EXECUTION_COMMIT_FAILURE_CODES);
 
 /** What the agent did with a file. Running commands is not possible (ADR-005). */
 export const EXECUTION_TOOLS = Object.freeze(['read', 'search', 'edit', 'write', 'other']);
@@ -92,7 +112,12 @@ export const projectRelativePathSchema = z
     message: 'Must be a path inside the project',
   });
 
-export const changedFileSchema = z.strictObject({ path: projectRelativePathSchema, change: fileChangeSchema });
+/** `ignored`: the agent wrote it, but Git ignores it, so it is never part of the commit. */
+export const changedFileSchema = z.strictObject({
+  path: projectRelativePathSchema,
+  change: fileChangeSchema,
+  ignored: z.boolean(),
+});
 
 /** `retryAt` is set only for `plan_limit_reached`, when the CLI reports the reset time. */
 export const executionFailureSchema = z
@@ -104,6 +129,40 @@ export const executionFailureSchema = z
   .refine((failure) => failure.retryAt === null || failure.code === 'plan_limit_reached', {
     message: 'retryAt is only set when the plan limit was reached',
     path: ['retryAt'],
+  });
+
+const COMMIT_REQUESTED = ['requested', 'committed', 'failed'];
+const COMMIT_FINISHED = ['committed', 'failed'];
+
+/** The commit of a run's changes, made only when the owner asks for it (contract §7.8, D-018). */
+export const executionCommitSchema = z
+  .strictObject({
+    state: executionCommitStateSchema,
+    message: z.string().min(1).max(EXECUTION_LIMITS.COMMIT_MESSAGE_MAX).nullable(),
+    hash: z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/).nullable(),
+    failure: z
+      .strictObject({
+        code: executionCommitFailureCodeSchema,
+        message: z.string().min(1).max(EXECUTION_LIMITS.ERROR_MESSAGE_MAX),
+      })
+      .nullable(),
+    requestedAt: dateTimeSchema.nullable(),
+    finishedAt: dateTimeSchema.nullable(),
+  })
+  .superRefine((commit, context) => {
+    const { state } = commit;
+    const expected = {
+      message: COMMIT_REQUESTED.includes(state),
+      requestedAt: COMMIT_REQUESTED.includes(state),
+      finishedAt: COMMIT_FINISHED.includes(state),
+      hash: state === 'committed',
+      failure: state === 'failed',
+    };
+    for (const [field, isSet] of Object.entries(expected)) {
+      if ((commit[field] !== null) !== isSet) {
+        context.addIssue({ code: 'custom', path: [field], message: `${field} does not fit the state ${state}` });
+      }
+    }
   });
 
 const executionSummaryShape = {
@@ -161,8 +220,13 @@ export const executionSchema = z
     timeoutSeconds: z.number().int().min(EXECUTION_LIMITS.TIMEOUT_SECONDS_MIN).max(EXECUTION_LIMITS.TIMEOUT_SECONDS_MAX),
     result: z.string().max(EXECUTION_LIMITS.RESULT_MAX).nullable(),
     changedFiles: z.array(changedFileSchema).max(EXECUTION_LIMITS.CHANGED_FILES_MAX),
+    commit: executionCommitSchema,
   })
-  .superRefine(checkLifecycle);
+  .superRefine(checkLifecycle)
+  .refine(({ status, commit }) => isFinalExecutionStatus(status) || commit.state === 'unavailable', {
+    message: 'Only a finished execution can be committed',
+    path: ['commit', 'state'],
+  });
 
 /** `POST /executions` body (contract §8.10). The service checks every reference. */
 export const createExecutionInputSchema = z.strictObject({
@@ -176,6 +240,13 @@ export const createExecutionInputSchema = z.strictObject({
     .min(EXECUTION_LIMITS.TIMEOUT_SECONDS_MIN)
     .max(EXECUTION_LIMITS.TIMEOUT_SECONDS_MAX)
     .default(EXECUTION_LIMITS.TIMEOUT_SECONDS_DEFAULT),
+});
+
+/** `POST /executions/:executionId/commit` body (contract §8.10). Git refuses a NUL character in a message. */
+export const commitExecutionInputSchema = z.strictObject({
+  message: requiredTextInputSchema(EXECUTION_LIMITS.COMMIT_MESSAGE_MAX).refine((value) => !value.includes('\0'), {
+    message: 'Must not contain a NUL character',
+  }),
 });
 
 export const EXECUTION_SORT_FIELDS = Object.freeze(['createdAt', 'updatedAt']);
@@ -252,7 +323,7 @@ export const executionDiffSchema = z.strictObject({
   truncated: z.boolean(),
 });
 
-/** `{ data: Execution }`: create, get and cancel. */
+/** `{ data: Execution }`: create, get, cancel and commit. */
 export const executionResponseSchema = successResponseSchema(executionSchema);
 
 /** `{ data: ExecutionSummary[], meta }`: `GET /executions`. */

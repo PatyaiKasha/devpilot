@@ -85,7 +85,9 @@ describe('with a project folder', () => {
       write('a.txt', 'visible\n');
     });
     expect(diff).toContain('+visible');
-    expect(changedFiles).toEqual([{ path: '.gitattributes', change: 'added' }, { path: 'a.txt', change: 'modified' }]);
+    expect(changedFiles).toEqual([
+      { path: '.gitattributes', change: 'added', ignored: false }, { path: 'a.txt', change: 'modified', ignored: false },
+    ]);
   });
 
   it('starts no program named in the configuration of the repository', async () => {
@@ -97,6 +99,8 @@ describe('with a project folder', () => {
       git(folder, 'config', 'core.fsmonitor', script);
       git(folder, 'config', 'diff.external', script);
       git(folder, 'config', 'diff.x.textconv', script);
+      git(folder, 'config', 'hook.mine.event', 'post-index-change');
+      git(folder, 'config', 'hook.mine.command', script);
       write('.gitattributes', '* diff=x\n');
       write('a.txt', 'changed\n');
     });
@@ -143,7 +147,7 @@ describe('with a project folder', () => {
   it('shows written files in an ignored repository and behind a link, and none that is unchanged or outside', async () => {
     const { base } = workspace;
     writeFileSync(path.join(base, 'outside.txt'), 'OUTSIDE\n');
-    const { changedFiles } = await changes((write, folder) => {
+    const { changedFiles, changesTree } = await changes((write, folder) => {
       write('.git/info/exclude', 'ignored.txt\ninner/\nlink\nout\n');
       git(folder, 'init', '-q', 'inner');
       write('inner/file', 'x\n');
@@ -151,17 +155,29 @@ describe('with a project folder', () => {
       write('link/other', 'y\n');
       symlinkSync(path.join(base, 'outside.txt'), path.join(folder, 'out'));
     }, ['inner/file', 'link/other', 'out', 'a.txt', 'gone.txt']);
-    expect(changedFiles).toEqual([{ path: 'inner/file', change: 'added' }, { path: 'inner/other', change: 'added' }]);
+    expect(changedFiles).toEqual([
+      { path: 'inner/file', change: 'added', ignored: true }, { path: 'inner/other', change: 'added', ignored: true },
+    ]);
+    expect(changesTree, 'ignored files only').toBeNull();
   });
 
   it('cuts a long diff, and keeps odd names and bytes storable', async () => {
-    const { diff, diffTruncated, changedFiles } = await changes((write, folder) => {
+    const { diff, diffTruncated, changedFiles, changesTree } = await changes((write, folder) => {
       git(folder, 'rm', '-q', '--cached', 'a.txt');
       write('naïve "name".txt', 'é'.repeat(EXECUTION_LIMITS.DIFF_MAX * 2));
     });
     expect(diff).toHaveLength(EXECUTION_LIMITS.DIFF_MAX);
     expect(diffTruncated).toBe(true);
-    expect(changedFiles).toEqual([{ path: 'naïve "name".txt', change: 'added' }]);
+    expect(changedFiles).toEqual([{ path: 'naïve "name".txt', change: 'added', ignored: false }]);
+    expect(changesTree, 'a cut diff').toBeNull();
+  });
+
+  it.each([
+    ['nothing changed', () => {}],
+    ['the list of files is not complete', (write) => { for (let n = 0; n < EXECUTION_LIMITS.CHANGED_FILES_MAX; n += 1) write(`${n}.txt`, ''); }],
+    ['another repository was added', (write, folder) => { git(folder, 'init', '-q', 'inner'); git(path.join(folder, 'inner'), 'commit', '-q', '--allow-empty', '-m', 'x'); }],
+  ])('has no tree to commit when %s', async (_name, change) => {
+    expect((await changes(change)).changesTree).toBeNull();
   });
 
   it('writes nothing to the repository', async () => {

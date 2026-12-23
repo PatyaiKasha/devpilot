@@ -198,13 +198,14 @@ Component tests use Testing Library in jsdom (`// @vitest-environment jsdom` at 
 |---|---|
 | `/runs` | The runs: filters for project, profile and status, sort, pagination, kept in the URL (`run-list-query.js`). `?taskId=` comes from a task's panel. The list does not poll; **Refresh** reads it again. |
 | `/runs/new` | The form. `?projectId=`, `?agentProfileId=` and `?taskId=` fill it in (links from a project, an enabled profile, a task and an earlier run). It offers active projects, enabled profiles, and the open tasks of the project or without one. It says what a run needs and does before it starts. |
-| `/runs/[executionId]` | One run: status and **Cancel run**, request, result, changes, events, details. |
+| `/runs/[executionId]` | One run: status and **Cancel run**, request, result, changes with **Commit changes** below the diff, events, details. |
 
-- **Polling** (`use-run.js`): one request at a time, the next one 1.5 s after the last answer, at once while `hasMore` is true, until the status is final. A failed poll is repeated after a longer pause, and the page says that it may be out of date. Leaving the page aborts it. The run itself is read again only when its status changed.
+- **Polling** (`use-run.js`): one request at a time, the next one 1.5 s after the last answer, at once while `hasMore` is true, until the status is final. A failed poll is repeated after a longer pause, and the page says that it may be out of date. Leaving the page aborts it. The run itself is read again only when its status changed, and while its commit is `requested`.
 - **Review** (`run-changes.js`): changed files and diff, also for failed and cancelled runs. `runsLater(path)` (`files-that-run-later.js`) marks files that a tool can run later, or that decide what runs; they come first. It works by name: extend the rules and their test together.
+- **Commit** (`run-commit.js`, D-018): below the diff, and only when the diff has loaded. The dialog has the message, the number of files, the ones that run later and, for a run that did not complete, its status. The worker makes the commit; the page shows the hash or why it was refused.
 - **Text from the agent and from files** is always a React text node: no HTML, no Markdown. `visibleText` spells out control, zero-width and direction characters, which could make a change look like something else.
-- **Focus:** new events never move it. When the Cancel button disappears while it has the focus, the focus goes to the Status section.
-- **Not here:** approval questions, commands, resuming a run, committing or reverting.
+- **Focus:** new events never move it. When the Cancel button disappears while it has the focus, the focus goes to the Status section; after a commit request it goes to the Commit section.
+- **Not here:** approval questions, commands, resuming a run, pushing or reverting, choosing single files for a commit.
 - **Tests.** `test/runs/` runs the pages against an in-memory fake of the endpoints (`fake-runs-api.js`), where the test plays the worker. `e2e/runs.spec.js` uses the real API and worker with a fake CLI.
 
 ## Lint

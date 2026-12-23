@@ -185,7 +185,10 @@ export function RunForm({ initialValues, projects, profiles, onSubmit, onCancel 
           <li>The project folder must have no uncommitted changes. Commit or stash them first.</li>
           <li>The agent changes files in that folder at once, without asking. It cannot run commands.</li>
           <li>What the agent reads is sent to Anthropic, the vendor of Claude Code.</li>
-          <li>DevPilot never commits or reverts. After the run, review the changes and commit or discard them yourself.</li>
+          <li>
+            After the run, review the changes. DevPilot commits them only when you ask for it on the page of the run, and
+            never pushes or reverts.
+          </li>
         </ul>
       </section>
 
