@@ -2,7 +2,13 @@
 import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const router = vi.hoisted(() => ({ pathname: '/', query: {}, asPath: '/' }));
+const router = vi.hoisted(() => ({
+  pathname: '/',
+  query: {},
+  asPath: '/',
+  events: { on: vi.fn(), off: vi.fn() },
+  beforePopState: vi.fn(),
+}));
 vi.mock('next/router', () => ({ useRouter: () => router }));
 
 const { default: App } = await import('../src/pages/_app.js');

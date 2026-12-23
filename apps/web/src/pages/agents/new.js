@@ -21,6 +21,7 @@ import {
   useReferenceChoices,
 } from '../../features/agent-profiles/use-reference-choices.js';
 import { useApiResource } from '../../hooks/use-api-resource.js';
+import { useConfirmLeave } from '../../unsaved-changes/unsaved-changes-provider.js';
 
 const BLANK = '';
 
@@ -32,6 +33,7 @@ const BLANK = '';
 export default function NewAgentProfilePage() {
   const router = useRouter();
   const toast = useToast();
+  const confirmLeave = useConfirmLeave();
   const from = typeof router.query.from === 'string' && router.query.from !== '' ? router.query.from : null;
   const choices = useReferenceChoices();
   const templates = useApiResource('agent-profile-templates', (signal) =>
@@ -49,7 +51,9 @@ export default function NewAgentProfilePage() {
 
   function chooseTemplate(event) {
     const id = event.target.value;
-    router.replace(newProfileHref(id === BLANK ? null : { id }), undefined, { shallow: true, scroll: false });
+    confirmLeave(() =>
+      router.replace(newProfileHref(id === BLANK ? null : { id }), undefined, { shallow: true, scroll: false }),
+    );
   }
 
   const templateOptions = (templates.status === 'success' ? templates.data : []).map((profile) => ({

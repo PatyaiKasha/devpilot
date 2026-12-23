@@ -21,11 +21,13 @@ import { formatDateTime } from '../../features/projects/format.js';
 import { useProjectChoices } from '../../features/projects/use-project-choices.js';
 import { useApiResource } from '../../hooks/use-api-resource.js';
 import { useEditFocus } from '../../hooks/use-edit-focus.js';
+import { useConfirmLeave } from '../../unsaved-changes/unsaved-changes-provider.js';
 
 /** A knowledge document: read it (rendered Markdown), edit it, archive it. */
 export default function KnowledgeDocumentPage() {
   const router = useRouter();
   const toast = useToast();
+  const confirmLeave = useConfirmLeave();
   const { documentId } = router.query;
   const id = router.isReady && typeof documentId === 'string' && documentId !== '' ? documentId : null;
   const { status, data: document, error, reload, setData } = useApiResource(id, (signal) =>
@@ -101,7 +103,7 @@ export default function KnowledgeDocumentPage() {
             submitLabel="Save changes"
             requireChanges
             onSubmit={save}
-            onCancel={() => setEditing(false)}
+            onCancel={() => confirmLeave(() => setEditing(false))}
           />
         </div>
       ) : (

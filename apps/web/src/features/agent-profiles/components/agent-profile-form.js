@@ -8,6 +8,7 @@ import { Input } from '../../../components/form/input.js';
 import { Select } from '../../../components/form/select.js';
 import { Textarea } from '../../../components/form/textarea.js';
 import { ErrorState } from '../../../components/error-state/error-state.js';
+import { useUnsavedChanges } from '../../../unsaved-changes/unsaved-changes-provider.js';
 import {
   AGENT_PROFILE_FIELDS,
   fieldErrorsFrom,
@@ -83,6 +84,8 @@ export function AgentProfileForm({ initialValues, choices, submitLabel, requireC
   const [pending, setPending] = useState(false);
 
   const changed = formValuesChanged(initialValues, values);
+  // Not while saving: a create page opens the new record before the form is gone.
+  useUnsavedChanges(changed && !pending);
 
   // Focus the first invalid field once it is enabled again (fields are
   // disabled while the request is pending).

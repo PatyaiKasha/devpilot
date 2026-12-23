@@ -6,6 +6,7 @@ import { ErrorState } from '../../../components/error-state/error-state.js';
 import { Input } from '../../../components/form/input.js';
 import { Select } from '../../../components/form/select.js';
 import { Textarea } from '../../../components/form/textarea.js';
+import { useUnsavedChanges } from '../../../unsaved-changes/unsaved-changes-provider.js';
 import { KNOWLEDGE_CATEGORY_OPTIONS } from '../knowledge-display.js';
 import {
   fieldErrorsFrom,
@@ -63,6 +64,8 @@ export function KnowledgeForm({ initialValues, projects, submitLabel, requireCha
   const focusRequest = useRef(null);
 
   const changed = KNOWLEDGE_FIELDS.some((field) => values[field] !== initialValues[field]);
+  // Not while saving: a create page opens the new record before the form is gone.
+  useUnsavedChanges(changed && !pending);
 
   // Focus the first invalid field once it is enabled again (fields are
   // disabled while the request is pending, and the editor hidden in preview).

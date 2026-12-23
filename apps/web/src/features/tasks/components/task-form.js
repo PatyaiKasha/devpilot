@@ -6,6 +6,7 @@ import { ErrorState } from '../../../components/error-state/error-state.js';
 import { Input } from '../../../components/form/input.js';
 import { Select } from '../../../components/form/select.js';
 import { Textarea } from '../../../components/form/textarea.js';
+import { useUnsavedChanges } from '../../../unsaved-changes/unsaved-changes-provider.js';
 import { TASK_PRIORITY_OPTIONS } from '../task-display.js';
 import { fieldErrorsFrom, NO_PROJECT, TASK_FIELDS, validateTaskForm } from '../task-form-values.js';
 
@@ -55,6 +56,8 @@ export function TaskForm({ initialValues, projects, submitLabel, requireChanges 
   const focusRequest = useRef(null);
 
   const changed = TASK_FIELDS.some((field) => values[field] !== initialValues[field]);
+  // Not while saving: a create page opens the new record before the form is gone.
+  useUnsavedChanges(changed && !pending);
 
   // Focus the first invalid field once it is enabled again (fields are
   // disabled while the request is pending).

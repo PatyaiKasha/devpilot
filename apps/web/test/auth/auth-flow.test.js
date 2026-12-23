@@ -11,6 +11,8 @@ const router = vi.hoisted(() => ({
   asPath: '/projects?status=active',
   isReady: true,
   replace: vi.fn(),
+  events: { on: vi.fn(), off: vi.fn() },
+  beforePopState: vi.fn(),
 }));
 vi.mock('next/router', () => ({ useRouter: () => router }));
 

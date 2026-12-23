@@ -32,6 +32,7 @@ import { documentHref } from '../../features/knowledge/knowledge-display.js';
 import { formatDateTime } from '../../features/projects/format.js';
 import { useApiResource } from '../../hooks/use-api-resource.js';
 import { useEditFocus } from '../../hooks/use-edit-focus.js';
+import { useConfirmLeave } from '../../unsaved-changes/unsaved-changes-provider.js';
 
 function failureDescription(error) {
   const { message, requestId } = describeError(error);
@@ -45,6 +46,7 @@ function failureDescription(error) {
 export default function AgentProfilePage() {
   const router = useRouter();
   const toast = useToast();
+  const confirmLeave = useConfirmLeave();
   const { profileId } = router.query;
   const id = router.isReady && typeof profileId === 'string' && profileId !== '' ? profileId : null;
   const { status, data: profile, error, reload, setData } = useApiResource(id, (signal) =>
@@ -130,7 +132,7 @@ export default function AgentProfilePage() {
 
       {editing ? (
         <div ref={formContainerRef}>
-          <EditForm profile={profile} choices={choices} onSubmit={save} onCancel={() => setEditing(false)} />
+          <EditForm profile={profile} choices={choices} onSubmit={save} onCancel={() => confirmLeave(() => setEditing(false))} />
         </div>
       ) : (
         <ProfileView profile={profile} choices={choices} />

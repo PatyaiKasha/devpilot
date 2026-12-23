@@ -6,6 +6,7 @@ import { ButtonLink } from '../../../components/button/button-link.js';
 import { ErrorState } from '../../../components/error-state/error-state.js';
 import { Input } from '../../../components/form/input.js';
 import { Textarea } from '../../../components/form/textarea.js';
+import { useUnsavedChanges } from '../../../unsaved-changes/unsaved-changes-provider.js';
 import { EMPTY_FORM_VALUES, fieldErrorsFrom, PROJECT_FIELDS, validateProjectForm } from '../project-form-values.js';
 
 import styles from './project-form.module.css';
@@ -39,6 +40,8 @@ export function ProjectForm({
   const focusRequest = useRef(null);
 
   const changed = PROJECT_FIELDS.some((field) => values[field] !== initialValues[field]);
+  // Not while saving: a create page opens the new record before the form is gone.
+  useUnsavedChanges(changed && !pending);
 
   // Focus the first invalid field once it is enabled again (fields are
   // disabled while the request is pending).

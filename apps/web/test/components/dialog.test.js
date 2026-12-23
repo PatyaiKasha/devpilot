@@ -78,6 +78,19 @@ describe('Dialog', () => {
     expect(event.defaultPrevented).toBe(true);
   });
 
+  it('handles the Escape key itself, unless the content did', async () => {
+    const onClose = vi.fn();
+    await openDialog({ onClose });
+    const composing = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, isComposing: true });
+    fireEvent(document.activeElement, composing);
+    expect(onClose).not.toHaveBeenCalled();
+    // Prevented: the browser must not close the dialog on its own.
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    fireEvent(document.activeElement, escape);
+    expect(escape.defaultPrevented).toBe(true);
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
   it('closes with the close button', async () => {
     const onClose = vi.fn();
     await openDialog({ onClose });
