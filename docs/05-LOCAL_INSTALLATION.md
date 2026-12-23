@@ -28,7 +28,9 @@ The web app is built before the database is touched, so a failed build leaves th
 pnpm local:start
 ```
 
-It starts PostgreSQL, the API and the web app, waits until all of them answer, and prints the address: <http://localhost:3000>. They run until Ctrl+C or until the terminal is closed. There is no autostart. If one process fails, the other is stopped too and the message names the log to read.
+It starts PostgreSQL, the API, the web app and the worker that runs agents, waits until the API and the web app answer, and prints the address: <http://localhost:3000>. They run until Ctrl+C or until the terminal is closed. There is no autostart. If the API or the web app fails, everything is stopped and the message names the log to read.
+
+DevPilot works without the worker: if it stops, or on a computer without Linux, you see a warning, and agent executions stay in the queue. The worker starts queued executions at any time while DevPilot runs. Ctrl+C stops a running agent and stores its changes so far, which can take up to 30 seconds.
 
 PostgreSQL keeps running after Ctrl+C; stop it with `docker compose stop` or `podman compose stop`.
 
@@ -46,7 +48,7 @@ pnpm local:start
 
 The installation runs the code of this checkout. Run `local:install` and `local:start` on `main` only: a feature branch may bring a migration that is not final, and it would change your real data. `local:start` refuses to run when the database does not match the migrations of the checkout.
 
-Then check the update: `pnpm local:status` reports both parts as running and a backup from today, the Overview opens, and one of your projects shows its tasks and documents. If something is wrong, [restore](#restore) the backup made before the update.
+Then check the update: `pnpm local:status` reports the API and the web app as running and a backup from today, the Overview opens, and one of your projects shows its tasks and documents. If something is wrong, [restore](#restore) the backup made before the update.
 
 ## Health and logs
 
@@ -54,10 +56,12 @@ Then check the update: `pnpm local:status` reports both parts as running and a b
 pnpm local:status    # exit code 1 if something does not answer
 ```
 
+It does not check the worker: `local:start` warns when the worker stops.
+
 | What | Where |
 |---|---|
 | API and database | `http://127.0.0.1:4000/health/ready` (`/health/live`: the API process only) |
-| Logs | `~/.local/share/devpilot/logs/`: `api.log` (JSON lines), `web.log`, and `*.previous.log` of the run before |
+| Logs | `~/.local/share/devpilot/logs/`: `api.log` (JSON lines), `web.log`, `worker.log` (JSON lines), and `*.previous.log` of the run before |
 | Backups | `~/.local/share/devpilot/backups/`, see [Backups](#backups) |
 
 Every error in the app shows a request ID: search for it in `api.log`.
@@ -104,7 +108,7 @@ Once in a while, check that it works: restore the latest dump from the external 
 
 `.env.production` (gitignored) holds the settings; the comments in `.env.production.example` explain them. `pnpm local:*` reads only this file: DevPilot variables from the shell or from the development `.env` are ignored. After changing `NEXT_PUBLIC_API_BASE_URL`, run `pnpm local:install` again.
 
-**Folders of your projects.** A project can have a local folder: the Git folder in which agents work. Agents are run by a separate worker, which `pnpm local:start` does not start ([how to run it](../apps/worker/README.md), [what to watch for](research/worker-security-review.md)). DevPilot accepts only folders inside those listed in `PROJECT_ROOTS`; empty means none. Put the narrowest folder that holds your projects there, not your whole home folder, and restart DevPilot:
+**Folders of your projects.** A project can have a local folder: the Git folder in which agents work. Agents are run by the worker ([what it needs](../apps/worker/README.md#run), [what to watch for](research/worker-security-review.md)). DevPilot accepts only folders inside those listed in `PROJECT_ROOTS`; empty means none. Put the narrowest folder that holds your projects there, not your whole home folder, and restart DevPilot:
 
 ```
 PROJECT_ROOTS=/path/to/projects
