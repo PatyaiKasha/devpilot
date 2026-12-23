@@ -1,6 +1,6 @@
 import { isUuid } from '../../common/ids.js';
 
-import { projectAlreadyArchived, projectNotArchived, projectNotFound } from './project.errors.js';
+import { invalidProjectPath, projectAlreadyArchived, projectNotArchived, projectNotFound } from './project.errors.js';
 import { toProjectDto } from './project.mapper.js';
 
 /**
@@ -13,15 +13,24 @@ import { toProjectDto } from './project.mapper.js';
  * project; a miss is then explained by re-reading the project.
  *
  * @param {{ repository: ReturnType<typeof import('./project.repository.js').createProjectRepository>,
- *   now?: () => Date }} deps
+ *   resolvePath: (localPath: string) => Promise<string | null>, now?: () => Date }} deps
+ *   `resolvePath` returns the real path of an allowed project folder, or null.
  */
-export function createProjectService({ repository, now = () => new Date() }) {
+export function createProjectService({ repository, resolvePath, now = () => new Date() }) {
   /** The project, or 404 for a malformed, unknown or foreign ID. */
   async function findOrThrow(actor, projectId) {
     if (!isUuid(projectId)) throw projectNotFound();
     const project = await repository.findById(actor.id, projectId);
     if (!project) throw projectNotFound();
     return project;
+  }
+
+  /** `input` with `localPath` replaced by its real path; 422 for a folder that cannot be used. */
+  async function withRealPath(input) {
+    if (typeof input.localPath !== 'string') return input;
+    const localPath = await resolvePath(input.localPath);
+    if (localPath === null) throw invalidProjectPath();
+    return { ...input, localPath };
   }
 
   /** Runs a write that only applies while the project has `status`. */
@@ -40,7 +49,7 @@ export function createProjectService({ repository, now = () => new Date() }) {
     },
 
     async createProject(actor, input) {
-      return toProjectDto(await repository.create(actor.id, input));
+      return toProjectDto(await repository.create(actor.id, await withRealPath(input)));
     },
 
     async getProjectById(actor, projectId) {
@@ -48,8 +57,12 @@ export function createProjectService({ repository, now = () => new Date() }) {
     },
 
     /** PATCH: active projects only (G-07); status and timestamps are not editable. */
-    updateProject(actor, projectId, input) {
-      return writeWhileStatus(actor, projectId, 'active', input, projectAlreadyArchived);
+    async updateProject(actor, projectId, input) {
+      // 404 and 409 come before the look at the disk.
+      if (typeof input.localPath === 'string' && (await findOrThrow(actor, projectId)).status !== 'active') {
+        throw projectAlreadyArchived();
+      }
+      return writeWhileStatus(actor, projectId, 'active', await withRealPath(input), projectAlreadyArchived);
     },
 
     archiveProject(actor, projectId) {

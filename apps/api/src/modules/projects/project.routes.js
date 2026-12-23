@@ -9,6 +9,7 @@ import {
   updateProjectInputSchema,
 } from '@devpilot/contracts';
 
+import { resolveProjectPath } from '../../common/project-path.js';
 import { getActor } from '../../plugins/auth-plugin.js';
 
 import { createProjectRepository } from './project.repository.js';
@@ -26,10 +27,16 @@ function errors(...statuses) {
  * service with the actor and shape the envelope (architecture §5.1).
  *
  * @param {import('fastify').FastifyInstance} app
- * @param {{ service?: ReturnType<typeof createProjectService> }} [options]
+ * @param {{ service?: ReturnType<typeof createProjectService>, projectRoots?: readonly string[] }} [options]
+ *   `projectRoots`: the folders `localPath` may be in; none by default.
  */
-export default async function projectRoutes(app, { service } = {}) {
-  const projects = service ?? createProjectService({ repository: createProjectRepository(app.db) });
+export default async function projectRoutes(app, { service, projectRoots = [] } = {}) {
+  const projects =
+    service ??
+    createProjectService({
+      repository: createProjectRepository(app.db),
+      resolvePath: (localPath) => resolveProjectPath(localPath, projectRoots),
+    });
 
   app.get(
     '/projects',
@@ -55,8 +62,9 @@ export default async function projectRoutes(app, { service } = {}) {
       schema: {
         tags: TAGS,
         summary: 'Create a project',
+        description: 'A `localPath` that is not a Git working tree in an allowed folder: `422 INVALID_PROJECT_PATH`.',
         body: createProjectInputSchema,
-        response: { 201: projectResponseSchema, ...errors(400) },
+        response: { 201: projectResponseSchema, ...errors(400, 422) },
       },
     },
     async (request, reply) => {
@@ -86,10 +94,10 @@ export default async function projectRoutes(app, { service } = {}) {
       schema: {
         tags: TAGS,
         summary: 'Update a project',
-        description: 'Partial update of editable fields. An archived project returns `409 ALREADY_ARCHIVED`.',
+        description: 'Partial update of editable fields. An archived project returns `409 ALREADY_ARCHIVED`, and a `localPath` that cannot be used `422 INVALID_PROJECT_PATH`.',
         params: projectIdParamsSchema,
         body: updateProjectInputSchema,
-        response: { 200: projectResponseSchema, ...errors(400, 404, 409) },
+        response: { 200: projectResponseSchema, ...errors(400, 404, 409, 422) },
       },
     },
     async (request) => ({

@@ -16,6 +16,7 @@ describe('loadConfig', () => {
       corsOrigins: [],
       trustedProxies: [],
       rateLimit: { max: 300, searchMax: 120 },
+      projectRoots: [],
       databaseUrl: DATABASE_URL,
       auth: { adapter: 'dev', devActorId: null, issuer: null, audience: null },
     });
@@ -58,6 +59,16 @@ describe('loadConfig', () => {
     expect(
       loadConfig({ NODE_ENV: 'production', WEB_ORIGIN: loopback.join(','), DATABASE_URL }).corsOrigins,
     ).toEqual(loopback);
+  });
+
+  it('reads PROJECT_ROOTS and refuses relative paths and the file system root', () => {
+    expect(loadConfig({ PROJECT_ROOTS: '/srv/work, /data/projects,', DATABASE_URL }).projectRoots).toEqual([
+      '/srv/work',
+      '/data/projects',
+    ]);
+    for (const PROJECT_ROOTS of ['work', '~/work', '/', '//', '/srv/..', '/srv/work,.']) {
+      expect(() => loadConfig({ PROJECT_ROOTS, DATABASE_URL }), PROJECT_ROOTS).toThrow(/PROJECT_ROOTS\S*: must list absolute paths/);
+    }
   });
 
   it('reads DEV_AUTH_ACTOR_ID', () => {

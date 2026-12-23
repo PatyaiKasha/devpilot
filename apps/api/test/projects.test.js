@@ -1,5 +1,9 @@
 // Projects endpoints (contract §7.1, §8.1, G-07, G-16, G-17) against the
 // `_test` database, through the real app with an injected actor.
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
 import { errorResponseSchema, projectListResponseSchema, projectResponseSchema } from '@devpilot/contracts';
 import { createDbClient } from '@devpilot/database';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -62,6 +66,7 @@ describe.skipIf(!TEST_DATABASE_URL)('Projects API', () => {
         status: 'active',
         techStack: [],
         repositoryUrl: null,
+        localPath: null,
         instructions: null,
         createdAt: expect.any(String),
         updatedAt: expect.any(String),
@@ -92,6 +97,8 @@ describe.skipIf(!TEST_DATABASE_URL)('Projects API', () => {
       ['a whitespace-only name', { name: '   ' }],
       ['a server-managed field', { name: 'X', status: 'archived' }],
       ['an owner', { name: 'X', ownerId: OTHER_OWNER }],
+      ['a relative local folder', { name: 'X', localPath: 'work/app' }],
+      ['a local folder with ".."', { name: 'X', localPath: '/work/../etc' }],
       ['a non-HTTP URL', { name: 'X', repositoryUrl: 'ftp://example.com/repo' }],
     ])('rejects %s with 400 VALIDATION_ERROR', async (_case, payload) => {
       expectError(await call('POST', '/projects', payload), 400, 'VALIDATION_ERROR');
@@ -248,6 +255,57 @@ describe.skipIf(!TEST_DATABASE_URL)('Projects API', () => {
     it('answers 404 for an unknown or malformed ID', async () => {
       expectError(await call('PATCH', `/projects/${UNKNOWN_ID}`, { name: 'X' }), 404, 'RESOURCE_NOT_FOUND');
       expectError(await call('PATCH', '/projects/nope', { name: 'X' }), 404, 'RESOURCE_NOT_FOUND');
+    });
+  });
+
+  describe('localPath (contract §7.1)', () => {
+    let base;
+    beforeEach(async () => {
+      base = await realpath(await mkdtemp(path.join(tmpdir(), 'devpilot-projects-')));
+      for (const folder of ['work/app', 'outside']) {
+        await mkdir(path.join(base, folder, '.git'), { recursive: true });
+        await writeFile(path.join(base, folder, '.git/HEAD'), 'ref: refs/heads/main\n');
+      }
+    });
+    afterEach(() => rm(base, { recursive: true, force: true }));
+
+    async function useRoots(roots) {
+      await app.close();
+      app = await createTestApp({ authAdapter: actorAdapter(OWNER), env: { PROJECT_ROOTS: roots } });
+    }
+
+    it('stores, returns and clears a folder inside PROJECT_ROOTS', async () => {
+      await useRoots(`${base}/work`);
+      const localPath = `${base}/work/app`;
+      const project = await createProject({ name: 'P', localPath });
+      expect(project.localPath).toBe(localPath);
+
+      const url = `/projects/${project.id}`;
+      const renamed = expectResponse(await call('PATCH', url, { name: 'Q' }), 200, projectResponseSchema).data;
+      expect(renamed.localPath).toBe(localPath);
+      const cleared = expectResponse(await call('PATCH', url, { localPath: '' }), 200, projectResponseSchema).data;
+      expect(cleared.localPath).toBeNull();
+    });
+
+    it('gives the same 422 for a folder outside and a missing one, and changes nothing', async () => {
+      await useRoots(`${base}/work`);
+      const project = await createProject({ name: 'P' });
+      const answers = [];
+      for (const folder of ['outside', 'missing', 'work/missing']) {
+        const payload = { localPath: `${base}/${folder}` };
+        answers.push(expectError(await call('PATCH', `/projects/${project.id}`, payload), 422, 'INVALID_PROJECT_PATH'));
+        expectError(await call('POST', '/projects', { name: 'New', ...payload }), 422, 'INVALID_PROJECT_PATH');
+      }
+      expect(new Set(answers.map(({ message }) => message)).size).toBe(1);
+      expect(answers[0].message).not.toContain(base);
+      expect(await db.project.findMany({ where: { ownerId: OWNER }, select: { name: true, localPath: true } })).toEqual([
+        { name: 'P', localPath: null },
+      ]);
+    });
+
+    it('refuses every folder while PROJECT_ROOTS is empty', async () => {
+      const payload = { name: 'P', localPath: `${base}/work/app` };
+      expectError(await call('POST', '/projects', payload), 422, 'INVALID_PROJECT_PATH');
     });
   });
 

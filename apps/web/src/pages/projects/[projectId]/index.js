@@ -85,6 +85,14 @@ export default function ProjectOverviewPage() {
                 <span className={styles.muted}>Not set</span>
               )}
             </dd>
+            <dt>Local folder</dt>
+            <dd>
+              {project.localPath ? (
+                <code className={styles.url}>{project.localPath}</code>
+              ) : (
+                <span className={styles.muted}>Not set</span>
+              )}
+            </dd>
             <dt>Created</dt>
             <dd>
               <time dateTime={project.createdAt}>{formatDateTime(project.createdAt)}</time>

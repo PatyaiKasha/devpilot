@@ -2,15 +2,16 @@
 // create and update payloads (contract §7.1, §9). Validation uses the shared
 // input schemas, so the form accepts exactly what the API accepts; the
 // messages are written here, field by field, instead of Zod's own text.
-import { createProjectInputSchema, MAX_URL_LENGTH, PROJECT_LIMITS, STRING_ARRAY_LIMITS } from '@devpilot/contracts';
+import { createProjectInputSchema, EXECUTION_LIMITS, MAX_URL_LENGTH, PROJECT_LIMITS, STRING_ARRAY_LIMITS } from '@devpilot/contracts';
 
-export const PROJECT_FIELDS = Object.freeze(['name', 'description', 'techStack', 'repositoryUrl', 'instructions']);
+export const PROJECT_FIELDS = Object.freeze(['name', 'description', 'techStack', 'repositoryUrl', 'localPath', 'instructions']);
 
 export const EMPTY_FORM_VALUES = Object.freeze({
   name: '',
   description: '',
   techStack: '',
   repositoryUrl: '',
+  localPath: '',
   instructions: '',
 });
 
@@ -23,6 +24,10 @@ const FIELD_MESSAGES = {
   repositoryUrl: {
     too_big: `Use at most ${MAX_URL_LENGTH.toLocaleString('en-US')} characters.`,
     default: 'Enter a full http:// or https:// address.',
+  },
+  localPath: {
+    too_big: `Use at most ${EXECUTION_LIMITS.PATH_MAX.toLocaleString('en-US')} characters.`,
+    default: 'Enter a full path that starts with / and has no “..” parts.',
   },
   instructions: { too_big: `Use at most ${PROJECT_LIMITS.INSTRUCTIONS_MAX.toLocaleString('en-US')} characters.` },
   techStack: {
@@ -53,6 +58,7 @@ export function projectToFormValues(project) {
     description: project.description ?? '',
     techStack: project.techStack.join(', '),
     repositoryUrl: project.repositoryUrl ?? '',
+    localPath: project.localPath ?? '',
     instructions: project.instructions ?? '',
   };
 }
@@ -63,6 +69,7 @@ function toRawInput(values) {
     description: values.description,
     techStack: splitTechStack(values.techStack),
     repositoryUrl: values.repositoryUrl,
+    localPath: values.localPath,
     instructions: values.instructions,
   };
 }

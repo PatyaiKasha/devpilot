@@ -20,6 +20,7 @@ const project = {
   status: 'active',
   techStack: ['Next.js', 'React', 'Node.js'],
   repositoryUrl: 'https://github.com/example/devpilot',
+  localPath: '/srv/projects/devpilot',
   instructions: 'Project-specific development context.',
   createdAt: '2026-12-13T10:00:00.000Z',
   updatedAt: '2026-12-13T10:00:00.000Z',
@@ -47,7 +48,7 @@ describe('projectSchema (contract §7.1)', () => {
     expect(ok(projectSchema, rest)).toBe(false);
   });
 
-  it.each(['description', 'repositoryUrl', 'instructions', 'archivedAt'])('allows null %s', (key) => {
+  it.each(['description', 'repositoryUrl', 'localPath', 'instructions', 'archivedAt'])('allows null %s', (key) => {
     const value = key === 'archivedAt' ? project : { ...project, [key]: null };
     expect(ok(projectSchema, value)).toBe(true);
   });
@@ -61,6 +62,8 @@ describe('projectSchema (contract §7.1)', () => {
     ['unknown status', { status: 'deleted' }],
     ['offset datetime', { createdAt: '2026-12-13T10:00:00+02:00' }],
     ['date-only timestamp', { updatedAt: '2026-12-13' }],
+    ['relative localPath', { localPath: 'projects/devpilot' }],
+    ['empty localPath', { localPath: '' }],
     ['non-HTTP URL', { repositoryUrl: 'ftp://example.com/repo' }],
   ])('rejects %s', (_, change) => {
     expect(ok(projectSchema, { ...project, ...change })).toBe(false);
@@ -82,6 +85,7 @@ describe('createProjectInputSchema', () => {
       description: null,
       techStack: [],
       repositoryUrl: null,
+      localPath: null,
       instructions: null,
     });
   });
@@ -92,6 +96,7 @@ describe('createProjectInputSchema', () => {
       description: ' A workspace ',
       techStack: [' Next.js ', 'Fastify'],
       repositoryUrl: ' https://github.com/example/devpilot ',
+      localPath: ' /srv/projects/devpilot ',
       instructions: '\nUse ESM.\n',
     });
     expect(parsed).toEqual({
@@ -99,11 +104,12 @@ describe('createProjectInputSchema', () => {
       description: 'A workspace',
       techStack: ['Next.js', 'Fastify'],
       repositoryUrl: 'https://github.com/example/devpilot',
+      localPath: '/srv/projects/devpilot',
       instructions: 'Use ESM.',
     });
   });
 
-  it.each(['description', 'repositoryUrl', 'instructions'])('stores an empty or blank %s as null (G-16)', (key) => {
+  it.each(['description', 'repositoryUrl', 'localPath', 'instructions'])('stores an empty or blank %s as null (G-16)', (key) => {
     expect(createProjectInputSchema.parse({ name: 'P', [key]: '' })[key]).toBeNull();
     expect(createProjectInputSchema.parse({ name: 'P', [key]: '   ' })[key]).toBeNull();
     expect(createProjectInputSchema.parse({ name: 'P', [key]: null })[key]).toBeNull();
@@ -128,6 +134,9 @@ describe('createProjectInputSchema', () => {
     ['non-URL repositoryUrl', { repositoryUrl: 'github.com/example' }],
     ['ftp repositoryUrl', { repositoryUrl: 'ftp://example.com/repo' }],
     ['javascript: repositoryUrl', { repositoryUrl: 'javascript:alert(1)' }],
+    ['relative localPath', { localPath: 'projects/devpilot' }],
+    ['localPath with ".."', { localPath: '/srv/../etc' }],
+    ['localPath over 1,024', { localPath: `/${'a'.repeat(1024)}` }],
     ['techStack null', { techStack: null }],
     ['techStack string', { techStack: 'React' }],
     ['status', { status: 'archived' }],
@@ -180,8 +189,9 @@ describe('updateProjectInputSchema', () => {
   });
 
   it('accepts explicit null for nullable fields and replaces arrays whole', () => {
-    expect(updateProjectInputSchema.parse({ repositoryUrl: null, instructions: '', techStack: [] })).toEqual({
+    expect(updateProjectInputSchema.parse({ repositoryUrl: null, localPath: '', instructions: '', techStack: [] })).toEqual({
       repositoryUrl: null,
+      localPath: null,
       instructions: null,
       techStack: [],
     });

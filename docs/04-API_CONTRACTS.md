@@ -1,6 +1,6 @@
 # DevPilot — API Contracts
 
-**Version:** 1.1.0  
+**Version:** 1.2.0  
 **Status:** Proposed MVP contract baseline (authoritative)  
 **Date:** 23 December 2026  
 **Related documents:** `BACKEND_ARCHITECTURE.md`, `MVP_IMPLEMENTATION_PLAN.md`
@@ -246,6 +246,7 @@ These are public API representations, not database schemas.
   "status": "active",
   "techStack": ["Next.js", "React", "Node.js"],
   "repositoryUrl": "https://github.com/example/devpilot",
+  "localPath": "/srv/projects/devpilot",
   "instructions": "Project-specific development context.",
   "createdAt": "2026-12-13T10:00:00.000Z",
   "updatedAt": "2026-12-13T10:00:00.000Z",
@@ -261,11 +262,14 @@ These are public API representations, not database schemas.
 | `status` | ProjectStatus | Server-managed |
 | `techStack` | string[] | Defaults `[]`; G-04 |
 | `repositoryUrl` | string/null | Valid HTTP(S) URL, max 2,048 chars (G-17) |
+| `localPath` | string/null | Folder of the project on the computer that runs DevPilot; an absolute path without `..` segments, max 1,024 chars. See below |
 | `instructions` | string/null | Project context, max 20,000 chars (G-17) |
 | `createdAt`, `updatedAt` | datetime | UTC |
 | `archivedAt` | datetime/null | Null while active |
 
-Create requires `name`; other fields are optional and default to null or an empty array. An empty or whitespace-only `description`, `repositoryUrl` or `instructions` is stored as null (G-16). Update accepts a partial create payload. Status and lifecycle timestamps are read-only. `archivedAt` is set exactly when `status` is `archived`.
+Create requires `name`; other fields are optional and default to null or an empty array. An empty or whitespace-only `description`, `repositoryUrl`, `localPath` or `instructions` is stored as null (G-16). Update accepts a partial create payload. Status and lifecycle timestamps are read-only. `archivedAt` is set exactly when `status` is `archived`.
+
+`localPath` is the folder in which agents will work (§21, ADR-005). The server accepts it only when it is the top folder of a Git working tree and lies in a folder that the server configuration allows, after resolving symbolic links; the resolved path is stored and returned. Otherwise the answer is `422 INVALID_PROJECT_PATH`, which does not say whether the path exists. With no allowed folder configured, every path is refused. The folder is checked when it is saved, not when the project is read.
 
 ### 7.2 Task
 
@@ -416,7 +420,7 @@ All paths are relative to `/api/v1`. Unless specified otherwise, success uses `{
 | `POST /projects/:projectId/archive` | No body | 200 archived Project |
 | `POST /projects/:projectId/restore` | No body | 200 active Project |
 
-Archive does not cascade-delete tasks or knowledge. Archived projects are excluded from default lists. New tasks/documents cannot be created under archived projects. Existing related records remain persisted. Errors include `404 RESOURCE_NOT_FOUND`, `409 ALREADY_ARCHIVED`, and `409 NOT_ARCHIVED`.
+Archive does not cascade-delete tasks or knowledge. Archived projects are excluded from default lists. New tasks/documents cannot be created under archived projects. Existing related records remain persisted. Errors include `404 RESOURCE_NOT_FOUND`, `409 ALREADY_ARCHIVED`, `409 NOT_ARCHIVED`, and `422 INVALID_PROJECT_PATH` (§7.1).
 
 ### 8.2 Tasks
 
@@ -586,7 +590,7 @@ Search result fields: `type`, `id`, `title`, nullable `excerpt`, frontend `url`,
 | `PROJECT_ARCHIVED` | 422 | Operation requires active project |
 | `INVALID_STATUS_TRANSITION` | 422 | Task transition not allowed |
 | `INVALID_MODEL_METADATA` | 422 | Model metadata violates domain rules |
-| `INVALID_PROJECT_PATH` | 422 | `localPath` is not a Git working tree in an allowed folder (§21) |
+| `INVALID_PROJECT_PATH` | 422 | `localPath` is not a Git working tree in an allowed folder (§7.1) |
 | `PROJECT_PATH_REQUIRED` | 422 | The project has no `localPath` (§21) |
 | `AGENT_PROFILE_DISABLED` | 422 | The agent profile is not enabled (§21) |
 | `RATE_LIMITED` | 429 | Rate limit exceeded |
@@ -798,16 +802,17 @@ G-01…G-15 were accepted by the project owner on 13 December 2026 (GitHub issue
 | 1.0.8 | 2026-12-17 | Documentation clarification only, no schema change: the auth adapter is Supabase Auth with `Authorization: Bearer` (§3 headers, §11), as accepted in ADR-002 (D-012, D-013) and implemented in issue #54. |
 | 1.0.9 | 2026-12-22 | Clarification, no schema change: a local installation runs without `Authorization` and answers `403 FORBIDDEN` to foreign `Host` and `Origin` values (§3 headers, §11), as accepted by the owner in ADR-003 (D-014) and implemented in issue #56. |
 | 1.1.0 | 2026-12-23 | Additive: agent executions (§21, not implemented yet) and four error codes (§10), accepted by the owner in issue #162 (ADR-005, D-016). No change to existing fields or endpoints. |
+| 1.2.0 | 2026-12-23 | Additive: Project `localPath` (§7.1) is implemented, as accepted in ADR-005 (D-016). Existing projects return `null`. Issue #168. |
 
 ## 21. Agent executions (accepted, not implemented)
 
-> **Status:** accepted in ADR-005 (D-016, issue #162). The shared schemas exist in `packages/contracts/src/executions`; no endpoint exists yet. When the API implements them, the DTOs move to §7 and the endpoints to §8 in the same change.
+> **Status:** accepted in ADR-005 (D-016, issue #162). The shared schemas exist in `packages/contracts/src/executions`; no execution endpoint exists yet; the project folder does (§7.1). When the API implements them, the DTOs move to §7 and the endpoints to §8 in the same change.
 
 An execution is one run of an agent profile on one project. The agent reads, searches, edits and writes files in the project folder. It cannot run commands.
 
 ### Project `localPath`
 
-A new Project field, added to §7.1 together with its database column: string or null, an absolute path without `..` segments, at most 1,024 characters; empty is stored as null (G-16). The server accepts it only when it is a Git working tree inside a folder allowed by its configuration, after resolving symbolic links; otherwise `422 INVALID_PROJECT_PATH`.
+The agent works in the project's `localPath` (§7.1).
 
 ### Enums
 

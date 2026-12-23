@@ -30,16 +30,17 @@ export const API_MODULES = Object.freeze([projectRoutes, taskRoutes, overviewRou
  * @param {{
  *   authAdapter: import('../auth/auth-adapter.js').AuthAdapter,
  *   rateLimit: { max: number, searchMax: number },
+ *   projectRoots?: readonly string[],
  *   modules?: ReadonlyArray<import('fastify').FastifyPluginAsync>,
  * }} options
  */
-export default async function apiV1Routes(app, { authAdapter, rateLimit, modules = API_MODULES }) {
+export default async function apiV1Routes(app, { authAdapter, rateLimit, projectRoots, modules = API_MODULES }) {
   app.addHook('onRoute', requireResponseSchema);
   await app.register(rateLimitPlugin, rateLimit);
   await app.register(authPlugin, { adapter: authAdapter });
 
   for (const routeModule of modules) {
-    await app.register(routeModule);
+    await app.register(routeModule, { projectRoots });
   }
 
   app.setNotFoundHandler(() => {

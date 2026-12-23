@@ -3,7 +3,7 @@
  * Field by field, so `ownerId` and any future column never reach a client.
  *
  * @param {{ id: string, name: string, description: string | null, status: string,
- *   techStack: string[], repositoryUrl: string | null, instructions: string | null,
+ *   techStack: string[], repositoryUrl: string | null, localPath: string | null, instructions: string | null,
  *   createdAt: Date, updatedAt: Date, archivedAt: Date | null }} record
  */
 export function toProjectDto(record) {
@@ -14,6 +14,7 @@ export function toProjectDto(record) {
     status: record.status,
     techStack: [...record.techStack],
     repositoryUrl: record.repositoryUrl,
+    localPath: record.localPath,
     instructions: record.instructions,
     createdAt: record.createdAt.toISOString(),
     updatedAt: record.updatedAt.toISOString(),

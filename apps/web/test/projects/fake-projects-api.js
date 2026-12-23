@@ -28,6 +28,7 @@ export function makeProject(overrides = {}) {
     status: 'active',
     techStack: [],
     repositoryUrl: null,
+    localPath: null,
     instructions: null,
     createdAt,
     updatedAt: createdAt,

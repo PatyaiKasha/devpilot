@@ -19,6 +19,7 @@ const project = {
   status: 'active',
   techStack: ['Next.js'],
   repositoryUrl: null,
+  localPath: null,
   instructions: null,
   createdAt: '2026-12-13T10:00:00.000Z',
   updatedAt: '2026-12-13T11:00:00.000Z',

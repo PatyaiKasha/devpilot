@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "DevPilot API",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "description": "Generated from the shared Zod schemas (@devpilot/contracts). The authoritative contract is docs/04-API_CONTRACTS.md. A local installation needs no token and answers 403 FORBIDDEN to a foreign Host or Origin (contract §11)."
   },
   "components": {
@@ -244,6 +244,19 @@
                               }
                             ]
                           },
+                          "localPath": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 1024,
+                                "format": "starts_with",
+                                "pattern": "^\\/.*"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "instructions": {
                             "anyOf": [
                               {
@@ -285,6 +298,7 @@
                           "status",
                           "techStack",
                           "repositoryUrl",
+                          "localPath",
                           "instructions",
                           "createdAt",
                           "updatedAt",
@@ -354,6 +368,7 @@
         "tags": [
           "Projects"
         ],
+        "description": "A `localPath` that is not a Git working tree in an allowed folder: `422 INVALID_PROJECT_PATH`.",
         "requestBody": {
           "required": true,
           "content": {
@@ -392,6 +407,17 @@
                       {
                         "type": "string",
                         "maxLength": 2048
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "localPath": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 1024
                       },
                       {
                         "type": "null"
@@ -477,6 +503,19 @@
                             }
                           ]
                         },
+                        "localPath": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 1024,
+                              "format": "starts_with",
+                              "pattern": "^\\/.*"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "instructions": {
                           "anyOf": [
                             {
@@ -518,6 +557,7 @@
                         "status",
                         "techStack",
                         "repositoryUrl",
+                        "localPath",
                         "instructions",
                         "createdAt",
                         "updatedAt",
@@ -538,6 +578,9 @@
             "$ref": "#/components/responses/Error"
           },
           "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
             "$ref": "#/components/responses/Error"
           },
           "429": {
@@ -625,6 +668,19 @@
                             }
                           ]
                         },
+                        "localPath": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 1024,
+                              "format": "starts_with",
+                              "pattern": "^\\/.*"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "instructions": {
                           "anyOf": [
                             {
@@ -666,6 +722,7 @@
                         "status",
                         "techStack",
                         "repositoryUrl",
+                        "localPath",
                         "instructions",
                         "createdAt",
                         "updatedAt",
@@ -704,7 +761,7 @@
         "tags": [
           "Projects"
         ],
-        "description": "Partial update of editable fields. An archived project returns `409 ALREADY_ARCHIVED`.",
+        "description": "Partial update of editable fields. An archived project returns `409 ALREADY_ARCHIVED`, and a `localPath` that cannot be used `422 INVALID_PROJECT_PATH`.",
         "requestBody": {
           "required": true,
           "content": {
@@ -742,6 +799,17 @@
                       {
                         "type": "string",
                         "maxLength": 2048
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "localPath": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 1024
                       },
                       {
                         "type": "null"
@@ -835,6 +903,19 @@
                             }
                           ]
                         },
+                        "localPath": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 1024,
+                              "format": "starts_with",
+                              "pattern": "^\\/.*"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "instructions": {
                           "anyOf": [
                             {
@@ -876,6 +957,7 @@
                         "status",
                         "techStack",
                         "repositoryUrl",
+                        "localPath",
                         "instructions",
                         "createdAt",
                         "updatedAt",
@@ -902,6 +984,9 @@
             "$ref": "#/components/responses/Error"
           },
           "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
             "$ref": "#/components/responses/Error"
           },
           "429": {
@@ -990,6 +1075,19 @@
                             }
                           ]
                         },
+                        "localPath": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 1024,
+                              "format": "starts_with",
+                              "pattern": "^\\/.*"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "instructions": {
                           "anyOf": [
                             {
@@ -1031,6 +1129,7 @@
                         "status",
                         "techStack",
                         "repositoryUrl",
+                        "localPath",
                         "instructions",
                         "createdAt",
                         "updatedAt",
@@ -1145,6 +1244,19 @@
                             }
                           ]
                         },
+                        "localPath": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 1024,
+                              "format": "starts_with",
+                              "pattern": "^\\/.*"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "instructions": {
                           "anyOf": [
                             {
@@ -1186,6 +1298,7 @@
                         "status",
                         "techStack",
                         "repositoryUrl",
+                        "localPath",
                         "instructions",
                         "createdAt",
                         "updatedAt",
@@ -2708,6 +2821,19 @@
                                   }
                                 ]
                               },
+                              "localPath": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "maxLength": 1024,
+                                    "format": "starts_with",
+                                    "pattern": "^\\/.*"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "instructions": {
                                 "anyOf": [
                                   {
@@ -2749,6 +2875,7 @@
                               "status",
                               "techStack",
                               "repositoryUrl",
+                              "localPath",
                               "instructions",
                               "createdAt",
                               "updatedAt",

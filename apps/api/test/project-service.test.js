@@ -18,6 +18,7 @@ function record(overrides = {}) {
     status: 'active',
     techStack: ['Node.js'],
     repositoryUrl: null,
+    localPath: null,
     instructions: null,
     createdAt: new Date('2026-12-01T10:00:00.000Z'),
     updatedAt: new Date('2026-12-02T10:00:00.000Z'),
@@ -44,9 +45,10 @@ function fakeRepository(stored = record()) {
   };
 }
 
-function setup(stored) {
+function setup(stored, { realPath = null } = {}) {
   const repository = fakeRepository(stored);
-  return { repository, service: createProjectService({ repository, now: () => NOW }) };
+  const resolvePath = vi.fn(async () => realPath);
+  return { repository, resolvePath, service: createProjectService({ repository, resolvePath, now: () => NOW }) };
 }
 
 async function expectApiError(promise, code) {
@@ -114,6 +116,40 @@ describe('project service', () => {
     it.each(operations)("%s answers 404 for another owner's project", async (_name, run) => {
       const { service } = setup(record({ ownerId: '00000000-0000-4000-8000-0000000000a2', status: 'archived' }));
       await expectApiError(run(service, PROJECT_ID), 'RESOURCE_NOT_FOUND');
+    });
+  });
+
+  describe('localPath', () => {
+    it('stores the real path on create and update', async () => {
+      const { service, repository, resolvePath } = setup(record(), { realPath: '/real/app' });
+      expect((await service.createProject(ACTOR, { name: 'New', localPath: '/link/app' })).localPath).toBe('/real/app');
+      expect(repository.create).toHaveBeenCalledWith(ACTOR.id, { name: 'New', localPath: '/real/app' });
+      expect((await service.updateProject(ACTOR, PROJECT_ID, { localPath: '/link/app' })).localPath).toBe('/real/app');
+      expect(resolvePath).toHaveBeenCalledWith('/link/app');
+    });
+
+    it('writes nothing when the folder cannot be used', async () => {
+      const { service, repository } = setup();
+      await expectApiError(service.createProject(ACTOR, { name: 'New', localPath: '/x' }), 'INVALID_PROJECT_PATH');
+      await expectApiError(service.updateProject(ACTOR, PROJECT_ID, { localPath: '/x' }), 'INVALID_PROJECT_PATH');
+      expect(repository.create).not.toHaveBeenCalled();
+      expect(repository.updateWhereStatus).not.toHaveBeenCalled();
+    });
+
+    it('looks at the disk only for a new path', async () => {
+      const { service, resolvePath } = setup(record({ localPath: '/gone' }));
+      expect((await service.updateProject(ACTOR, PROJECT_ID, { name: 'Renamed' })).localPath).toBe('/gone');
+      expect((await service.updateProject(ACTOR, PROJECT_ID, { localPath: null })).localPath).toBeNull();
+      expect(resolvePath).not.toHaveBeenCalled();
+    });
+
+    it('answers 404 and 409 before it looks at the disk', async () => {
+      const missing = setup(null);
+      await expectApiError(missing.service.updateProject(ACTOR, PROJECT_ID, { localPath: '/x' }), 'RESOURCE_NOT_FOUND');
+      const archived = setup(record({ status: 'archived', archivedAt: NOW }));
+      await expectApiError(archived.service.updateProject(ACTOR, PROJECT_ID, { localPath: '/x' }), 'ALREADY_ARCHIVED');
+      expect(missing.resolvePath).not.toHaveBeenCalled();
+      expect(archived.resolvePath).not.toHaveBeenCalled();
     });
   });
 

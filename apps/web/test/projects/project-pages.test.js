@@ -258,10 +258,25 @@ describe('New project', () => {
       description: null,
       techStack: ['Next.js', 'Node.js'],
       repositoryUrl: 'https://github.com/example/devpilot',
+      localPath: null,
       instructions: null,
     });
     expect(router.push).toHaveBeenCalledWith({ pathname: '/projects/[projectId]', query: { projectId: created.id } });
     expect(await screen.findByText('Project created')).toBeTruthy();
+  });
+
+  it('marks the local folder when the API cannot use it', async () => {
+    useApi([]);
+    api.failNext('POST', /^\/projects$/, { status: 422, code: 'INVALID_PROJECT_PATH' });
+    renderPage(NewProjectPage, { pathname: '/projects/new' });
+    await userEvent.type(screen.getByLabelText(/^Name/), 'Alpha');
+    await userEvent.type(screen.getByLabelText('Local folder'), '/work/alpha');
+    await userEvent.click(screen.getByRole('button', { name: 'Create project' }));
+
+    expect(await screen.findByText('This folder cannot be used. Choose a Git project inside an allowed folder.')).toBeTruthy();
+    expect(screen.getByLabelText('Local folder').getAttribute('aria-invalid')).toBe('true');
+    expect(requestsTo('POST', '/projects')[0].body.localPath).toBe('/work/alpha');
+    expect(router.push).not.toHaveBeenCalled();
   });
 
   it('marks the fields the API rejected', async () => {
@@ -301,6 +316,7 @@ describe('Project overview', () => {
       description: 'Personal AI workspace',
       techStack: ['Next.js'],
       repositoryUrl: 'https://github.com/example/devpilot',
+      localPath: '/work/devpilot',
       instructions: 'Use pnpm.\nKeep the MVP boundary.',
     });
     useApi([project]);
@@ -308,6 +324,7 @@ describe('Project overview', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'DevPilot' })).toBeTruthy();
     expect(screen.getByText('Personal AI workspace')).toBeTruthy();
+    expect(screen.getByText('/work/devpilot')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'https://github.com/example/devpilot' }).getAttribute('rel')).toBe(
       'noopener noreferrer',
     );
