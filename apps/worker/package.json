@@ -1,0 +1,22 @@
+{
+  "name": "@devpilot/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "DevPilot worker: runs queued agent executions with Claude Code",
+  "license": "Apache-2.0",
+  "scripts": {
+    "start": "node --env-file-if-exists=../../.env src/worker.js",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@devpilot/api": "workspace:*",
+    "@devpilot/contracts": "workspace:*",
+    "@devpilot/database": "workspace:*",
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.2"
+  }
+}

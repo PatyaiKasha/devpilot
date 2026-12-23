@@ -1,0 +1,119 @@
+// A stand-in for the Claude Code CLI: CI has no subscription. `writeFakeClaude`
+// in helpers.js writes a small executable that calls `runFakeClaude` with the
+// behaviour a test wants. The messages have the shape recorded from the real
+// CLI 2.1.355.
+import { spawn } from 'node:child_process';
+import { appendFileSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+
+const write = (message) => process.stdout.write(`${typeof message === 'string' ? message : JSON.stringify(message)}\n`);
+const forever = () => new Promise(() => setInterval(() => {}, 1000));
+
+export const INIT = {
+  type: 'system', subtype: 'init', tools: ['Edit', 'Glob', 'Grep', 'Read', 'Write'], mcp_servers: [],
+  model: 'claude-fake', permissionMode: 'acceptEdits', apiKeySource: 'none',
+};
+export const RESULT = { type: 'result', subtype: 'success', is_error: false, terminal_reason: 'completed', result: 'All done.' };
+const say = (text) => ({ type: 'assistant', message: { content: [{ type: 'text', text }] } });
+const failWith = (error) => ({ type: 'assistant', error, message: { model: '<synthetic>', content: [{ type: 'text', text: 'private@example.com' }] } });
+
+function useTool(id, name, input, { isError = false, meta = {} } = {}) {
+  write({ type: 'assistant', message: { content: [{ type: 'thinking', thinking: 'SECRET-THOUGHT' }, { type: 'tool_use', id, name, input }] } });
+  write({
+    type: 'user',
+    message: { content: [{ type: 'tool_result', tool_use_id: id, is_error: isError, content: 'SECRET-CONTENT' }] },
+    tool_result_meta: [{ id, ...meta }],
+  });
+}
+
+/** Changes files as the agent would, and reports it. */
+function edit() {
+  const file = path.join(process.cwd(), 'a.txt');
+  writeFileSync(file, 'changed\n');
+  writeFileSync(path.join(process.cwd(), 'new.txt'), 'new\n');
+  useTool('t1', 'Edit', { file_path: file });
+  useTool('t2', 'Write', { file_path: path.join(process.cwd(), 'new.txt') });
+}
+
+const SCENARIOS = {
+  success() {
+    write(INIT);
+    write(say('Working on it.'));
+    edit();
+    useTool('t3', 'Read', { file_path: '/etc/passwd' }, { isError: true, meta: { refused_by: 'rule' } });
+    write(RESULT);
+  },
+  agentError() {
+    write(INIT);
+    edit();
+    write({ ...RESULT, is_error: true, terminal_reason: 'api_error', result: 'private@example.com' });
+  },
+  notSignedInDuringRun() {
+    write(INIT);
+    write(failWith('authentication_failed'));
+    write({ ...RESULT, is_error: true, terminal_reason: 'api_error' });
+  },
+  planLimit() {
+    write(INIT);
+    write({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', resetsAt: 1798059000 } });
+    write(failWith('rate_limit'));
+    write({ ...RESULT, is_error: true, terminal_reason: 'api_error' });
+  },
+  crash() {
+    write(INIT);
+    edit();
+    process.kill(process.pid, 'SIGKILL');
+    return forever();
+  },
+  /** Works until it is stopped, with a child in its own process group, as the CLI has. */
+  hang(options) {
+    const child = spawn('sleep', ['300'], { detached: true, stdio: 'inherit' });
+    appendFileSync(options.record, `${JSON.stringify({ pid: process.pid, childPid: child.pid })}\n`);
+    if (options.ignoreSigterm) process.on('SIGTERM', () => {});
+    write(INIT);
+    edit();
+    return forever();
+  },
+  /** Ends well, but leaves a process that holds its output open. */
+  leftover(options) {
+    const child = spawn('sleep', ['300'], { detached: true, stdio: 'inherit' });
+    child.unref();
+    appendFileSync(options.record, `${JSON.stringify({ pid: process.pid, childPid: child.pid })}\n`);
+    write(INIT);
+    write(RESULT);
+  },
+  /** `options.first` in place of the expected first message; the agent would act 0.5 s later. */
+  async wrongFirst(options) {
+    write(options.first);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    edit();
+    write(RESULT);
+  },
+  unreadable() {
+    write(INIT);
+    write('{"type":"assistant","mess');
+    write('not json at all');
+    write([1, 2]);
+  },
+  /** Succeeds, but the repository cannot be read afterwards. */
+  breakGit() {
+    write(INIT);
+    edit();
+    renameSync(path.join(process.cwd(), '.git'), path.join(process.cwd(), 'moved'));
+    write(RESULT);
+  },
+  silent() {},
+};
+
+export async function runFakeClaude(options) {
+  const [command] = process.argv.slice(2);
+  if (command === '--version') return void write(options.version ?? '2.1.355 (Claude Code)');
+  if (command === 'auth') {
+    write(options.auth ?? { loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', email: 'private@example.com' });
+    if (options.auth?.loggedIn === false) process.exitCode = 1;
+    return;
+  }
+  const prompt = readFileSync(0, 'utf8');
+  appendFileSync(options.record, `${JSON.stringify({ args: process.argv.slice(2), env: process.env, cwd: process.cwd(), prompt })}\n`);
+  await SCENARIOS[options.scenario](options);
+}

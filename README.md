@@ -50,6 +50,7 @@ To use DevPilot rather than develop it, see [`docs/05-LOCAL_INSTALLATION.md`](do
 apps/
   web/          Next.js Pages Router frontend (JavaScript, CSS Modules)
   api/          Fastify HTTP API under /api/v1
+  worker/       Runs queued agent executions with Claude Code (after the MVP, started by hand)
 packages/
   contracts/    Shared Zod schemas: the machine-readable API contract
   database/     Prisma schema, migrations, seed
@@ -138,7 +139,7 @@ Details: [`packages/database/README.md`](packages/database/README.md).
 
 ## MVP boundary
 
-Not in the MVP, and never shown as working: AI provider calls, running agents, workflow engine, execution sessions, IDE control or telemetry, GitHub sync, live pricing, Worker/Redis/BullMQ, SSE/WebSockets, multi-user collaboration. An enabled agent profile is saved configuration, not a running agent. After the MVP, the API can queue agent executions (contract §8.10), but nothing runs them yet and the web application does not show them.
+Not in the MVP, and never shown as working: AI provider calls, running agents, workflow engine, execution sessions, IDE control or telemetry, GitHub sync, live pricing, Worker/Redis/BullMQ, SSE/WebSockets, multi-user collaboration. An enabled agent profile is saved configuration, not a running agent. After the MVP, the API can queue agent executions (contract §8.10) and a separate [worker](apps/worker/README.md) runs them. It is started by hand and not for real projects until its security review (ADR-005), and the web application does not show executions yet.
 
 ## License
 

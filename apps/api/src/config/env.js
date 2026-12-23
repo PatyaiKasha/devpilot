@@ -66,7 +66,7 @@ const trustedProxiesSchema = z
  * Comma-separated folders that projects may be in (`localPath`, ADR-005);
  * empty allows none. The root of the file system would allow everything.
  */
-const projectRootsSchema = z
+export const projectRootsSchema = z
   .string()
   .default('')
   .transform((value) =>
@@ -115,6 +115,17 @@ const issuerSchema = z
     }
   }, 'must be an http(s) URL without a trailing slash, such as https://project.supabase.co/auth/v1');
 
+export const databaseUrlSchema = z
+  .string()
+  .trim()
+  .refine((value) => {
+    try {
+      return ['postgres:', 'postgresql:'].includes(new URL(value).protocol);
+    } catch {
+      return false;
+    }
+  }, 'must be a postgresql:// connection URL');
+
 const envSchema = z
   .strictObject({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -126,16 +137,7 @@ const envSchema = z
     RATE_LIMIT_MAX: rateLimitSchema.default(300),
     RATE_LIMIT_SEARCH_MAX: rateLimitSchema.default(120),
     PROJECT_ROOTS: projectRootsSchema,
-    DATABASE_URL: z
-      .string()
-      .trim()
-      .refine((value) => {
-        try {
-          return ['postgres:', 'postgresql:'].includes(new URL(value).protocol);
-        } catch {
-          return false;
-        }
-      }, 'must be a postgresql:// connection URL'),
+    DATABASE_URL: databaseUrlSchema,
     DEV_AUTH_ACTOR_ID: z
       .string()
       .trim()

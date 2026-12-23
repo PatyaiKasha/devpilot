@@ -1,0 +1,233 @@
+// Runs of a fake CLI through the queue, the adapter and the `_test` database.
+import { renameSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+
+import { createDbClient } from '@devpilot/database';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { CLAUDE_ARGUMENTS } from '../src/agent/claude-arguments.js';
+import { createProcessor } from '../src/execution/processor.js';
+import { createExecutionQueue } from '../src/execution/queue.js';
+
+import { INIT } from './fake-claude.js';
+import { createFixtures, createWorkspace, git, isAlive, silentLogger, TEST_DATABASE_URL, waitFor } from './helpers.js';
+
+const OWNER = '30bce500-0000-4000-8000-000000000001';
+
+describe.skipIf(!TEST_DATABASE_URL)('execution processor', () => {
+  const db = TEST_DATABASE_URL ? createDbClient({ connectionString: TEST_DATABASE_URL }) : undefined;
+  let workspace;
+  let fixtures;
+  let logs;
+
+  beforeEach(async () => {
+    workspace = createWorkspace();
+    fixtures = createFixtures(db, OWNER, workspace);
+    logs = [];
+    await fixtures.cleanUp();
+  });
+  afterEach(() => workspace.remove());
+  afterAll(async () => {
+    await fixtures?.cleanUp();
+    await db?.$disconnect();
+  });
+
+  function setUp(fake, { now, ...options } = {}) {
+    const queue = createExecutionQueue(db, { ownerId: OWNER, now });
+    const keep = (message, fields) => logs.push(JSON.stringify({ message, ...fields }));
+    const processor = createProcessor({
+      queue,
+      config: { projectRoots: [workspace.root], claudeCommand: typeof fake === 'string' ? fake : workspace.fakeClaude(fake) },
+      logger: { info: keep, warn: keep, error: keep },
+      watchMs: 20,
+      ...options,
+    });
+    return { queue, processor };
+  }
+
+  /** Queues an execution, runs it and returns the stored record. */
+  async function run(fake, { data, during, signal = new AbortController().signal, ...options } = {}) {
+    const { id } = await fixtures.createExecution(data);
+    const { queue, processor } = setUp(fake, options);
+    const running = processor.run(await queue.takeNext(), signal);
+    await during?.(id);
+    await running;
+    return fixtures.read(id);
+  }
+
+  const events = (record) => record.events.map(({ eventType, payload }) => [eventType, payload]);
+  const statuses = (record) => record.events.filter((e) => e.eventType === 'status_changed').map((e) => e.payload.status);
+  const started = () => waitFor(() => workspace.records().find((entry) => entry.childPid));
+  const isRunning = (id) => waitFor(async () => (await fixtures.read(id)).events.some((e) => e.eventType === 'tool_used'));
+
+  it('runs the agent and stores the result, the events and the changes', async () => {
+    const base = git(workspace.project, 'rev-parse', 'HEAD').trim();
+    const record = await run({ scenario: 'success' });
+
+    expect(record).toMatchObject({
+      status: 'completed', model: 'claude-fake', result: 'All done.', failureCode: null, baseCommit: base, diffTruncated: false,
+      changedFiles: [{ path: 'a.txt', change: 'modified' }, { path: 'new.txt', change: 'added' }],
+    });
+    expect(record.diff).toContain('-original\n+changed');
+    expect(record.diff).toContain('+++ b/new.txt');
+    expect(events(record)).toEqual([
+      ['status_changed', { status: 'starting' }],
+      ['status_changed', { status: 'running' }],
+      ['message', { text: 'Working on it.' }],
+      ['tool_used', { tool: 'edit', path: 'a.txt', succeeded: true }],
+      ['tool_used', { tool: 'write', path: 'new.txt', succeeded: true }],
+      ['action_denied', { tool: 'read', path: null }],
+      ['status_changed', { status: 'completed' }],
+    ]);
+    expect(record.events.map((event) => event.sequence)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    // Never committed, never staged.
+    expect(git(workspace.project, 'status', '--porcelain')).toBe(' M a.txt\n?? new.txt\n');
+    expect(JSON.stringify(record) + logs.join()).not.toMatch(/SECRET|private@example/);
+  });
+
+  it('starts the CLI with the tested flags, the prompt on stdin and no vendor key', async () => {
+    const env = { ...process.env, ANTHROPIC_API_KEY: 'key', CLAUDE_CODE_USE_BEDROCK: '1', DATABASE_URL: 'secret' };
+    const { id } = await run({ scenario: 'success' }, { env });
+    const [call] = workspace.records();
+    expect(call.args).toEqual(CLAUDE_ARGUMENTS);
+    expect(call.cwd).toBe(workspace.project);
+    expect(call.env).toMatchObject({ DEVPILOT_EXECUTION_ID: id });
+    expect(Object.keys(call.env).filter((key) => /ANTHROPIC|CLAUDE|DATABASE/.test(key))).toEqual([]);
+    for (const text of ['Write well.', 'Use ESM.', 'Short sentences.', 'Task: Typos', 'Fix the typos.']) expect(call.prompt).toContain(text);
+  });
+
+  it.each([
+    ['an error of the agent', { scenario: 'agentError' }, 'agent_failed'],
+    ['a sign-in that ended', { scenario: 'notSignedInDuringRun' }, 'not_signed_in'],
+    ['a crash without a result', { scenario: 'crash' }, 'agent_failed'],
+    ['unreadable output', { scenario: 'unreadable' }, 'agent_failed'],
+    ['no output at all', { scenario: 'silent' }, 'cli_unavailable'],
+    ['an old CLI', { version: '2.1.354 (Claude Code)' }, 'cli_unavailable'],
+    ['an unknown version', { version: 'Claude' }, 'cli_unavailable'],
+    ['no sign-in', { auth: { loggedIn: false, authMethod: 'none' } }, 'not_signed_in'],
+    ['a sign-in with a key', { auth: { loggedIn: true, authMethod: 'api_key', apiProvider: 'firstParty' } }, 'vendor_key_in_use'],
+    ['a cloud provider', { auth: { loggedIn: true, authMethod: 'claude.ai', apiProvider: 'bedrock' } }, 'vendor_key_in_use'],
+    ['an unreadable sign-in answer', { auth: 'hello' }, 'cli_unavailable'],
+    ['a missing CLI', '/nonexistent/claude', 'cli_unavailable'],
+  ])('fails after %s', async (_name, fake, code) => {
+    const record = await run(fake);
+    expect(record).toMatchObject({ status: 'failed', failureCode: code, retryAt: null });
+    expect(statuses(record).at(-1)).toBe('failed');
+    expect(JSON.stringify(record) + logs.join()).not.toContain('private@example');
+  });
+
+  it('keeps the changes of a failed run', async () => {
+    const record = await run({ scenario: 'crash' });
+    expect(record.changedFiles).toHaveLength(2);
+    expect(record.diff).toContain('+changed');
+  });
+
+  it('stores when the plan limit resets', async () => {
+    const record = await run({ scenario: 'planLimit' });
+    expect(record).toMatchObject({ status: 'failed', failureCode: 'plan_limit_reached', retryAt: new Date(1798059000_000) });
+  });
+
+  it.each([
+    ['another tool', { ...INIT, tools: [...INIT.tools, 'Bash'] }, 'agent_failed'],
+    ['a missing tool', { ...INIT, tools: ['Read'] }, 'agent_failed'],
+    ['an MCP server', { ...INIT, mcp_servers: [{ name: 'x', status: 'connected' }] }, 'agent_failed'],
+    ['another permission mode', { ...INIT, permissionMode: 'bypassPermissions' }, 'agent_failed'],
+    ['an API key', { ...INIT, apiKeySource: 'ANTHROPIC_API_KEY' }, 'vendor_key_in_use'],
+    ['no init message', { type: 'assistant', message: { content: [] } }, 'agent_failed'],
+    ['text', 'Welcome!', 'agent_failed'],
+  ])('stops before the agent acts when the first message shows %s', async (_name, first, code) => {
+    const record = await run({ scenario: 'wrongFirst', first });
+    expect(record).toMatchObject({ status: 'failed', failureCode: code, changedFiles: [] });
+    expect(statuses(record)).toEqual(['starting', 'failed']);
+    expect(git(workspace.project, 'status', '--porcelain')).toBe('');
+  });
+
+  it.each([['SIGTERM', false], ['SIGKILL, when it ignores SIGTERM', true]])(
+    'cancels a run with %s and leaves no process behind',
+    async (_name, ignoreSigterm) => {
+      let pids;
+      const record = await run(
+        { scenario: 'hang', ignoreSigterm },
+        {
+          graceMs: 300,
+          during: async (id) => {
+            pids = await started();
+            await isRunning(id);
+            await fixtures.requestCancel(id);
+          },
+        },
+      );
+      expect(record).toMatchObject({ status: 'cancelled', failureCode: null });
+      expect(record.changedFiles).toHaveLength(2);
+      expect(isAlive(pids.pid)).toBe(false);
+      expect(isAlive(pids.childPid)).toBe(false);
+    },
+  );
+
+  it('cancels while the worker is still preparing the run', async () => {
+    const { id } = await fixtures.createExecution();
+    const { queue, processor } = setUp({ scenario: 'success' });
+    const taken = await queue.takeNext();
+    await fixtures.requestCancel(id);
+    await processor.run(taken, new AbortController().signal);
+    expect(await fixtures.read(id)).toMatchObject({ status: 'cancelled', changedFiles: [] });
+    expect(workspace.records()).toEqual([]);
+  });
+
+  it('stops at the time limit, counted from the start', async () => {
+    const now = () => new Date(Date.now() - 58_500);
+    const record = await run({ scenario: 'hang' }, { now, during: started });
+    expect(record).toMatchObject({ status: 'failed', failureCode: 'timed_out' });
+    expect(record.changedFiles).toHaveLength(2);
+    expect(isAlive(workspace.records().at(-1).childPid)).toBe(false);
+  });
+
+  it('stops the run when the worker shuts down', async () => {
+    const stop = new AbortController();
+    const record = await run(
+      { scenario: 'hang' },
+      { signal: stop.signal, during: async (id) => { await isRunning(id); stop.abort(); } },
+    );
+    expect(record).toMatchObject({ status: 'failed', failureCode: 'worker_stopped' });
+    expect(isAlive(workspace.records().at(-1).childPid)).toBe(false);
+  });
+
+  it('cleans up a process that outlives a successful run', async () => {
+    const record = await run({ scenario: 'leftover' });
+    expect(record.status).toBe('completed');
+    expect(isAlive(workspace.records().at(-1).childPid)).toBe(false);
+  });
+
+  it('does not start with uncommitted or new files, but ignored ones are fine', async () => {
+    writeFileSync(path.join(workspace.project, 'ignored.txt'), 'x');
+    expect((await run({ scenario: 'success' })).status).toBe('completed');
+    git(workspace.project, 'checkout', '-q', '.');
+    // `new.txt` of the first run is still there.
+    const record = await run({ scenario: 'success' });
+    expect(record).toMatchObject({ status: 'failed', failureCode: 'working_tree_not_clean', baseCommit: null, changedFiles: [] });
+    expect(workspace.records()).toHaveLength(1);
+  });
+
+  it.each([
+    ['a missing folder', () => renameSync(workspace.project, `${workspace.project}-old`)],
+    ['a repository without commits', () => { renameSync(workspace.project, `${workspace.project}-old`); git(workspace.root, 'init', '-q', 'app'); }],
+  ])('does not start in %s', async (_name, change) => {
+    change();
+    expect(await run({ scenario: 'success' })).toMatchObject({ status: 'failed', failureCode: 'project_path_unavailable' });
+    expect(workspace.records()).toEqual([]);
+  });
+
+  it('does not start in a folder that is no longer allowed', async () => {
+    const { id } = await fixtures.createExecution();
+    const { queue } = setUp({ scenario: 'success' });
+    const processor = createProcessor({ queue, config: { projectRoots: [], claudeCommand: 'claude' }, logger: silentLogger });
+    await processor.run(await queue.takeNext(), new AbortController().signal);
+    expect(await fixtures.read(id)).toMatchObject({ status: 'failed', failureCode: 'project_path_unavailable' });
+  });
+
+  it('does not report a success when the changes cannot be read', async () => {
+    const record = await run({ scenario: 'breakGit' });
+    expect(record).toMatchObject({ status: 'failed', failureCode: 'agent_failed', result: 'All done.', changedFiles: [] });
+    expect(record.failureMessage).toContain('could not be read');
+  });
+});

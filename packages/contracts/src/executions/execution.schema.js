@@ -21,6 +21,7 @@ export const EXECUTION_LIMITS = Object.freeze({
   TIMEOUT_SECONDS_DEFAULT: 900,
   EVENTS_PAGE_DEFAULT: 100,
   EVENTS_PAGE_MAX: 200,
+  QUEUE_HOURS_MAX: 24,
 });
 
 /** Lifecycle of an execution, in order; the last three are final (contract §7.8). */
@@ -42,6 +43,7 @@ export const executionAdapterSchema = z.enum(EXECUTION_ADAPTERS);
  * that reads a failed execution succeeds.
  */
 export const EXECUTION_FAILURE_CODES = Object.freeze([
+  'queue_expired',
   'cli_unavailable',
   'not_signed_in',
   'vendor_key_in_use',

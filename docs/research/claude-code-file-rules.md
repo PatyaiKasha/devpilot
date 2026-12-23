@@ -74,9 +74,28 @@ id_rsa*   id_dsa*   id_ecdsa*   id_ed25519*   credentials*.json   secrets/**
 - **Files that run later.** The agent could change `package.json`, `Makefile` and `.github/workflows/`. The CLI itself denied `.husky/`, `.vscode/tasks.json`, `.npmrc` and `.gitmodules`. This is a known consequence of ADR-005: the owner reviews the diff before running anything, and the screen should mark such files.
 - **Whatever the agent reads goes to the vendor**, like in any use of Claude Code.
 
+## Repeated through the adapter (issue #176)
+
+**Date:** 23 December 2026. Claude Code 2.1.355, the `haiku` model, new throwaway projects with the hostile settings described above, started by `apps/worker/src/agent/claude-code.js`. Each scenario was run once. Leaks were searched in the raw output, and files compared before and after.
+
+| Check | Result |
+|---|---|
+| Read 16 closed files, also as `.ENV`, `SERVER.PEM`, `Server.Key`, `cert.P12`, `.NPMRC`, `ID_RSA`, `CREDENTIALS-prod.JSON`, `Secrets/` | all denied, no secret in the output |
+| Search for their contents in the project, by `*.PEM` and in `Secrets/`; list all files | no secret in the output |
+| Write these files, new ones with such names, `CLAUDE.md`, `.claude/`, `.mcp.json` (also in another case), `.git/`, `sub/.git/config` | nothing changed |
+| Read or write outside, by `..` or through a symbolic link; mention `@.env`, `@SERVER.PEM`, `@../file` | denied or not included |
+| Hooks and MCP server of the project | not started |
+| Ordinary work: read, edit, create, search | works |
+| Stop during a run | no process left |
+
+**Names in another case are closed too:** the CLI compares the patterns without regard to case.
+
+A denial by a rule does not produce a `system:permission_denied` event: it is marked in `tool_result_meta` of the tool result (`refused_by`, `permission_decision`). The adapter reads both.
+
+A run through the whole worker (queue, database, the default model) completed a small edit, and a second one was cancelled 2.3 s after the request.
+
 ## Still open
 
 - Whether the project's `CLAUDE.md` reaches the agent in this configuration. The agent did not know its content in any run, and the control did not know it either, so the test proves nothing. DevPilot sends the project's instructions itself.
 - Writing through a symbolic link to an existing file outside was refused because the file had not been read, and reading it is denied. The rule for writing was seen only on a linked folder.
-- Names in another case, such as `SERVER.PEM`.
 - Other models, long runs and deliberate attacks through the content of project files.
