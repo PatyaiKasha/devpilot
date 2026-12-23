@@ -229,6 +229,8 @@ Tool registry state is `isEnabled: boolean`; this does not indicate a live integ
 
 `KnowledgeScope` is derived from `projectId`: `global` when null, `project` when it contains a project ID. Do not store both as independent mutable values.
 
+AI model capabilities and agent capabilities are string tags in v1. They are metadata, not proof of live support.
+
 ### Agent execution enums
 
 - **ExecutionStatus:** `queued`, `starting`, `running`, `completed`, `failed`, `cancelled`. The last three are final.
@@ -236,8 +238,6 @@ Tool registry state is `isEnabled: boolean`; this does not indicate a live integ
 - **ExecutionFailureCode:** see §7.8.
 - **ExecutionTool:** `read`, `search`, `edit`, `write`, `other`.
 - **FileChange:** `added`, `modified`, `deleted`.
-
-AI model capabilities and agent capabilities are string tags in v1. They are metadata, not proof of live support.
 
 ## 7. Resource DTOs
 
