@@ -30,7 +30,7 @@ const db = createDbClient(); // uses DATABASE_URL
 
 | Path | Contents |
 |---|---|
-| `prisma/schema.prisma` | Datasource, generator, the conventions every model follows, and the models: `Project` (S1, issue #19), `Task` (S2, issue #24), `AiTool`, `AiProvider`, `AiModel` (S4, issue #33), `KnowledgeDocument` (S5, issue #40), `AgentProfile`, `AgentProfileProject`, `AgentProfileKnowledgeDocument` (S6, issue #45). |
+| `prisma/schema.prisma` | Datasource, generator, the conventions every model follows, and the models: `Project` (S1, issue #19), `Task` (S2, issue #24), `AiTool`, `AiProvider`, `AiModel` (S4, issue #33), `KnowledgeDocument` (S5, issue #40), `AgentProfile`, `AgentProfileProject`, `AgentProfileKnowledgeDocument` (S6, issue #45), `AgentExecution`, `ExecutionEvent` (post-MVP, issue #164). |
 | `prisma/migrations/` | Committed migrations. CHECK constraints are hand-written at the end of the generated SQL. |
 | `prisma.config.js` | Prisma CLI config: schema and migrations paths, seed command, `DIRECT_URL` → `DATABASE_URL`. Loads the root `.env` if present. |
 | `src/client.js` | `createDbClient({ connectionString?, log? })` |
@@ -73,6 +73,7 @@ installation (`devpilot_production`, see `docs/05-LOCAL_INSTALLATION.md`).
 - `tasks.due_date` is a `DATE` (`@db.Date`): Prisma reads and writes it as UTC midnight, so convert with `YYYY-MM-DD` + `T00:00:00.000Z`, never through local time.
 - Tests that seed or delete the sample records (fixed IDs) live in `test/seed-database.test.js` only: test files run in parallel, and tasks and knowledge documents reference projects (models reference providers, agent profiles reference tools, models, projects and documents) through RESTRICT foreign keys.
 - Search (S7, issue #50): one GIN index per search type on a weighted `to_tsvector('simple', …)` expression (title field `A`, other fields `B`, knowledge `content` `C`), created by hand-written SQL in the `add_search_indexes` migration. Prisma does not manage expression indexes, so they cause no drift. PostgreSQL uses one only when the query repeats its expression exactly: build the match from `SEARCH_INDEXES[type].vector` (and add its `predicate`: archived projects, tasks and documents are not indexed). `simple` means whole-word or prefix (`:*`) matching without stemming, in any language. Agent profile `instructions` are not indexed. Changing an expression needs a new migration that drops and recreates the index; `test/search-indexes.test.js` checks the migration and the plans.
+- `agent_executions` (contract §21, ADR-005) is both the record of a run and the queue. CHECK constraints tie the status to `failure_*`, `started_at`, `finished_at` and `cancel_requested_at`, so a status change must write them in the same statement. One active execution per owner: a partial unique index on "started and not finished", which equals `starting` or `running`. Write the condition of a partial index as a Prisma object, not `raw("status IN (…)")`: PostgreSQL stores that text differently, and `migrate dev` then reports drift every time. `input_snapshot` can hold private instructions and is never returned by the API. No executions are seeded.
 - Test resets refuse any database whose name does not end in `_test`.
 
 ## Tests

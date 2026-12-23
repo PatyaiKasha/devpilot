@@ -15,7 +15,8 @@
 generator client {
   provider        = "prisma-client-js"
   output          = "../generated/client"
-  // The partial unique index on ai_models (at most one preferred model).
+  // The partial unique indexes: at most one preferred model (ai_models) and
+  // one active execution (agent_executions) per owner.
   previewFeatures = ["partialIndexes"]
 }
 
@@ -28,6 +29,8 @@ datasource db {
 // CHECK constraints in the migration SQL:
 // - status IN ('active', 'archived') (PROJECT_STATUSES);
 // - (status = 'archived') = (archived_at IS NOT NULL).
+// `localPath` is the folder on this computer where an agent execution works
+// (contract §21); the server checks it, the column does not.
 model Project {
   id                 String                @id @default(uuid()) @db.Uuid
   ownerId            String                @map("owner_id") @db.Uuid
@@ -36,6 +39,7 @@ model Project {
   status             String                @default("active") @db.VarChar(16)
   techStack          String[]              @default([]) @map("tech_stack")
   repositoryUrl      String?               @map("repository_url")
+  localPath          String?               @map("local_path")
   instructions       String?
   createdAt          DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt          DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -43,6 +47,7 @@ model Project {
   tasks              Task[]
   knowledgeDocuments KnowledgeDocument[]
   agentProfiles      AgentProfileProject[]
+  executions         AgentExecution[]
 
   @@index([ownerId, status, updatedAt])
   @@map("projects")
@@ -57,20 +62,21 @@ model Project {
 // - status IN TASK_STATUSES, priority IN TASK_PRIORITIES;
 // - labels IS NOT NULL.
 model Task {
-  id          String    @id @default(uuid()) @db.Uuid
-  ownerId     String    @map("owner_id") @db.Uuid
-  projectId   String?   @map("project_id") @db.Uuid
-  project     Project?  @relation(fields: [projectId], references: [id], onDelete: Restrict)
-  title       String    @db.VarChar(200)
+  id          String           @id @default(uuid()) @db.Uuid
+  ownerId     String           @map("owner_id") @db.Uuid
+  projectId   String?          @map("project_id") @db.Uuid
+  project     Project?         @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  title       String           @db.VarChar(200)
   description String?
-  status      String    @default("todo") @db.VarChar(16)
-  priority    String    @default("medium") @db.VarChar(16)
-  dueDate     DateTime? @map("due_date") @db.Date
-  labels      String[]  @default([])
+  status      String           @default("todo") @db.VarChar(16)
+  priority    String           @default("medium") @db.VarChar(16)
+  dueDate     DateTime?        @map("due_date") @db.Date
+  labels      String[]         @default([])
   position    Float
-  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
-  archivedAt  DateTime? @map("archived_at") @db.Timestamptz(3)
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  archivedAt  DateTime?        @map("archived_at") @db.Timestamptz(3)
+  executions  AgentExecution[]
 
   // Lists: owner scope, archived excluded, default sort `updatedAt desc` (G-03, G-06).
   @@index([ownerId, archivedAt, updatedAt])
@@ -212,6 +218,7 @@ model AgentProfile {
   updatedAt          DateTime                        @updatedAt @map("updated_at") @db.Timestamptz(3)
   projects           AgentProfileProject[]
   knowledgeDocuments AgentProfileKnowledgeDocument[]
+  executions         AgentExecution[]
 
   // Lists: owner scope, `isEnabled` / `role` filters, default sort `updatedAt desc` (G-03).
   @@index([ownerId, updatedAt])
@@ -248,4 +255,82 @@ model AgentProfileKnowledgeDocument {
   @@id([agentProfileId, knowledgeDocumentId])
   @@index([knowledgeDocumentId])
   @@map("agent_profile_knowledge_documents")
+}
+
+// Agent executions (architecture §8.1, contract §21, ADR-005): one run of an
+// agent profile on a project, and the queue of the worker (oldest `queued`
+// row first). `agentProfileName` and `projectName` are copies made at
+// creation. `inputSnapshot` is what the agent received; the API never returns
+// it. `changedFiles` is an array of `{ path, change }`. `baseCommit` is the
+// commit the run started from. Lengths are validated by @devpilot/contracts.
+// CHECK constraints in the migration SQL:
+// - status IN EXECUTION_STATUSES, adapter IN EXECUTION_ADAPTERS,
+//   failure_code IN EXECUTION_FAILURE_CODES;
+// - the lifecycle rules of contract §21 (failure, retry_at, started_at,
+//   finished_at and cancel_requested_at against the status);
+// - timeout_seconds within EXECUTION_LIMITS;
+// - input_snapshot is a JSON object and changed_files a JSON array.
+model AgentExecution {
+  id                String           @id @default(uuid()) @db.Uuid
+  ownerId           String           @map("owner_id") @db.Uuid
+  agentProfileId    String           @map("agent_profile_id") @db.Uuid
+  agentProfile      AgentProfile     @relation(fields: [agentProfileId], references: [id], onDelete: Restrict)
+  agentProfileName  String           @map("agent_profile_name") @db.VarChar(100)
+  projectId         String           @map("project_id") @db.Uuid
+  project           Project          @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  projectName       String           @map("project_name") @db.VarChar(100)
+  taskId            String?          @map("task_id") @db.Uuid
+  task              Task?            @relation(fields: [taskId], references: [id], onDelete: Restrict)
+  adapter           String           @default("claude_code") @db.VarChar(32)
+  model             String?
+  status            String           @default("queued") @db.VarChar(16)
+  prompt            String
+  timeoutSeconds    Int              @default(900) @map("timeout_seconds")
+  inputSnapshot     Json             @map("input_snapshot")
+  baseCommit        String?          @map("base_commit") @db.VarChar(64)
+  result            String?
+  changedFiles      Json             @default("[]") @map("changed_files")
+  diff              String           @default("")
+  diffTruncated     Boolean          @default(false) @map("diff_truncated")
+  failureCode       String?          @map("failure_code") @db.VarChar(32)
+  failureMessage    String?          @map("failure_message") @db.VarChar(500)
+  retryAt           DateTime?        @map("retry_at") @db.Timestamptz(3)
+  cancelRequestedAt DateTime?        @map("cancel_requested_at") @db.Timestamptz(3)
+  startedAt         DateTime?        @map("started_at") @db.Timestamptz(3)
+  finishedAt        DateTime?        @map("finished_at") @db.Timestamptz(3)
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  events            ExecutionEvent[]
+
+  // ADR-005: one execution runs at a time. By the lifecycle constraints,
+  // "started and not finished" is exactly the status `starting` or `running`.
+  @@unique([ownerId], map: "agent_executions_one_active_per_owner_key", where: { startedAt: { not: null }, finishedAt: null })
+  // Lists: owner scope, default sort `createdAt desc`.
+  @@index([ownerId, createdAt])
+  // The queue: the oldest `queued` row.
+  @@index([status, createdAt])
+  // The foreign keys: RESTRICT checks and the list filters.
+  @@index([agentProfileId])
+  @@index([projectId])
+  @@index([taskId])
+  @@map("agent_executions")
+}
+
+// Events of an execution (architecture §8.1, contract §21), read in
+// `sequence` order. `payload` holds the fields of the event type; never file
+// contents, raw CLI output or the model's thinking. Rows go with their
+// execution (CASCADE).
+// CHECK constraints in the migration SQL:
+// - event_type IN EXECUTION_EVENT_TYPES, sequence >= 1;
+// - payload is a JSON object.
+model ExecutionEvent {
+  executionId String         @map("execution_id") @db.Uuid
+  execution   AgentExecution @relation(fields: [executionId], references: [id], onDelete: Cascade)
+  sequence    Int
+  eventType   String         @map("event_type") @db.VarChar(32)
+  payload     Json
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@id([executionId, sequence])
+  @@map("execution_events")
 }
