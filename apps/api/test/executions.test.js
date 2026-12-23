@@ -1,0 +1,443 @@
+// Agent Executions endpoints (contract §7.8, §8.10, ADR-005) against the
+// `_test` database, through the real app with an injected actor. There is no
+// worker: the tests write the states a worker would leave.
+import {
+  errorResponseSchema,
+  executionDiffResponseSchema,
+  executionEventsResponseSchema,
+  executionListResponseSchema,
+  executionResponseSchema,
+} from '@devpilot/contracts';
+import { createDbClient } from '@devpilot/database';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { createActor } from '../src/auth/actor.js';
+
+import { createTestApp, TEST_DATABASE_URL } from './helpers.js';
+
+// This file's own actors: no other test file sees their rows.
+const OWNER = 'e8ec0000-0000-4000-8000-000000000001';
+const OTHER_OWNER = 'e8ec0000-0000-4000-8000-000000000002';
+const UNKNOWN_ID = 'e8ec0000-0000-4000-8000-0000000000ff';
+const NOW = new Date('2026-12-23T10:00:00.000Z');
+const BAD_IDS = [UNKNOWN_ID, 'not-a-uuid'];
+
+const STATES = {
+  queued: {},
+  starting: { status: 'starting', startedAt: NOW },
+  running: { status: 'running', startedAt: NOW },
+  completed: { status: 'completed', startedAt: NOW, finishedAt: NOW },
+  failed: { status: 'failed', startedAt: NOW, finishedAt: NOW, failureCode: 'timed_out', failureMessage: 'Too long.' },
+  cancelled: { status: 'cancelled', cancelRequestedAt: NOW, finishedAt: NOW },
+};
+
+describe.skipIf(!TEST_DATABASE_URL)('Agent Executions API', () => {
+  const db = TEST_DATABASE_URL ? createDbClient({ connectionString: TEST_DATABASE_URL }) : undefined;
+  let app;
+  let profile;
+  let project;
+
+  const cleanUp = async () => {
+    const owners = { ownerId: { in: [OWNER, OTHER_OWNER] } };
+    await db.agentExecution.deleteMany({ where: owners });
+    await db.agentProfile.deleteMany({ where: owners });
+    await db.knowledgeDocument.deleteMany({ where: owners });
+    await db.task.deleteMany({ where: owners });
+    await db.project.deleteMany({ where: owners });
+  };
+
+  const createProfile = (data = {}) =>
+    db.agentProfile.create({
+      data: { ownerId: OWNER, name: 'Reviewer', role: 'reviewer', instructions: 'Review.', capabilities: ['docs'], ...data },
+    });
+  const createProject = (data = {}) =>
+    db.project.create({
+      data: { ownerId: OWNER, name: 'App', instructions: 'Use ESM.', localPath: '/srv/projects/app', ...data },
+    });
+  const createTask = (data = {}) => db.task.create({ data: { ownerId: OWNER, title: 'Typos', position: 1000, ...data } });
+
+  /** A stored execution, in a state only a worker could produce when needed. */
+  const store = (data = {}) =>
+    db.agentExecution.create({
+      data: {
+        ownerId: OWNER,
+        agentProfileId: profile.id,
+        agentProfileName: profile.name,
+        projectId: project.id,
+        projectName: project.name,
+        prompt: 'Fix the typos.',
+        inputSnapshot: { version: 1, secret: 'private instructions' },
+        ...data,
+      },
+    });
+  const addEvents = (executionId, ...events) =>
+    db.executionEvent.createMany({
+      data: events.map(([sequence, eventType, payload]) => ({ executionId, sequence, eventType, payload, createdAt: NOW })),
+    });
+
+  beforeEach(async () => {
+    await cleanUp();
+    app = await createTestApp({ authAdapter: { authenticate: async () => createActor(OWNER) } });
+    profile = await createProfile();
+    project = await createProject();
+  });
+  afterEach(() => app?.close());
+  afterAll(async () => {
+    if (db) await cleanUp();
+    await db?.$disconnect();
+  });
+
+  const call = (method, url, payload) =>
+    app.inject({ method, url: `/api/v1/executions${url}`, ...(payload === undefined ? {} : { payload }) });
+
+  /** Asserts the status and the contract schema of the body, and returns the body. */
+  function expectResponse(response, statusCode, schema) {
+    expect(response.statusCode, response.body).toBe(statusCode);
+    const body = response.json();
+    expect(schema.safeParse(body).success, response.body).toBe(true);
+    return body;
+  }
+  function expectError(response, statusCode, code) {
+    const { error } = expectResponse(response, statusCode, errorResponseSchema);
+    expect(error.code).toBe(code);
+    return error;
+  }
+
+  const input = (overrides = {}) => ({
+    agentProfileId: profile.id,
+    projectId: project.id,
+    prompt: '  Fix the typos.  ',
+    ...overrides,
+  });
+  const count = () => db.agentExecution.count({ where: { ownerId: OWNER } });
+
+  describe('POST /executions', () => {
+    it('queues an execution with defaults and copies of the names', async () => {
+      const { data } = expectResponse(await call('POST', '', input()), 201, executionResponseSchema);
+      expect(data).toEqual({
+        id: expect.any(String),
+        agentProfileId: profile.id,
+        agentProfileName: 'Reviewer',
+        projectId: project.id,
+        projectName: 'App',
+        taskId: null,
+        adapter: 'claude_code',
+        model: null,
+        status: 'queued',
+        prompt: 'Fix the typos.',
+        timeoutSeconds: 900,
+        result: null,
+        changedFiles: [],
+        failure: null,
+        cancelRequestedAt: null,
+        startedAt: null,
+        finishedAt: null,
+        createdAt: expect.any(String),
+        updatedAt: expect.any(String),
+      });
+      expect((await db.agentExecution.findUnique({ where: { id: data.id } })).ownerId).toBe(OWNER);
+    });
+
+    it('stores what the agent will receive; later edits do not change it', async () => {
+      const document = (data) =>
+        db.knowledgeDocument.create({ data: { ownerId: OWNER, title: 'Rules', category: 'coding_rules', content: 'Be brief.', ...data } });
+      const [linked, archived] = [await document(), await document({ title: 'Old', archivedAt: NOW })];
+      await document({ title: 'Not linked' });
+      await db.agentProfileKnowledgeDocument.createMany({
+        data: [linked, archived].map(({ id }) => ({ agentProfileId: profile.id, knowledgeDocumentId: id })),
+      });
+      const task = await createTask({ projectId: project.id, description: 'In the README.' });
+
+      const response = await call('POST', '', input({ taskId: task.id, timeoutSeconds: 60 }));
+      const { data } = expectResponse(response, 201, executionResponseSchema);
+      expect(data).toMatchObject({ taskId: task.id, timeoutSeconds: 60 });
+
+      await db.agentProfile.update({ where: { id: profile.id }, data: { name: 'Renamed', instructions: 'Changed.' } });
+      const stored = await db.agentExecution.findUnique({ where: { id: data.id } });
+      expect(stored.inputSnapshot).toEqual({
+        version: 1,
+        profile: { name: 'Reviewer', role: 'reviewer', instructions: 'Review.', capabilities: ['docs'] },
+        project: { name: 'App', instructions: 'Use ESM.', localPath: '/srv/projects/app' },
+        knowledgeDocuments: [{ id: linked.id, title: 'Rules', category: 'coding_rules', content: 'Be brief.' }],
+        task: { title: 'Typos', description: 'In the README.' },
+      });
+      const read = expectResponse(await call('GET', `/${data.id}`), 200, executionResponseSchema).data;
+      expect(read.agentProfileName).toBe('Reviewer');
+    });
+
+    it('accepts a global task', async () => {
+      const task = await createTask();
+      const { data } = expectResponse(await call('POST', '', input({ taskId: task.id })), 201, executionResponseSchema);
+      expect(data.taskId).toBe(task.id);
+    });
+
+    it.each(BAD_IDS)('reports every unknown reference together (%s)', async (id) => {
+      const response = await call('POST', '', input({ agentProfileId: id, projectId: id, taskId: id }));
+      const { details } = expectError(response, 422, 'INVALID_REFERENCE');
+      expect(details.map(({ field, code }) => [field, code])).toEqual([
+        ['agentProfileId', 'not_found'],
+        ['projectId', 'not_found'],
+        ['taskId', 'not_found'],
+      ]);
+      expect(await count()).toBe(0);
+    });
+
+    it("treats another owner's records as unknown", async () => {
+      const response = await call(
+        'POST',
+        '',
+        input({
+          agentProfileId: (await createProfile({ ownerId: OTHER_OWNER })).id,
+          projectId: (await createProject({ ownerId: OTHER_OWNER })).id,
+          taskId: (await createTask({ ownerId: OTHER_OWNER })).id,
+        }),
+      );
+      const { details } = expectError(response, 422, 'INVALID_REFERENCE');
+      expect(details.map(({ code }) => code)).toEqual(['not_found', 'not_found', 'not_found']);
+    });
+
+    it('refuses an archived task and a task of another project', async () => {
+      const archived = await createTask({ projectId: project.id, archivedAt: NOW });
+      const foreign = await createTask({ projectId: (await createProject()).id });
+      for (const [task, code] of [[archived, 'archived'], [foreign, 'other_project']]) {
+        const { details } = expectError(await call('POST', '', input({ taskId: task.id })), 422, 'INVALID_REFERENCE');
+        expect(details).toEqual([{ field: 'taskId', code, message: expect.any(String) }]);
+      }
+    });
+
+    it('refuses a disabled profile, an archived project and a project without a folder', async () => {
+      const disabled = await createProfile({ isEnabled: false });
+      const archived = await createProject({ status: 'archived', archivedAt: NOW });
+      const noFolder = await createProject({ localPath: null });
+      expectError(await call('POST', '', input({ agentProfileId: disabled.id })), 422, 'AGENT_PROFILE_DISABLED');
+      expectError(await call('POST', '', input({ projectId: archived.id })), 422, 'PROJECT_ARCHIVED');
+      expectError(await call('POST', '', input({ projectId: noFolder.id })), 422, 'PROJECT_PATH_REQUIRED');
+      expect(await count()).toBe(0);
+    });
+
+    it('waits for an edit in progress, and applies its result', async () => {
+      const task = await createTask();
+      const edits = [
+        ['AGENT_PROFILE_DISABLED', (tx) => tx.agentProfile.update({ where: { id: profile.id }, data: { isEnabled: false } })],
+        ['PROJECT_ARCHIVED', (tx) => tx.project.update({ where: { id: project.id }, data: { status: 'archived', archivedAt: NOW } })],
+        ['INVALID_REFERENCE', (tx) => tx.task.update({ where: { id: task.id }, data: { archivedAt: NOW } })],
+      ];
+      for (const [code, edit] of edits) {
+        let pending;
+        await db.$transaction(async (tx) => {
+          await edit(tx);
+          pending = call('POST', '', input({ taskId: task.id }));
+          // Long enough for the request to reach the lock before the edit is committed.
+          await new Promise((resolve) => setTimeout(resolve, 300));
+        });
+        expectError(await pending, 422, code);
+        await db.agentProfile.update({ where: { id: profile.id }, data: { isEnabled: true } });
+        await db.project.update({ where: { id: project.id }, data: { status: 'active', archivedAt: null } });
+      }
+    });
+
+    it('validates the body', async () => {
+      for (const bad of [{ prompt: '   ' }, { timeoutSeconds: 59 }, { status: 'running' }, { localPath: '/etc' }]) {
+        expectError(await call('POST', '', input(bad)), 400, 'VALIDATION_ERROR');
+      }
+    });
+  });
+
+  describe('GET /executions', () => {
+    const list = async (query = '') => expectResponse(await call('GET', query), 200, executionListResponseSchema);
+    const ids = ({ data }) => data.map(({ id }) => id);
+
+    it('returns the newest first, without long fields, in pages', async () => {
+      const day = (n) => new Date(Date.UTC(2026, 11, n));
+      const [first, second, third] = [
+        await store({ createdAt: day(1) }),
+        await store({ createdAt: day(2), ...STATES.failed }),
+        await store({ createdAt: day(3) }),
+      ];
+      await store({ ownerId: OTHER_OWNER });
+
+      const all = await list();
+      expect(ids(all)).toEqual([third.id, second.id, first.id]);
+      expect(all.data[1].failure).toEqual({ code: 'timed_out', message: 'Too long.', retryAt: null });
+      expect(all.data[0]).not.toHaveProperty('prompt');
+      const page = await list('?page=2&pageSize=2&sortOrder=asc');
+      expect(ids(page)).toEqual([third.id]);
+      expect(page.meta).toEqual({ page: 2, pageSize: 2, totalItems: 3, totalPages: 2 });
+    });
+
+    it('filters by project, profile, task and status', async () => {
+      const task = await createTask();
+      const target = await store({
+        projectId: (await createProject()).id,
+        agentProfileId: (await createProfile()).id,
+        taskId: task.id,
+        ...STATES.completed,
+      });
+      await store();
+      for (const query of [
+        `projectId=${target.projectId}`,
+        `agentProfileId=${target.agentProfileId}`,
+        `taskId=${task.id}`,
+        'status=completed',
+      ]) {
+        expect(ids(await list(`?${query}`)), query).toEqual([target.id]);
+      }
+      expect(ids(await list(`?taskId=${task.id}&status=queued`))).toEqual([]);
+    });
+
+    it.each(BAD_IDS)('answers unknown filter IDs (%s)', async (id) => {
+      await store();
+      expectError(await call('GET', `?projectId=${id}`), 404, 'PROJECT_NOT_FOUND');
+      for (const field of ['agentProfileId', 'taskId']) {
+        expect((await list(`?${field}=${id}`)).meta.totalItems).toBe(0);
+      }
+    });
+
+    it("answers 404 for another owner's project and 400 for a bad query", async () => {
+      const foreign = await createProject({ ownerId: OTHER_OWNER });
+      expectError(await call('GET', `?projectId=${foreign.id}`), 404, 'PROJECT_NOT_FOUND');
+      for (const query of ['?status=done', '?sortBy=status', '?q=x']) {
+        expectError(await call('GET', query), 400, 'VALIDATION_ERROR');
+      }
+    });
+  });
+
+  it('answers 404 on every path for unknown, malformed and foreign IDs', async () => {
+    const foreign = await store({ ownerId: OTHER_OWNER });
+    for (const id of [...BAD_IDS, foreign.id]) {
+      for (const [method, path] of [['GET', ''], ['GET', '/events'], ['GET', '/diff'], ['POST', '/cancel']]) {
+        expectError(await call(method, `/${id}${path}`), 404, 'RESOURCE_NOT_FOUND');
+      }
+    }
+    expect((await db.agentExecution.findUnique({ where: { id: foreign.id } })).status).toBe('queued');
+  });
+
+  it('returns a finished execution without the snapshot, folder, diff or owner', async () => {
+    const { id } = await store({
+      ...STATES.completed,
+      model: 'claude-example',
+      result: 'Done.',
+      changedFiles: [{ path: 'README.md', change: 'modified' }],
+      diff: 'the diff',
+      baseCommit: 'abc123',
+    });
+    const response = await call('GET', `/${id}`);
+    const { data } = expectResponse(response, 200, executionResponseSchema);
+    expect(data).toMatchObject({
+      status: 'completed',
+      model: 'claude-example',
+      result: 'Done.',
+      changedFiles: [{ path: 'README.md', change: 'modified' }],
+      finishedAt: NOW.toISOString(),
+    });
+    for (const hidden of ['private instructions', 'the diff', 'abc123', OWNER]) expect(response.body).not.toContain(hidden);
+  });
+
+  describe('GET /executions/:executionId/events', () => {
+    const poll = async (id, query = '') =>
+      expectResponse(await call('GET', `/${id}/events${query}`), 200, executionEventsResponseSchema).data;
+
+    it('returns every event type in order, and continues from nextAfter', async () => {
+      const { id } = await store(STATES.running);
+      await addEvents(
+        id,
+        [5, 'action_denied', { tool: 'read', path: null }],
+        [1, 'status_changed', { status: 'running' }],
+        [2, 'message', { text: 'Looking.', raw: 'not for clients' }],
+        [4, 'tool_used', { tool: 'edit', path: 'README.md', succeeded: true }],
+      );
+      const first = await poll(id, '?limit=2');
+      const createdAt = NOW.toISOString();
+      expect(first).toEqual({
+        status: 'running',
+        events: [
+          { sequence: 1, type: 'status_changed', createdAt, status: 'running' },
+          { sequence: 2, type: 'message', createdAt, text: 'Looking.' },
+        ],
+        nextAfter: 2,
+        hasMore: true,
+      });
+      expect(await poll(id, `?limit=2&after=${first.nextAfter}`)).toEqual({
+        status: 'running',
+        events: [
+          { sequence: 4, type: 'tool_used', createdAt, tool: 'edit', path: 'README.md', succeeded: true },
+          { sequence: 5, type: 'action_denied', createdAt, tool: 'read', path: null },
+        ],
+        nextAfter: 5,
+        hasMore: false,
+      });
+    });
+
+    it('keeps `after` when nothing is new, even above the column range', async () => {
+      const { id } = await store();
+      expect(await poll(id)).toEqual({ status: 'queued', events: [], nextAfter: 0, hasMore: false });
+      expect((await poll(id, '?after=9999999999')).nextAfter).toBe(9_999_999_999);
+    });
+
+    it('validates the query', async () => {
+      const { id } = await store();
+      for (const query of ['?after=-1', '?limit=0', '?limit=201']) {
+        expectError(await call('GET', `/${id}/events${query}`), 400, 'VALIDATION_ERROR');
+      }
+    });
+  });
+
+  it('returns the diff only once the execution has finished', async () => {
+    const diff = async (state) => {
+      const { id } = await store({ ...STATES[state], diff: '--- a', diffTruncated: true });
+      const response = await call('GET', `/${id}/diff`);
+      await db.agentExecution.delete({ where: { id } });
+      return expectResponse(response, 200, executionDiffResponseSchema).data;
+    };
+    expect(await diff('completed')).toEqual({ diff: '--- a', truncated: true });
+    expect(await diff('failed')).toEqual({ diff: '--- a', truncated: true });
+    expect(await diff('running')).toEqual({ diff: '', truncated: false });
+  });
+
+  describe('POST /executions/:executionId/cancel', () => {
+    const cancel = (id) => call('POST', `/${id}/cancel`);
+
+    it('cancels a queued execution at once and records an event', async () => {
+      const { id } = await store();
+      const { data } = expectResponse(await cancel(id), 200, executionResponseSchema);
+      expect(data).toMatchObject({ status: 'cancelled', startedAt: null, finishedAt: data.cancelRequestedAt });
+      const events = await db.executionEvent.findMany({ where: { executionId: id } });
+      expect(events).toMatchObject([{ sequence: 1, eventType: 'status_changed', payload: { status: 'cancelled' } }]);
+    });
+
+    it.each(['starting', 'running'])('only stores the request for a %s execution, once', async (state) => {
+      const { id } = await store(STATES[state]);
+      const { data } = expectResponse(await cancel(id), 200, executionResponseSchema);
+      expect(data).toMatchObject({ status: state, finishedAt: null, cancelRequestedAt: expect.any(String) });
+      expect(expectResponse(await cancel(id), 200, executionResponseSchema).data).toEqual(data);
+      expect(await db.executionEvent.count({ where: { executionId: id } })).toBe(0);
+    });
+
+    it.each(['completed', 'failed', 'cancelled'])('refuses a %s execution and leaves it as it is', async (state) => {
+      const stored = await store(STATES[state]);
+      expectError(await cancel(stored.id), 409, 'EXECUTION_FINISHED');
+      expect(await db.agentExecution.findUnique({ where: { id: stored.id } })).toEqual(stored);
+    });
+
+    it('waits for a worker that is taking the execution, then only stores the request', async () => {
+      const { id } = await store();
+      let pending;
+      await db.$transaction(async (tx) => {
+        await tx.agentExecution.update({ where: { id }, data: STATES.starting });
+        pending = cancel(id);
+        // Long enough for the cancel to reach the lock; without one it would finish first.
+        const winner = await Promise.race([pending, new Promise((resolve) => setTimeout(resolve, 300, 'waiting'))]);
+        expect(winner).toBe('waiting');
+      });
+      const { data } = expectResponse(await pending, 200, executionResponseSchema);
+      expect(data).toMatchObject({ status: 'starting', cancelRequestedAt: expect.any(String), finishedAt: null });
+    });
+
+    it('two cancels at the same time: one succeeds, one is refused', async () => {
+      const { id } = await store();
+      const responses = await Promise.all([cancel(id), cancel(id)]);
+      expect(responses.map(({ statusCode }) => statusCode).sort()).toEqual([200, 409]);
+      expect(await db.executionEvent.count({ where: { executionId: id } })).toBe(1);
+    });
+  });
+});

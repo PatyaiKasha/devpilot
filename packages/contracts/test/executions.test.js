@@ -1,4 +1,4 @@
-// Agent Executions (contract §21, ADR-005).
+// Agent Executions (contract §7.8, ADR-005).
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
@@ -29,7 +29,7 @@ const ok = (schema, value) => schema.safeParse(value).success;
 const without = (object, key) => Object.fromEntries(Object.entries(object).filter(([name]) => name !== key));
 const at = (minute) => `2026-12-23T10:${String(minute).padStart(2, '0')}:00.000Z`;
 
-/** The contract §21 example. */
+/** The contract §7.8 example. */
 const execution = {
   id: 'exe_01J',
   agentProfileId: 'agent_01J',
@@ -64,7 +64,7 @@ const byStatus = {
   cancelled: { status: 'cancelled', cancelRequestedAt: at(1) },
 };
 
-describe('execution enums (contract §21)', () => {
+describe('execution enums (contract §7.8)', () => {
   it('have the documented values and order', () => {
     expect(EXECUTION_STATUSES).toEqual(['queued', 'starting', 'running', 'completed', 'failed', 'cancelled']);
     expect(FINAL_EXECUTION_STATUSES).toEqual(['completed', 'failed', 'cancelled']);
@@ -83,7 +83,7 @@ describe('execution enums (contract §21)', () => {
   });
 });
 
-describe('executionSchema and executionSummarySchema (contract §21)', () => {
+describe('executionSchema and executionSummarySchema (contract §7.8)', () => {
   it('accept the contract example', () => {
     expect(executionSchema.parse(execution)).toEqual(execution);
     expect(executionSummarySchema.parse(summary)).toEqual(summary);
@@ -139,7 +139,7 @@ describe('executionSchema and executionSummarySchema (contract §21)', () => {
   });
 });
 
-describe('createExecutionInputSchema (contract §21)', () => {
+describe('createExecutionInputSchema (contract §7.8)', () => {
   const input = { agentProfileId: 'agent_1', projectId: 'prj_1', prompt: '  Fix the typos.  ' };
 
   it('trims the prompt and applies the defaults', () => {
@@ -196,7 +196,7 @@ describe('paths', () => {
   });
 });
 
-describe('list and events queries (contract §21)', () => {
+describe('list and events queries (contract §7.8)', () => {
   it('lists default to the newest first', () => {
     expect(listExecutionsQuerySchema.parse({})).toEqual({ page: 1, pageSize: 20, sortBy: 'createdAt', sortOrder: 'desc' });
   });
@@ -225,7 +225,7 @@ describe('list and events queries (contract §21)', () => {
   });
 });
 
-describe('execution events (contract §21)', () => {
+describe('execution events (contract §7.8)', () => {
   const event = (sequence, rest) => ({ sequence, createdAt: at(1), ...rest });
   const events = [
     event(1, { type: 'status_changed', status: 'running' }),

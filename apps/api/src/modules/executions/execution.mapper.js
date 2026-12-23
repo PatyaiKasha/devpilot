@@ -1,0 +1,78 @@
+const toIso = (date) => (date ? date.toISOString() : null);
+
+/**
+ * Persistence record → list item (contract §7.8). Field by field, so the
+ * owner, the input snapshot and the base commit never reach a client.
+ */
+export function toExecutionSummaryDto(record) {
+  return {
+    id: record.id,
+    agentProfileId: record.agentProfileId,
+    agentProfileName: record.agentProfileName,
+    projectId: record.projectId,
+    projectName: record.projectName,
+    taskId: record.taskId,
+    adapter: record.adapter,
+    model: record.model,
+    status: record.status,
+    failure:
+      record.failureCode === null
+        ? null
+        : { code: record.failureCode, message: record.failureMessage, retryAt: toIso(record.retryAt) },
+    cancelRequestedAt: toIso(record.cancelRequestedAt),
+    startedAt: toIso(record.startedAt),
+    finishedAt: toIso(record.finishedAt),
+    createdAt: record.createdAt.toISOString(),
+    updatedAt: record.updatedAt.toISOString(),
+  };
+}
+
+/** Persistence record → Execution DTO (contract §7.8). */
+export function toExecutionDto(record) {
+  return {
+    ...toExecutionSummaryDto(record),
+    prompt: record.prompt,
+    timeoutSeconds: record.timeoutSeconds,
+    result: record.result,
+    changedFiles: record.changedFiles.map(({ path, change }) => ({ path, change })),
+  };
+}
+
+/** The payload fields each event type returns; anything else stored is left out. */
+const EVENT_FIELDS = Object.freeze({
+  status_changed: ['status'],
+  message: ['text'],
+  tool_used: ['tool', 'path', 'succeeded'],
+  action_denied: ['tool', 'path'],
+});
+
+/** Persistence record → execution event (contract §7.8). */
+export function toExecutionEventDto({ sequence, eventType, payload, createdAt }) {
+  return {
+    sequence,
+    type: eventType,
+    createdAt: createdAt.toISOString(),
+    ...Object.fromEntries(EVENT_FIELDS[eventType].map((field) => [field, payload[field]])),
+  };
+}
+
+/**
+ * What the agent will receive, copied when the execution is created
+ * (ADR-005, decision 8): later edits of the records do not change a waiting
+ * run. The prompt has a column of its own. Never returned by the API.
+ * `version` lets the worker recognize the shape of older rows.
+ */
+export function toInputSnapshot({ profile, project, documents, task }) {
+  return {
+    version: 1,
+    profile: {
+      name: profile.name,
+      role: profile.role,
+      instructions: profile.instructions,
+      capabilities: [...profile.capabilities],
+    },
+    project: { name: project.name, instructions: project.instructions, localPath: project.localPath },
+    knowledgeDocuments: documents.map(({ id, title, category, content }) => ({ id, title, category, content })),
+    task: task && { title: task.title, description: task.description },
+  };
+}

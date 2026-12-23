@@ -1,0 +1,149 @@
+import {
+  buildPaginationMeta,
+  createExecutionInputSchema,
+  errorResponseSchema,
+  executionDiffResponseSchema,
+  executionEventsResponseSchema,
+  executionIdParamsSchema,
+  executionListResponseSchema,
+  executionResponseSchema,
+  listExecutionEventsQuerySchema,
+  listExecutionsQuerySchema,
+} from '@devpilot/contracts';
+
+import { getActor } from '../../plugins/auth-plugin.js';
+
+import { createExecutionRepository } from './execution.repository.js';
+import { createExecutionService } from './execution.service.js';
+
+const TAGS = ['Agent Executions'];
+
+/** Error responses a route can send, documented and checked like successes. */
+function errors(...statuses) {
+  return Object.fromEntries([401, 500, ...statuses].map((status) => [status, errorResponseSchema]));
+}
+
+const QUEUE_NOTE =
+  'The API only keeps the queue. This version of DevPilot has no worker yet, so a queued execution stays `queued` ' +
+  'until it is cancelled.';
+
+/**
+ * The six Agent Executions endpoints (contract §8.10, ADR-005). No edit or
+ * delete in this version.
+ *
+ * @param {import('fastify').FastifyInstance} app
+ * @param {{ service?: ReturnType<typeof createExecutionService> }} [options]
+ */
+export default async function executionRoutes(app, { service } = {}) {
+  const executions = service ?? createExecutionService({ repository: createExecutionRepository(app.db) });
+
+  app.get(
+    '/executions',
+    {
+      schema: {
+        tags: TAGS,
+        summary: 'List agent executions',
+        description:
+          'Newest first by default, without `prompt`, `timeoutSeconds`, `result` and `changedFiles`. Filters combine ' +
+          'with AND. An unknown `projectId` returns `404 PROJECT_NOT_FOUND`; an unknown profile or task matches nothing.',
+        querystring: listExecutionsQuerySchema,
+        response: { 200: executionListResponseSchema, ...errors(400, 404) },
+      },
+    },
+    async (request) => {
+      const { query } = request;
+      const { items, totalItems } = await executions.listExecutions(getActor(request), query);
+      return { data: items, meta: buildPaginationMeta({ page: query.page, pageSize: query.pageSize, totalItems }) };
+    },
+  );
+
+  app.post(
+    '/executions',
+    {
+      schema: {
+        tags: TAGS,
+        summary: 'Queue an agent execution',
+        description:
+          'Stores the request with a copy of what the agent will receive. Unknown references, an archived task and a ' +
+          'task of another project return `422 INVALID_REFERENCE`, with one `details[]` entry each. A disabled profile ' +
+          'returns `422 AGENT_PROFILE_DISABLED`, an archived project `422 PROJECT_ARCHIVED`, a project without ' +
+          `\`localPath\` \`422 PROJECT_PATH_REQUIRED\`. ${QUEUE_NOTE}`,
+        body: createExecutionInputSchema,
+        response: { 201: executionResponseSchema, ...errors(400, 422) },
+      },
+    },
+    async (request, reply) => {
+      const execution = await executions.createExecution(getActor(request), request.body);
+      return reply.code(201).send({ data: execution });
+    },
+  );
+
+  app.get(
+    '/executions/:executionId',
+    {
+      schema: {
+        tags: TAGS,
+        summary: 'Get an agent execution',
+        description: 'Reading a failed execution succeeds: `failure` says what went wrong in the run.',
+        params: executionIdParamsSchema,
+        response: { 200: executionResponseSchema, ...errors(400, 404) },
+      },
+    },
+    async (request) => ({
+      data: await executions.getExecutionById(getActor(request), request.params.executionId),
+    }),
+  );
+
+  app.get(
+    '/executions/:executionId/events',
+    {
+      schema: {
+        tags: TAGS,
+        summary: 'Poll the events of an agent execution',
+        description:
+          'Events with a `sequence` above `after`, in ascending order. Send `nextAfter` as the next `after`; ask again ' +
+          'at once while `hasMore` is true, and stop when the status is final and `hasMore` is false.',
+        params: executionIdParamsSchema,
+        querystring: listExecutionEventsQuerySchema,
+        response: { 200: executionEventsResponseSchema, ...errors(400, 404) },
+      },
+    },
+    async (request) => ({
+      data: await executions.listExecutionEvents(getActor(request), request.params.executionId, request.query),
+    }),
+  );
+
+  app.get(
+    '/executions/:executionId/diff',
+    {
+      schema: {
+        tags: TAGS,
+        summary: 'Get the changes made by an agent execution',
+        description: 'A unified diff against the commit the run started from; empty while the execution is not finished.',
+        params: executionIdParamsSchema,
+        response: { 200: executionDiffResponseSchema, ...errors(400, 404) },
+      },
+    },
+    async (request) => ({
+      data: await executions.getExecutionDiff(getActor(request), request.params.executionId),
+    }),
+  );
+
+  app.post(
+    '/executions/:executionId/cancel',
+    {
+      schema: {
+        tags: TAGS,
+        summary: 'Cancel an agent execution',
+        description:
+          'A queued execution is cancelled at once. A started one gets `cancelRequestedAt`, and its status changes when ' +
+          'the process has stopped; repeating the request changes nothing. A finished one returns `409 EXECUTION_FINISHED`.',
+        params: executionIdParamsSchema,
+        response: { 200: executionResponseSchema, ...errors(400, 404, 409) },
+      },
+    },
+    async (request) => ({
+      data: await executions.cancelExecution(getActor(request), request.params.executionId),
+    }),
+  );
+}

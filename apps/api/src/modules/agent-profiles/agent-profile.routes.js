@@ -23,8 +23,8 @@ function errors(...statuses) {
 }
 
 const CONFIGURATION_NOTE =
-  'An agent profile is saved configuration: `isEnabled` means selectable, never a run or execution state, ' +
-  'and no endpoint starts an agent. `projectIds` and `knowledgeDocumentIds` are returned in ascending ID order.';
+  'An agent profile is saved configuration: `isEnabled` means selectable, never a run or execution state. ' +
+  'Runs are separate records (`/executions`). `projectIds` and `knowledgeDocumentIds` are returned in ascending ID order.';
 
 const REFERENCES_NOTE =
   'Every referenced tool, model, project and document must exist and be the actor\'s; a project or document ' +
