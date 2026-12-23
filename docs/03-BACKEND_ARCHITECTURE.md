@@ -197,7 +197,9 @@ Repositories
 PostgreSQL
 ```
 
-**Post-MVP with background execution:**
+**Post-MVP with background execution** (original sketch; ADR-005 uses a
+PostgreSQL table instead of Redis + BullMQ, polling instead of SSE, and
+the vendor's local CLI):
 
 ``` text
 Browser
@@ -315,22 +317,22 @@ Use singular domain names consistently. A module owns its routes,
 request schemas, application logic, persistence adapter, and
 module-specific errors.
 
-### 4.2 Worker structure --- when introduced
+### 4.2 Worker structure (post-MVP, issue #176)
 
 ``` text
 apps/worker/
 ├── src/
-│   ├── worker.js
-│   ├── config/
-│   ├── queues/
-│   ├── processors/
-│   ├── handlers/
-│   └── observability/
-└── package.json
+│   ├── worker.js        # Process entry point and graceful shutdown
+│   ├── run-worker.js    # The loop: lock, recovery, one execution at a time
+│   ├── config.js        # Validated environment configuration
+│   ├── execution/       # Queue, lifecycle of one execution, worker lock
+│   ├── agent/           # Claude Code adapter: flags, checks, events, prompt
+│   └── system/          # Git, processes, child environment, logging
+└── test/                # With a fake CLI: no subscription needed
 ```
 
-Do not create a worker process in the MVP unless a real asynchronous job
-exists.
+It reuses the project folder rules and the local owner of the API through
+`@devpilot/api/shared`.
 
 ## 5. Layering and dependency rules
 
@@ -1500,11 +1502,10 @@ Verify:
 -   unknown routes;
 -   rate limiting where configured.
 
-### 16.4 Future worker tests
+### 16.4 Worker tests
 
-When workers are introduced, test retries, duplicate delivery,
-idempotency, timeout, cancellation, graceful shutdown, and recovery
-after process restart.
+The worker tests cover two workers at once, timeout, cancellation,
+graceful shutdown, and recovery after a crash. There are no automatic retries (ADR-005).
 
 ### 16.5 Minimum acceptance journeys
 
@@ -1692,13 +1693,15 @@ Decided in ADR-005 (D-016): files only, no commands; a PostgreSQL queue
 instead of Redis + BullMQ; polling instead of SSE; no approval questions
 in the first version.
 
--   [ ] Add the PostgreSQL queue: one execution at a time.
--   [ ] Add Worker runtime and graceful shutdown.
--   [ ] Add execution and event persistence.
--   [ ] Implement one agent CLI adapter: Claude Code (ADR-004).
--   [ ] Implement one narrowly scoped agent execution.
--   [ ] Add cancellation and time limits.
--   [ ] Add progress through stored events and polling.
+-   [x] Add the PostgreSQL queue: one execution at a time.
+-   [x] Add Worker runtime and graceful shutdown.
+-   [x] Add execution and event persistence.
+-   [x] Implement one agent CLI adapter: Claude Code (ADR-004).
+-   [x] Implement one narrowly scoped agent execution.
+-   [x] Add cancellation and time limits.
+-   [x] Add progress through stored events and polling (API and worker; no
+    screens yet).
+-   [ ] Pass the security review of ADR-005 before use on real projects.
 -   [ ] Add operational metrics and audit events.
 
 ### Phase 8 --- Workflow engine

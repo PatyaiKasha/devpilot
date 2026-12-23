@@ -69,6 +69,7 @@ describe('execution enums (contract §7.8)', () => {
     expect(EXECUTION_STATUSES).toEqual(['queued', 'starting', 'running', 'completed', 'failed', 'cancelled']);
     expect(FINAL_EXECUTION_STATUSES).toEqual(['completed', 'failed', 'cancelled']);
     expect(EXECUTION_FAILURE_CODES).toEqual([
+      'queue_expired',
       'cli_unavailable', 'not_signed_in', 'vendor_key_in_use', 'plan_limit_reached', 'project_path_unavailable',
       'working_tree_not_clean', 'timed_out', 'worker_stopped', 'agent_failed',
     ]);

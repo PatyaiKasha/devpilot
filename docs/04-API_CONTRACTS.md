@@ -1,6 +1,6 @@
 # DevPilot — API Contracts
 
-**Version:** 1.3.0  
+**Version:** 1.4.0  
 **Status:** Proposed MVP contract baseline (authoritative)  
 **Date:** 23 December 2026  
 **Related documents:** `BACKEND_ARCHITECTURE.md`, `MVP_IMPLEMENTATION_PLAN.md`
@@ -31,7 +31,7 @@ Any contract change must update this document, shared schemas, backend implement
 - Knowledge: global and project-scoped Markdown documents.
 - Overview: read-only dashboard aggregation.
 - Search: search supported persisted records.
-- Agent Executions (after the MVP, ADR-005): queue, read and cancel runs. The worker that runs them is not implemented yet.
+- Agent Executions (after the MVP, ADR-005): queue, read and cancel runs. A separate worker process runs them.
 
 ### Explicitly excluded
 
@@ -458,6 +458,7 @@ Lists return the same object without `prompt`, `timeoutSeconds`, `result` and `c
 
 | Failure code | Meaning |
 |---|---|
+| `queue_expired` | The execution waited in the queue for more than 24 hours and was not started; `startedAt` is null |
 | `cli_unavailable` | The CLI is missing, too old or did not start |
 | `not_signed_in` | The CLI is not signed in |
 | `vendor_key_in_use` | The CLI would use an API key instead of the subscription |
@@ -635,7 +636,7 @@ Search result fields: `type`, `id`, `title`, nullable `excerpt`, frontend `url`,
 
 ### 8.10 Agent Executions
 
-> The API keeps the records and the queue. The worker that runs them is not implemented yet: until then a queued execution stays `queued`, and the web application does not offer executions.
+> The API keeps the records and the queue. A separate worker process runs them, with the `local` auth adapter only (ADR-004). While it is not running, a queued execution stays `queued`. The web application does not offer executions yet.
 
 | Method and path | Request | Success |
 |---|---|---|
@@ -651,6 +652,7 @@ Search result fields: `type`, `id`, `title`, nullable `excerpt`, frontend `url`,
 - **Input.** The agent receives the state of the profile, project, linked knowledge documents and task at creation; later edits do not change a waiting execution. Archived documents are left out.
 - **Filters.** An unknown `projectId` returns `404 PROJECT_NOT_FOUND`, as for Tasks and Knowledge. An unknown `agentProfileId` or `taskId` matches nothing.
 - **Order.** Executions run one at a time, oldest first.
+- **Waiting.** An execution created more than 24 hours ago is not started. It becomes `failed` with `queue_expired` when the worker reaches it.
 - **Cancel.** A queued execution is cancelled at once. For a started one, `cancelRequestedAt` is set and the status changes when the process has stopped. Repeating the request before that returns the same execution. A finished execution returns `409 EXECUTION_FINISHED`.
 - **Events.** The client sends the last `nextAfter` as `after`. It asks again at once while `hasMore` is true, and stops when the status is final and `hasMore` is false.
 - **Diff.** A unified diff against the commit the run started from, taken when the run ended, at most 500,000 characters. Empty while the execution is not finished.
@@ -906,6 +908,7 @@ G-01…G-15 were accepted by the project owner on 13 December 2026 (GitHub issue
 | 1.1.0 | 2026-12-23 | Additive: agent executions (§21, not implemented yet) and four error codes (§10), accepted by the owner in issue #162 (ADR-005, D-016). No change to existing fields or endpoints. |
 | 1.2.0 | 2026-12-23 | Additive: Project `localPath` (§7.1) is implemented, as accepted in ADR-005 (D-016). Existing projects return `null`. Issue #168. |
 | 1.3.0 | 2026-12-23 | Additive: the agent execution endpoints are implemented, as accepted in ADR-005 (D-016); §21 moved to §6, §7.8 and §8.10. New there: the `details[]` codes of `INVALID_REFERENCE`, the treatment of unknown filter IDs, and that archived documents are not part of the agent's input. The worker is not implemented yet. Issue #174. |
+| 1.4.0 | 2026-12-23 | The worker runs queued executions (§8.10). Additive: the failure code `queue_expired` (§7.8) and the 24-hour limit in the queue (§8.10), accepted by the owner in issue #176. |
 
 ## 21. Agent executions (moved)
 

@@ -16,7 +16,7 @@ async function orNull(promise) {
 }
 
 /** True for `root` itself and everything below it; `/work-old` is not inside `/work`. */
-function isInside(root, target) {
+export function isInside(root, target) {
   const relative = path.relative(root, target);
   return relative === '' || (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
 }

@@ -69,7 +69,7 @@ export function shareErrorResponse({ openapiObject }) {
 /** The OpenAPI document's `info` block. `version` is the version of the contract document. */
 export const OPENAPI_INFO = Object.freeze({
   title: 'DevPilot API',
-  version: '1.3.0',
+  version: '1.4.0',
   description:
     'Generated from the shared Zod schemas (@devpilot/contracts). ' +
     'The authoritative contract is docs/04-API_CONTRACTS.md. ' +

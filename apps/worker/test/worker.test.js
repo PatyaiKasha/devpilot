@@ -1,0 +1,116 @@
+// The real worker process: lock, crash recovery and shutdown.
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+import { LOCAL_ACTOR_ID } from '@devpilot/api/shared';
+import { createDbClient } from '@devpilot/database';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { createFixtures, createWorkspace, isAlive, TEST_DATABASE_URL, waitFor } from './helpers.js';
+
+const WORKER = fileURLToPath(new URL('../src/worker.js', import.meta.url));
+
+describe.skipIf(!TEST_DATABASE_URL)('worker process', () => {
+  const db = TEST_DATABASE_URL ? createDbClient({ connectionString: TEST_DATABASE_URL }) : undefined;
+  let workspace;
+  let fixtures;
+  let workers;
+
+  beforeEach(async () => {
+    workers = [];
+    workspace = createWorkspace();
+    fixtures = createFixtures(db, LOCAL_ACTOR_ID, workspace);
+    await fixtures.cleanUp();
+  });
+  afterEach(async () => {
+    for (const worker of workers) worker.child.kill('SIGKILL');
+    for (const { pid, childPid } of workspace.records()) {
+      for (const left of [pid, childPid]) if (left && isAlive(left)) process.kill(left, 'SIGKILL');
+    }
+    await fixtures.cleanUp();
+    workspace.remove();
+  });
+  afterAll(() => db?.$disconnect());
+
+  function startWorker(fake, env = {}) {
+    const child = spawn(process.execPath, [WORKER], {
+      env: {
+        PATH: process.env.PATH, HOME: process.env.HOME, DATABASE_URL: TEST_DATABASE_URL, AUTH_ADAPTER: 'local',
+        PROJECT_ROOTS: workspace.root, CLAUDE_CODE_PATH: workspace.fakeClaude(fake), ...env,
+      },
+    });
+    const worker = { child, output: '', exited: new Promise((resolve) => child.once('exit', resolve)) };
+    for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk) => (worker.output += chunk));
+    workers.push(worker);
+    return worker;
+  }
+  const isReady = (worker) => waitFor(() => worker.output.includes('worker started'));
+  const isRunning = (id) => waitFor(async () => (await fixtures.read(id)).events.some((e) => e.eventType === 'tool_used'));
+  const isFinished = (id) => waitFor(async () => (await fixtures.read(id)).finishedAt);
+
+  it('runs queued executions one after another and stops on SIGTERM', async () => {
+    const worker = startWorker({ scenario: 'silent' });
+    const first = await fixtures.createExecution();
+    const second = await fixtures.createExecution();
+    await isFinished(first.id);
+    await isFinished(second.id);
+    worker.child.kill('SIGTERM');
+    expect(await worker.exited).toBe(0);
+  });
+
+  it('refuses to start beside another worker', async () => {
+    await isReady(startWorker({ scenario: 'silent' }));
+    const second = startWorker({ scenario: 'silent' });
+    expect(await second.exited).toBe(1);
+    expect(second.output).toContain('Another worker is already running');
+  });
+
+  it('stores a run that shutdown interrupted', async () => {
+    const { id } = await fixtures.createExecution();
+    const worker = startWorker({ scenario: 'hang' });
+    await isRunning(id);
+    worker.child.kill('SIGINT');
+    expect(await worker.exited).toBe(0);
+    expect(await fixtures.read(id)).toMatchObject({ status: 'failed', failureCode: 'worker_stopped' });
+    expect(isAlive(workspace.records().at(-1).childPid)).toBe(false);
+  });
+
+  it('after a crash, stops the processes left behind and finishes the execution', async () => {
+    const { id } = await fixtures.createExecution();
+    const crashed = startWorker({ scenario: 'hang' });
+    await isRunning(id);
+    crashed.child.kill('SIGKILL');
+    await crashed.exited;
+    const left = workspace.records().at(-1);
+    expect(isAlive(left.pid) && isAlive(left.childPid)).toBe(true);
+
+    await isReady(startWorker({ scenario: 'silent' }));
+    expect(isAlive(left.pid) || isAlive(left.childPid)).toBe(false);
+    const record = await fixtures.read(id);
+    expect(record).toMatchObject({ status: 'failed', failureCode: 'worker_stopped' });
+    expect(record.changedFiles).toHaveLength(2);
+  });
+
+  it('after a crash, a run with a cancel request becomes cancelled', async () => {
+    const { id } = await fixtures.createExecution({ status: 'running', startedAt: new Date(), cancelRequestedAt: new Date() });
+    await isReady(startWorker({ scenario: 'silent' }));
+    expect((await fixtures.read(id)).status).toBe('cancelled');
+  });
+
+  it('stops the run and exits when the database connection that holds the lock is lost', async () => {
+    const { id } = await fixtures.createExecution();
+    const worker = startWorker({ scenario: 'hang' });
+    await isRunning(id);
+    await db.$queryRaw`SELECT pg_terminate_backend(pid)::text FROM pg_locks
+      WHERE locktype = 'advisory' AND granted AND ((classid::bigint << 32) | objid::bigint) = hashtextextended(${`devpilot-worker:${LOCAL_ACTOR_ID}`}, 0)`;
+    expect(await worker.exited).toBe(1);
+    expect(worker.output).toContain('connection to the database was lost');
+    expect(isAlive(workspace.records().at(-1).childPid)).toBe(false);
+  });
+
+  it.each([['the dev adapter', { AUTH_ADAPTER: 'dev' }], ['no adapter', { AUTH_ADAPTER: '' }]])('refuses to start with %s', async (_name, env) => {
+    const worker = startWorker({ scenario: 'silent' }, env);
+    expect(await worker.exited).toBe(1);
+    expect(worker.output).toContain('AUTH_ADAPTER: must be local');
+  });
+});

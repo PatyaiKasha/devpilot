@@ -6,7 +6,8 @@
   "description": "DevPilot HTTP API (Fastify) under /api/v1",
   "license": "Apache-2.0",
   "exports": {
-    ".": "./src/app.js"
+    ".": "./src/app.js",
+    "./shared": "./src/shared.js"
   },
   "scripts": {
     "dev": "node --watch --env-file-if-exists=../../.env src/server.js",

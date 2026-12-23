@@ -24,8 +24,8 @@ function errors(...statuses) {
 }
 
 const QUEUE_NOTE =
-  'The API only keeps the queue. This version of DevPilot has no worker yet, so a queued execution stays `queued` ' +
-  'until it is cancelled.';
+  'The API only keeps the queue: a separate worker process runs the executions, oldest first, one at a time. While ' +
+  'it is not running, they stay `queued`. One created more than 24 hours ago is not started and becomes `failed`.';
 
 /**
  * The six Agent Executions endpoints (contract §8.10, ADR-005). No edit or
