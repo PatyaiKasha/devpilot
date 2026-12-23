@@ -54,6 +54,28 @@ describe('markdownToPlainText', () => {
       'Title quoted bold and em item with a link and code first alt text html const a = 1;',
     );
   });
+
+  it.each([
+    ['inline code', 'Set `BACKUP_COPY_DIR` and `a * b * c`', 'Set BACKUP_COPY_DIR and a * b * c'],
+    ['code between double backticks', 'Type ``a ` _b_`` here', 'Type a ` _b_ here'],
+    ['a fenced block', '```sh\nexport MY_DIR=*.js\n# _note_\n```\nafter', 'export MY_DIR=*.js # _note_ after'],
+    ['a fenced block without its end', 'before\n\n~~~\n_a_ **b**', 'before _a_ **b**'],
+    ['words with underscores', 'snake_case_name, _private_field and имя_поля_тут', 'snake_case_name, _private_field and имя_поля_тут'],
+    ['single asterisks and tildes', '2 * 3 * 4, 5*6 and ~~ alone', '2 * 3 * 4, 5*6 and ~~ alone'],
+    ['markers in different paragraphs', 'a *b\n\nc* d', 'a *b c* d'],
+  ])('keeps the characters of %s', (name, markdown, expected) => {
+    expect(toExcerpt(markdownToPlainText(markdown))).toBe(expected);
+  });
+
+  it.each([
+    ['*em*, **bold**, ***both*** and ~~gone~~', 'em, bold, both and gone'],
+    ['_em_, __bold__, ___both___ (_x_)', 'em, bold, both (x)'],
+    ['**bold with _em_ and `MY_VAR`**', 'bold with em and MY_VAR'],
+    ['_snake_case in emphasis_', 'snake_case in emphasis'],
+    ['**over\ntwo lines**', 'over two lines'],
+  ])('removes the emphasis markers of %j', (markdown, expected) => {
+    expect(toExcerpt(markdownToPlainText(markdown))).toBe(expected);
+  });
 });
 
 describe('toSearchResultDto', () => {
