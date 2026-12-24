@@ -3,7 +3,7 @@
 // API (see playwright.config.js).
 import { expect, test } from '@playwright/test';
 
-import { collectErrors } from './support.js';
+import { collectErrors, createRecord, expectAccessible } from './support.js';
 
 test('create a project → reload → open it → archive → restore', async ({ page }) => {
   const errors = collectErrors(page);
@@ -74,5 +74,40 @@ test('create a project → reload → open it → archive → restore', async ({
   // Restored: back in the default list after a reload.
   await page.goto(`/projects?q=${search}`);
   await expect(page.getByRole('link', { name })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('the Tech stack field suggests technologies, from the keyboard and with the mouse', async ({ page, request }) => {
+  const errors = collectErrors(page);
+  const stamp = Date.now();
+  const ownName = `Quuxlang ${stamp}`;
+  await createRecord(request, 'projects', { name: `E2E tech stack ${stamp}`, techStack: [ownName] });
+
+  await page.goto('/projects/new');
+  await page.getByLabel('Name').fill(`E2E suggestions ${stamp}`);
+  const field = page.getByRole('combobox', { name: 'Tech stack' });
+
+  // The name another project uses, with the keyboard.
+  await field.pressSequentially('quuxlang');
+  await expect(page.getByRole('option', { name: ownName })).toBeVisible();
+  await field.pressSequentially(` ${stamp}`);
+  await page.keyboard.press('Enter');
+  await expect(field).toHaveValue(`${ownName}, `);
+
+  // A built-in name, with the mouse; the open list is accessible and above the next field.
+  await field.pressSequentially('javas');
+  const option = page.getByRole('option', { name: 'JavaScript', exact: true });
+  await expect(option).toBeVisible();
+  await expectAccessible(page);
+  await option.click();
+  await expect(field).toHaveValue(`${ownName}, JavaScript, `);
+  await expect(field).toBeFocused();
+
+  // With the list closed, Enter submits the form.
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/projects\/[0-9a-f-]{36}$/);
+  const details = page.getByRole('region', { name: 'Details' });
+  await expect(details.getByText(ownName)).toBeVisible();
+  await expect(details.getByText('JavaScript')).toBeVisible();
   expect(errors).toEqual([]);
 });

@@ -5,9 +5,12 @@ import { Button } from '../../../components/button/button.js';
 import { ButtonLink } from '../../../components/button/button-link.js';
 import { ErrorState } from '../../../components/error-state/error-state.js';
 import { Input } from '../../../components/form/input.js';
+import { SuggestListInput } from '../../../components/form/suggest-list-input.js';
 import { Textarea } from '../../../components/form/textarea.js';
 import { useUnsavedChanges } from '../../../unsaved-changes/unsaved-changes-provider.js';
 import { EMPTY_FORM_VALUES, fieldErrorsFrom, PROJECT_FIELDS, validateProjectForm } from '../project-form-values.js';
+import { techStackSuggestions } from '../tech-stack-suggestions.js';
+import { useProjectChoices } from '../use-project-choices.js';
 
 import { FolderDialog } from './folder-dialog.js';
 import styles from './project-form.module.css';
@@ -39,6 +42,11 @@ export function ProjectForm({
   const [pending, setPending] = useState(false);
 
   const [browsing, setBrowsing] = useState(false);
+
+  // The names other projects use, loaded when the Tech stack field is first
+  // used. Until then, or if that fails, the built-in names are suggested.
+  const [suggesting, setSuggesting] = useState(false);
+  const { projects } = useProjectChoices({ enabled: suggesting });
 
   const focusRequest = useRef(null);
 
@@ -112,11 +120,16 @@ export function ProjectForm({
       <form ref={formRef} className={styles.form} onSubmit={handleSubmit} noValidate>
         <Input label="Name" required autoComplete="off" {...fieldProps('name')} />
         <Textarea label="Description" rows={3} hint="What the project is and who it is for." {...fieldProps('description')} />
-        <Input
+        <SuggestListInput
           label="Tech stack"
-          autoComplete="off"
+          suggestions={techStackSuggestions(projects)}
+          onFocus={() => setSuggesting(true)}
+          onValueChange={(value) => setValue('techStack', value)}
           hint="Separate technologies with commas, for example: Next.js, PostgreSQL."
-          {...fieldProps('techStack')}
+          name="techStack"
+          value={values.techStack}
+          error={errors.techStack}
+          disabled={disabled || pending}
         />
         <Input
           label="Repository URL"

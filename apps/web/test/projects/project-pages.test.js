@@ -239,7 +239,38 @@ describe('New project', () => {
     await userEvent.type(screen.getByLabelText('Tech stack'), 'React, React');
     await userEvent.click(screen.getByRole('button', { name: 'Create project' }));
     expect(screen.getByLabelText('Tech stack').getAttribute('aria-invalid')).toBe('true');
+    expect(requestsTo('POST', '/projects')).toHaveLength(0);
+  });
+
+  it('suggests the technologies of the other projects, archived ones too, and creates the project with a chosen one', async () => {
+    useApi([makeProject({ techStack: ['Javelin'] }), makeProject({ status: 'archived', techStack: ['Javalin'] })]);
+    renderPage(NewProjectPage, { pathname: '/projects/new' });
+    await userEvent.type(screen.getByLabelText(/^Name/), 'Alpha');
     expect(api.requests).toHaveLength(0);
+
+    await userEvent.type(screen.getByLabelText('Tech stack'), 'Jav');
+    await screen.findByRole('option', { name: 'Javelin' });
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Javelin',
+      'Javalin',
+      'JavaScript',
+      'Java',
+    ]);
+    await userEvent.click(screen.getByRole('option', { name: 'JavaScript' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Create project' }));
+
+    await waitFor(() => expect(router.push).toHaveBeenCalledOnce());
+    expect(requestsTo('POST', '/projects')[0].body.techStack).toEqual(['JavaScript']);
+  });
+
+  it('suggests the built-in technologies when the projects cannot be loaded', async () => {
+    useApi([]);
+    api.failNext('GET', /^\/projects$/, { status: 500, code: 'INTERNAL_ERROR' });
+    renderPage(NewProjectPage, { pathname: '/projects/new' });
+    await userEvent.type(screen.getByLabelText('Tech stack'), 'Jav');
+    expect(requestsTo('GET', '/projects')).toHaveLength(1);
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['JavaScript', 'Java']);
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('creates the project with normalized values and opens it', async () => {

@@ -13,6 +13,7 @@ export { Checkbox } from './form/checkbox.js';
 export { Input } from './form/input.js';
 export { SearchInput } from './form/search-input.js';
 export { Select } from './form/select.js';
+export { SuggestListInput } from './form/suggest-list-input.js';
 export { Textarea } from './form/textarea.js';
 export { PageHeader } from './page-header/page-header.js';
 export { Pagination } from './pagination/pagination.js';

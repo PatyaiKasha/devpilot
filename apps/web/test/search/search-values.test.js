@@ -1,7 +1,7 @@
 import { SEARCH_TYPES } from '@devpilot/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { nextActiveIndex } from '../../src/features/search/components/global-search.js';
+import { nextActiveIndex } from '../../src/components/list-navigation.js';
 import {
   groupSearchResults,
   isSearchable,
