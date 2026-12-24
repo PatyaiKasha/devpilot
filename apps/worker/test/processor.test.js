@@ -3,7 +3,7 @@ import { renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { createDbClient } from '@devpilot/database';
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CLAUDE_ARGUMENTS } from '../src/agent/claude-arguments.js';
 import { createProcessor } from '../src/execution/processor.js';
@@ -187,8 +187,21 @@ describe.skipIf(!TEST_DATABASE_URL)('execution processor', () => {
   });
 
   it('stops at the time limit, counted from the start', async () => {
-    const now = () => new Date(Date.now() - 58_500);
-    const record = await run({ scenario: 'hang' }, { now, during: started });
+    // Of the 60 s, 45 have passed at the start, and the clock jumps by 16 s once the
+    // agent works: a busy computer has 15 s to start it. Counted from any later
+    // moment, the limit would come after the timeout of this test.
+    const now = () => new Date(Date.now() - 45_000);
+    const realNow = Date.now;
+    let record;
+    try {
+      const during = async (id) => {
+        await isRunning(id);
+        vi.spyOn(Date, 'now').mockImplementation(() => realNow() + 16_000);
+      };
+      record = await run({ scenario: 'hang' }, { now, during });
+    } finally {
+      vi.restoreAllMocks();
+    }
     expect(record).toMatchObject({ status: 'failed', failureCode: 'timed_out' });
     expect(record.changedFiles).toHaveLength(2);
     expect(isAlive(workspace.records().at(-1).childPid)).toBe(false);
