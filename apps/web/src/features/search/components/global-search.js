@@ -7,6 +7,7 @@ import { SEARCH_LIMITS } from '@devpilot/contracts';
 import { Dialog } from '../../../components/dialog/dialog.js';
 import { ErrorState } from '../../../components/error-state/error-state.js';
 import { SEARCH_DEBOUNCE_MS } from '../../../components/form/search-input.js';
+import { nextActiveIndex } from '../../../components/list-navigation.js';
 import { useApiResource } from '../../../hooks/use-api-resource.js';
 import { searchRecords } from '../search-api.js';
 import { groupSearchResults, isSearchable } from '../search-display.js';
@@ -28,16 +29,6 @@ export function isSearchShortcut(event) {
   if (event.defaultPrevented || event.altKey) return false;
   if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === 'k') return true;
   return event.key === '/' && !event.ctrlKey && !event.metaKey && !isEditable(event.target);
-}
-
-/**
- * The option after an arrow key: `step` 1 (down) or -1 (up), wrapping around.
- * From no option (-1), down goes to the first and up to the last.
- */
-export function nextActiveIndex(current, step, count) {
-  if (count === 0) return -1;
-  if (current < 0 || current >= count) return step > 0 ? 0 : count - 1;
-  return (current + step + count) % count;
 }
 
 /**
