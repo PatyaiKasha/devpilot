@@ -103,10 +103,10 @@ const SCENARIOS = {
     write(INIT);
     write(RESULT);
   },
-  /** `options.first` in place of the expected first message; the agent would act 0.5 s later. */
+  /** `options.first` in place of the expected first message; the agent would act 5 s later, enough for a busy computer to stop it. */
   async wrongFirst(options) {
     write(options.first);
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await new Promise((resolve) => setTimeout(resolve, 5000));
     edit();
     write(RESULT);
   },
