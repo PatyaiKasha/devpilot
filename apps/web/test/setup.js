@@ -5,6 +5,9 @@ if (globalThis.window !== undefined) {
   const { cleanup } = await import('@testing-library/react');
   afterEach(cleanup);
 
+  // jsdom has no layout, so nothing to scroll.
+  globalThis.Element.prototype.scrollIntoView ??= () => {};
+
   // jsdom has <dialog> but not showModal()/close(). This shim toggles `open`
   // and fires `close` like a browser; focus handling is the component's own.
   const proto = globalThis.HTMLDialogElement.prototype;

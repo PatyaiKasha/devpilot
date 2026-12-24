@@ -5,8 +5,11 @@ import { Button } from '../../../components/button/button.js';
 import { ErrorState } from '../../../components/error-state/error-state.js';
 import { Input } from '../../../components/form/input.js';
 import { Select } from '../../../components/form/select.js';
+import { SuggestListInput } from '../../../components/form/suggest-list-input.js';
 import { Textarea } from '../../../components/form/textarea.js';
+import { useRecentNames } from '../../../hooks/use-recent-names.js';
 import { useUnsavedChanges } from '../../../unsaved-changes/unsaved-changes-provider.js';
+import { listKnowledgeDocuments } from '../knowledge-api.js';
 import { KNOWLEDGE_CATEGORY_OPTIONS } from '../knowledge-display.js';
 import {
   fieldErrorsFrom,
@@ -61,6 +64,8 @@ export function KnowledgeForm({ initialValues, projects, submitLabel, requireCha
   const [pending, setPending] = useState(false);
   const [preview, setPreview] = useState(false);
 
+  const usedTags = useRecentNames('used-tags', listKnowledgeDocuments, (document) => document.tags);
+
   const focusRequest = useRef(null);
 
   const changed = KNOWLEDGE_FIELDS.some((field) => values[field] !== initialValues[field]);
@@ -82,7 +87,10 @@ export function KnowledgeForm({ initialValues, projects, submitLabel, requireCha
   }
 
   function handleChange(event) {
-    const { name, value } = event.target;
+    setValue(event.target.name, event.target.value);
+  }
+
+  function setValue(name, value) {
     setValues((current) => ({ ...current, [name]: value }));
     if (errors[name]) setErrors((current) => ({ ...current, [name]: undefined }));
   }
@@ -131,11 +139,16 @@ export function KnowledgeForm({ initialValues, projects, submitLabel, requireCha
         <Select label="Scope" options={scopeOptions(projects, initialValues.projectId)} {...fieldProps('projectId')} />
         <Select label="Category" options={KNOWLEDGE_CATEGORY_OPTIONS} {...fieldProps('category')} />
       </div>
-      <Input
+      <SuggestListInput
         label="Tags"
-        autoComplete="off"
-        hint="Separate tags with commas, for example: frontend, standards."
-        {...fieldProps('tags')}
+        suggestions={usedTags.names}
+        onFocus={usedTags.load}
+        onValueChange={(value) => setValue('tags', value)}
+        hint="Press Enter or type a comma after each tag."
+        name="tags"
+        value={values.tags}
+        error={errors.tags}
+        disabled={pending}
       />
 
       <div className={styles.editor}>

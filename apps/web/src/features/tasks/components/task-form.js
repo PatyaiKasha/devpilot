@@ -5,10 +5,13 @@ import { Button } from '../../../components/button/button.js';
 import { ErrorState } from '../../../components/error-state/error-state.js';
 import { Input } from '../../../components/form/input.js';
 import { Select } from '../../../components/form/select.js';
+import { SuggestListInput } from '../../../components/form/suggest-list-input.js';
 import { Textarea } from '../../../components/form/textarea.js';
+import { useRecentNames } from '../../../hooks/use-recent-names.js';
 import { useUnsavedChanges } from '../../../unsaved-changes/unsaved-changes-provider.js';
 import { TASK_PRIORITY_OPTIONS } from '../task-display.js';
 import { fieldErrorsFrom, NO_PROJECT, TASK_FIELDS, validateTaskForm } from '../task-form-values.js';
+import { listTasks } from '../tasks-api.js';
 
 import styles from './task-form.module.css';
 
@@ -53,6 +56,8 @@ export function TaskForm({ initialValues, projects, submitLabel, requireChanges 
   const [submitError, setSubmitError] = useState(null);
   const [pending, setPending] = useState(false);
 
+  const usedLabels = useRecentNames('used-labels', listTasks, (task) => task.labels);
+
   const focusRequest = useRef(null);
 
   const changed = TASK_FIELDS.some((field) => values[field] !== initialValues[field]);
@@ -73,7 +78,10 @@ export function TaskForm({ initialValues, projects, submitLabel, requireChanges 
   }
 
   function handleChange(event) {
-    const { name, value } = event.target;
+    setValue(event.target.name, event.target.value);
+  }
+
+  function setValue(name, value) {
     setValues((current) => ({ ...current, [name]: value }));
     if (errors[name]) setErrors((current) => ({ ...current, [name]: undefined }));
   }
@@ -124,11 +132,16 @@ export function TaskForm({ initialValues, projects, submitLabel, requireChanges 
         <Select label="Priority" options={TASK_PRIORITY_OPTIONS} {...fieldProps('priority')} />
         <Input label="Due date" type="date" {...fieldProps('dueDate')} />
       </div>
-      <Input
+      <SuggestListInput
         label="Labels"
-        autoComplete="off"
-        hint="Separate labels with commas, for example: backend, docs."
-        {...fieldProps('labels')}
+        suggestions={usedLabels.names}
+        onFocus={usedLabels.load}
+        onValueChange={(value) => setValue('labels', value)}
+        hint="Press Enter or type a comma after each label."
+        name="labels"
+        value={values.labels}
+        error={errors.labels}
+        disabled={pending}
       />
 
       {submitError ? (

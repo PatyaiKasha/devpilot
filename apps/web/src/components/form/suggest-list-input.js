@@ -7,6 +7,9 @@ import { Field } from './field.js';
 import styles from './form.module.css';
 import { addNames, splitNames, suggestionsFor } from './list-text.js';
 
+// The list can open below the visible part of a panel that scrolls.
+const scrollIntoView = (element) => element?.scrollIntoView({ block: 'nearest' });
+
 /**
  * A labelled input for a list of names: each is a chip with a remove button,
  * followed by a text input that suggests names. Any other name can be typed.
@@ -180,7 +183,13 @@ export function SuggestListInput({
             />
           </div>
           {expanded ? (
-            <div id={listboxId} role="listbox" aria-label={`${label} suggestions`} className={styles.suggestions}>
+            <div
+              ref={scrollIntoView}
+              id={listboxId}
+              role="listbox"
+              aria-label={`${label} suggestions`}
+              className={styles.suggestions}
+            >
               {options.map(({ name, matchStart, matchEnd }, index) => (
                 <div
                   key={name}

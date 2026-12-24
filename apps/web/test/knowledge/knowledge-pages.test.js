@@ -300,6 +300,28 @@ describe('New document page', () => {
     });
   });
 
+  it('suggests the tags of other documents', async () => {
+    useApi({ documents: [makeDocument({ tags: ['style'] }), makeDocument({ tags: ['standards'] }), makeDocument({ tags: ['standards'] })] });
+    renderPage(NewDocumentPage, { pathname: '/knowledge/new' });
+    const tags = await screen.findByLabelText('Tags');
+    expect(requestsTo('GET', '/knowledge')).toHaveLength(0);
+    await userEvent.type(tags, 'st');
+    const listbox = await screen.findByRole('listbox', { name: 'Tags suggestions' });
+    expect(within(listbox).getAllByRole('option').map((option) => option.textContent)).toEqual(['standards', 'style']);
+    await userEvent.keyboard('{Enter}');
+    expect(screen.getByRole('button', { name: 'Remove standards' })).toBeTruthy();
+  });
+
+  it('takes any tag when the documents cannot be loaded', async () => {
+    useApi({ documents: [makeDocument({ tags: ['standards'] })] });
+    api.failNext('GET', /^\/knowledge$/, { status: 500, code: 'INTERNAL_ERROR' });
+    renderPage(NewDocumentPage, { pathname: '/knowledge/new' });
+    await userEvent.type(await screen.findByLabelText('Tags'), 'st{Enter}');
+    expect(requestsTo('GET', '/knowledge')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Remove st' })).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('preselects the project from the URL and marks a project error on the Scope field', async () => {
     const alpha = makeProject({ name: 'Alpha' });
     useApi({ projects: [alpha] });

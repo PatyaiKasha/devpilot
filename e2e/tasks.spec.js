@@ -4,7 +4,7 @@
 import { expect, test } from '@playwright/test';
 
 import { API_BASE_URL } from './servers.js';
-import { collectErrors } from './support.js';
+import { collectErrors, createRecord, expectAccessible } from './support.js';
 
 /** Creates a task from the open "New task" panel. */
 async function createTask(page, { title, priority }) {
@@ -83,5 +83,30 @@ test('project task + global task → change status → filter', async ({ page, r
   await page.getByRole('button', { name: 'Clear filters' }).click();
   await expect(page).toHaveURL(/\/tasks$/);
   await expect(search).toHaveValue('');
+  expect(errors).toEqual([]);
+});
+
+test('labels are chips; the suggestions open in view at the end of the panel', async ({ page, request }) => {
+  const errors = collectErrors(page);
+  const stamp = Date.now();
+  const label = `quux ${stamp}`;
+  await createRecord(request, 'tasks', { title: `E2E labels source ${stamp}`, labels: [label] });
+  const task = await createRecord(request, 'tasks', { title: `E2E labels ${stamp}`, labels: ['backend', 'docs'] });
+
+  // A low window: the field is at its bottom edge.
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await page.goto(`/tasks?q=${stamp}&taskId=${task.id}`);
+  const panel = page.getByRole('dialog', { name: 'Edit task' });
+  await panel.getByRole('button', { name: 'Remove docs' }).click();
+  await panel.getByLabel('Labels').pressSequentially('quux');
+  const option = panel.getByRole('option', { name: label });
+  await expect(option).toBeInViewport({ ratio: 1 });
+  await expectAccessible(page);
+
+  await option.click();
+  await panel.getByRole('button', { name: 'Save changes' }).click();
+  await expect(panel).toBeHidden();
+  await page.goto(`/tasks?q=${stamp}&taskId=${task.id}`);
+  await expect(panel.getByRole('list', { name: 'Added' }).getByRole('listitem')).toHaveText(['backend', label]);
   expect(errors).toEqual([]);
 });

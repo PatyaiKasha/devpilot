@@ -128,6 +128,7 @@ Component tests use Testing Library in jsdom (`// @vitest-environment jsdom` at 
 - **List state** is the URL query (`task-list-query.js`), as for Projects. On a project tab the project comes from the route and is never read as a filter.
 - **Projects** for names, the filter and the form come from one `GET /projects` page of 100 (`features/projects/use-project-choices.js`, shared with Knowledge and Overview). The form offers active projects only; a task keeps its current project even if that project was archived.
 - **Create and edit** happen in a side panel (`Dialog placement="side"`). The form validates with `createTaskInputSchema`; edit sends only the changed fields. `PROJECT_NOT_FOUND` / `PROJECT_ARCHIVED` mark the Project field. Status is not in the form: it changes through its own endpoint.
+- **Labels** are chips (`SuggestListInput`) with suggestions from `useRecentNames` (`src/hooks/`): the labels of the 100 most recently updated tasks, the most used first, loaded when the field gets the focus. Tags of a knowledge document work the same way.
 - **Inline status and priority** in each row (`PATCH /tasks/:id/status`, `PATCH /tasks/:id`): the row updates when the API answers; a failure keeps the old value and shows a toast with the request ID.
 - **Done and cancelled** tasks look the same in both lists (muted, struck through); an open task past its due date is marked Overdue.
 - **Archive** asks first and says there is no restore in v1 (G-06). `ALREADY_ARCHIVED` refreshes the list.

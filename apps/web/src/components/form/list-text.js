@@ -53,3 +53,16 @@ export function suggestionsFor(text, suggestions, chosen) {
   }
   return [...exact, ...prefix, ...word].slice(0, MAX_SUGGESTIONS);
 }
+
+/**
+ * The names in `lists` (one array of names per record), the most used first.
+ * Names that differ only in case appear once, in their most used spelling.
+ */
+export function namesByUse(lists) {
+  const uses = new Map();
+  for (const name of lists.flat()) {
+    // The field separates names with commas, so it cannot hold such a name.
+    if (!name.includes(',')) uses.set(name, (uses.get(name) ?? 0) + 1);
+  }
+  return addNames([], [...uses].toSorted((a, b) => b[1] - a[1]).map(([name]) => name));
+}
