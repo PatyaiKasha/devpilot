@@ -49,6 +49,12 @@ export function createExecutionQueue(db, { ownerId, now = () => new Date() }) {
       return work(tx, row);
     });
 
+  const withCommitRequest = (id, work) =>
+    withLocked(id, (tx, row) => {
+      if (row?.commitState !== 'requested') throw new ExecutionLostError(`Execution ${id} has no open commit request`);
+      return work(tx, row);
+    });
+
   /** One step of `takeNext`: a taken or expired row, or null when there is nothing to take. */
   function takeOldest() {
     return db.$transaction(async (tx) => {
@@ -121,10 +127,10 @@ export function createExecutionQueue(db, { ownerId, now = () => new Date() }) {
      *
      * @param {string} id
      * @param {{ status: 'completed' | 'failed' | 'stopped', failure?: object | null, result: string | null,
-     *   changedFiles?: object[], diff?: string, diffTruncated?: boolean }} outcome
+     *   changedFiles?: object[], diff?: string, diffTruncated?: boolean, changesTree?: string | null }} outcome
      * @returns {Promise<string>} the final status
      */
-    finish: (id, { status, failure, result, changedFiles = [], diff = '', diffTruncated = false }) =>
+    finish: (id, { status, failure, result, changedFiles = [], diff = '', diffTruncated = false, changesTree = null }) =>
       withLocked(id, async (tx, row) => {
         if (!row) throw new ExecutionLostError(`Execution ${id} does not exist`);
         if (isFinalExecutionStatus(row.status)) return row.status;
@@ -136,9 +142,41 @@ export function createExecutionQueue(db, { ownerId, now = () => new Date() }) {
           changedFiles,
           diff,
           diffTruncated,
+          changesTree,
           finishedAt: now(),
         });
         return final;
       }),
+
+    /** The oldest commit the owner asked for that is not finished, or null. */
+    findCommitRequest: () =>
+      db.agentExecution.findFirst({
+        // In the form of the partial index: by the constraints, exactly the state `requested`.
+        where: { ownerId, commitRequestedAt: { not: null }, commitFinishedAt: null },
+        orderBy: [{ commitRequestedAt: 'asc' }, { id: 'asc' }],
+        omit: { diff: true },
+      }),
+
+    /** The API accepts a request at any time, but the worker may reach it much later. */
+    isCommitRequestExpired: ({ commitRequestedAt }) => now() - commitRequestedAt > QUEUE_LIMIT_MS,
+
+    /** Notes the commit that is about to be made, before the branch moves to it. */
+    setCommitHash: (id, commitHash) =>
+      withCommitRequest(id, (tx) => tx.agentExecution.update({ where: { id }, data: { commitHash } })),
+
+    /** Writes how the request ended: with the `hash` of the commit, or with a `failure`. */
+    finishCommit: (id, { hash = null, failure = null }) =>
+      withCommitRequest(id, (tx) =>
+        tx.agentExecution.update({
+          where: { id },
+          data: {
+            commitState: failure ? 'failed' : 'committed',
+            commitHash: hash,
+            commitFailureCode: failure?.code ?? null,
+            commitFailureMessage: failure?.message.slice(0, EXECUTION_LIMITS.ERROR_MESSAGE_MAX) ?? null,
+            commitFinishedAt: now(),
+          },
+        }),
+      ),
   };
 }

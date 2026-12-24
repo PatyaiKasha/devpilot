@@ -61,7 +61,7 @@ export function RunDetails({ runId }) {
           {/* A run that never started changed nothing. */}
           {final && run.startedAt !== null ? (
             <Card id="run-changes" title="Changes">
-              <RunChanges run={run} />
+              <RunChanges run={run} onCommitRequested={applyRun} />
             </Card>
           ) : null}
           <Card id="run-events" title="Events">

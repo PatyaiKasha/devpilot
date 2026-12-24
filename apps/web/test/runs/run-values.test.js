@@ -1,10 +1,12 @@
-import { EXECUTION_FAILURE_CODES, EXECUTION_STATUSES } from '@devpilot/contracts';
+import { EXECUTION_COMMIT_FAILURE_CODES, EXECUTION_FAILURE_CODES, EXECUTION_STATUSES } from '@devpilot/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { ApiError } from '../../src/api/index.js';
 import { diffBlocks } from '../../src/features/runs/diff-blocks.js';
 import { runsLater } from '../../src/features/runs/files-that-run-later.js';
 import {
+  COMMIT_FAILURE_MESSAGES,
+  defaultCommitMessage,
   FAILURE_MESSAGES,
   formatSeconds,
   newRunHref,
@@ -98,6 +100,14 @@ describe('run words', () => {
   it('has a label for every status and a message for every failure code', () => {
     expect(RUN_STATUS_OPTIONS.map(({ value }) => value)).toEqual([...EXECUTION_STATUSES]);
     expect(Object.keys(FAILURE_MESSAGES).toSorted()).toEqual([...EXECUTION_FAILURE_CODES].toSorted());
+    expect(Object.keys(COMMIT_FAILURE_MESSAGES).toSorted()).toEqual([...EXECUTION_COMMIT_FAILURE_CODES].toSorted());
+  });
+
+  it('starts a commit message with one short line of the task or the request', () => {
+    const prompt = `${'x'.repeat(80)}\nMore`;
+    expect(defaultCommitMessage({ prompt }, { title: 'The task' })).toBe('The task');
+    expect(defaultCommitMessage({ prompt }, undefined)).toBe(`${'x'.repeat(71)}…`);
+    expect(defaultCommitMessage({ prompt: `${'x'.repeat(72)}\nMore` }, undefined)).toBe('x'.repeat(72));
   });
 
   it('shows a requested cancel until the run is final', () => {

@@ -2,7 +2,7 @@
 const HIDDEN = Object.freeze({ inputSnapshot: true, diff: true });
 
 /** Long columns that list items leave out as well (contract §7.8). */
-const HIDDEN_IN_LISTS = Object.freeze({ ...HIDDEN, prompt: true, result: true, changedFiles: true });
+const HIDDEN_IN_LISTS = Object.freeze({ ...HIDDEN, prompt: true, result: true, changedFiles: true, commitMessage: true });
 
 /** The largest value of the `INTEGER` column `sequence`. */
 const MAX_SEQUENCE = 2_147_483_647;

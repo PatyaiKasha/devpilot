@@ -128,6 +128,7 @@ describe.skipIf(!TEST_DATABASE_URL)('Agent Executions API', () => {
         timeoutSeconds: 900,
         result: null,
         changedFiles: [],
+        commit: { state: 'unavailable', message: null, hash: null, failure: null, requestedAt: null, finishedAt: null },
         failure: null,
         cancelRequestedAt: null,
         startedAt: null,
@@ -305,8 +306,10 @@ describe.skipIf(!TEST_DATABASE_URL)('Agent Executions API', () => {
   it('answers 404 on every path for unknown, malformed and foreign IDs', async () => {
     const foreign = await store({ ownerId: OTHER_OWNER });
     for (const id of [...BAD_IDS, foreign.id]) {
-      for (const [method, path] of [['GET', ''], ['GET', '/events'], ['GET', '/diff'], ['POST', '/cancel']]) {
-        expectError(await call(method, `/${id}${path}`), 404, 'RESOURCE_NOT_FOUND');
+      for (const [method, path, body] of [
+        ['GET', ''], ['GET', '/events'], ['GET', '/diff'], ['POST', '/cancel'], ['POST', '/commit', { message: 'Fix' }],
+      ]) {
+        expectError(await call(method, `/${id}${path}`, body), 404, 'RESOURCE_NOT_FOUND');
       }
     }
     expect((await db.agentExecution.findUnique({ where: { id: foreign.id } })).status).toBe('queued');
@@ -320,6 +323,7 @@ describe.skipIf(!TEST_DATABASE_URL)('Agent Executions API', () => {
       changedFiles: [{ path: 'README.md', change: 'modified' }],
       diff: 'the diff',
       baseCommit: 'abc123',
+      changesTree: 'def456',
     });
     const response = await call('GET', `/${id}`);
     const { data } = expectResponse(response, 200, executionResponseSchema);
@@ -327,10 +331,12 @@ describe.skipIf(!TEST_DATABASE_URL)('Agent Executions API', () => {
       status: 'completed',
       model: 'claude-example',
       result: 'Done.',
-      changedFiles: [{ path: 'README.md', change: 'modified' }],
+      // Stored before `ignored` existed.
+      changedFiles: [{ path: 'README.md', change: 'modified', ignored: false }],
+      commit: { state: 'available' },
       finishedAt: NOW.toISOString(),
     });
-    for (const hidden of ['private instructions', 'the diff', 'abc123', OWNER]) expect(response.body).not.toContain(hidden);
+    for (const hidden of ['private instructions', 'the diff', 'abc123', 'def456', OWNER]) expect(response.body).not.toContain(hidden);
   });
 
   describe('GET /executions/:executionId/events', () => {
@@ -438,6 +444,66 @@ describe.skipIf(!TEST_DATABASE_URL)('Agent Executions API', () => {
       const responses = await Promise.all([cancel(id), cancel(id)]);
       expect(responses.map(({ statusCode }) => statusCode).sort()).toEqual([200, 409]);
       expect(await db.executionEvent.count({ where: { executionId: id } })).toBe(1);
+    });
+  });
+
+  describe('POST /executions/:executionId/commit', () => {
+    const commit = (id, payload = { message: '  Fix the typos\n\nMore ' }) => call('POST', `/${id}/commit`, payload);
+    const CHANGES = { baseCommit: 'a'.repeat(40), changesTree: 'b'.repeat(40) };
+    const REQUESTED = { ...CHANGES, commitState: 'requested', commitMessage: 'Fix', commitRequestedAt: NOW };
+    const COMMITTED = { ...REQUESTED, commitState: 'committed', commitHash: 'c'.repeat(40), commitFinishedAt: NOW };
+    const REFUSED = { ...REQUESTED, commitState: 'failed', commitFailureCode: 'head_moved', commitFailureMessage: 'Moved.', commitFinishedAt: NOW };
+
+    it.each(['completed', 'failed', 'cancelled'])('stores the request for a %s execution', async (state) => {
+      const { id } = await store({ ...STATES[state], ...CHANGES });
+      const { data } = expectResponse(await commit(id), 200, executionResponseSchema);
+      expect(data.status).toBe(state);
+      expect(data.commit).toEqual({
+        state: 'requested', message: 'Fix the typos\n\nMore', hash: null, failure: null, requestedAt: expect.any(String), finishedAt: null,
+      });
+      expect(expectResponse(await call('GET', `/${id}`), 200, executionResponseSchema).data).toEqual(data);
+    });
+
+    it('accepts a new request after a refusal, and forgets the refusal', async () => {
+      const { id } = await store({ ...STATES.completed, ...REFUSED });
+      const before = expectResponse(await call('GET', `/${id}`), 200, executionResponseSchema).data;
+      expect(before.commit).toMatchObject({ state: 'failed', failure: { code: 'head_moved', message: 'Moved.' }, finishedAt: NOW.toISOString() });
+      const { data } = expectResponse(await commit(id), 200, executionResponseSchema);
+      expect(data.commit).toMatchObject({ state: 'requested', failure: null, finishedAt: null });
+    });
+
+    it.each([
+      ['a queued execution', 'queued', {}, 'EXECUTION_NOT_FINISHED'],
+      ['a running execution', 'running', {}, 'EXECUTION_NOT_FINISHED'],
+      ['an execution without changes to commit', 'completed', {}, 'EXECUTION_NOT_COMMITTABLE'],
+      ['a request that is open', 'completed', REQUESTED, 'EXECUTION_ALREADY_COMMITTED'],
+      ['a commit that was made', 'completed', COMMITTED, 'EXECUTION_ALREADY_COMMITTED'],
+    ])('refuses %s and leaves it as it is', async (_name, state, data, code) => {
+      const stored = await store({ ...STATES[state], ...data });
+      expectError(await commit(stored.id), 409, code);
+      expect(await db.agentExecution.findUnique({ where: { id: stored.id } })).toEqual(stored);
+    });
+
+    it('returns the hash only once the commit was made', async () => {
+      const read = async (data) => {
+        const { id } = await store({ ...STATES.completed, ...data });
+        return expectResponse(await call('GET', `/${id}`), 200, executionResponseSchema).data.commit;
+      };
+      expect(await read(COMMITTED)).toMatchObject({ state: 'committed', hash: COMMITTED.commitHash });
+      expect(await read({ ...REQUESTED, commitHash: COMMITTED.commitHash })).toMatchObject({ state: 'requested', hash: null });
+    });
+
+    it('two requests at the same time: one succeeds, one is refused', async () => {
+      const { id } = await store({ ...STATES.completed, ...CHANGES });
+      const responses = await Promise.all([commit(id), commit(id)]);
+      expect(responses.map(({ statusCode }) => statusCode).sort()).toEqual([200, 409]);
+    });
+
+    it('validates the body', async () => {
+      const { id } = await store({ ...STATES.completed, ...CHANGES });
+      for (const payload of [{}, { message: ' ' }, { message: 'a\0b' }, { message: 'Fix', push: true }]) {
+        expectError(await commit(id, payload), 400, 'VALIDATION_ERROR');
+      }
     });
   });
 });

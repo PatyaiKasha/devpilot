@@ -2,7 +2,7 @@ const toIso = (date) => (date ? date.toISOString() : null);
 
 /**
  * Persistence record → list item (contract §7.8). Field by field, so the
- * owner, the input snapshot and the base commit never reach a client.
+ * owner, the input snapshot, the base commit and the tree never reach a client.
  */
 export function toExecutionSummaryDto(record) {
   return {
@@ -27,14 +27,31 @@ export function toExecutionSummaryDto(record) {
   };
 }
 
-/** Persistence record → Execution DTO (contract §7.8). */
+/** The commit of the changes. The hash of one that is only being made is not returned. */
+function toCommitDto(record) {
+  const state = record.commitState ?? (record.changesTree === null ? 'unavailable' : 'available');
+  return {
+    state,
+    message: record.commitMessage,
+    hash: state === 'committed' ? record.commitHash : null,
+    failure:
+      record.commitFailureCode === null
+        ? null
+        : { code: record.commitFailureCode, message: record.commitFailureMessage },
+    requestedAt: toIso(record.commitRequestedAt),
+    finishedAt: toIso(record.commitFinishedAt),
+  };
+}
+
+/** Persistence record → Execution DTO (contract §7.8). Older rows have no `ignored`. */
 export function toExecutionDto(record) {
   return {
     ...toExecutionSummaryDto(record),
     prompt: record.prompt,
     timeoutSeconds: record.timeoutSeconds,
     result: record.result,
-    changedFiles: record.changedFiles.map(({ path, change }) => ({ path, change })),
+    changedFiles: record.changedFiles.map(({ path, change, ignored = false }) => ({ path, change, ignored })),
+    commit: toCommitDto(record),
   };
 }
 

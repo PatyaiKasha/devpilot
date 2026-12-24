@@ -4,7 +4,7 @@
 **Date:** 23 December 2026  
 **Decided by:** project owner (issue #162, E-00…E-08)  
 **Recorded as:** D-016  
-**Amended:** 23 December 2026, files with keys and passwords (issue #170)  
+**Amended:** 23 December 2026, files with keys and passwords (issue #170); 23 December 2026, commit on request (issue #187, D-018)  
 **Builds on:** ADR-003 (local, one user), ADR-004 (the vendor's CLI on the owner's subscription)  
 **Affects:** `04-API_CONTRACTS.md` §21; `03-BACKEND_ARCHITECTURE.md` §3, §11, §12, §14 and Phase 7
 
@@ -18,7 +18,7 @@ The architecture planned Redis, BullMQ and SSE for this phase. It was written be
 
 1. **Files only.** The agent can read, search, edit and write files of one project. It cannot run commands. Running them needs an operating-system sandbox and a new decision.
 2. **A project has a local folder.** A new nullable Project field, `localPath`, must be a Git working tree inside a folder that the server configuration allows.
-3. **A run starts from a clean Git working tree.** DevPilot shows the changed files and the diff. It never commits, pushes or reverts: the owner does.
+3. **A run starts from a clean Git working tree.** DevPilot shows the changed files and the diff. It never commits, pushes or reverts: the owner does. (Commit: see the addition below.)
 4. **The queue is a PostgreSQL table**, and one execution runs at a time. No Redis and no BullMQ.
 5. **A separate worker process** (`apps/worker`) starts the CLI, so restarting the API does not stop a run.
 6. **The browser polls** for new events every second or two. Every event is stored with a sequence number, so SSE can be added later without changing the data.
@@ -37,6 +37,18 @@ Accepted by the owner on 23 December 2026. The agent cannot read, find or write 
 
 The list works by name, so it cannot be complete: a password in an ordinary file stays readable, and what the agent reads goes to the vendor. A project that needs a change in one of these files gets it from the owner.
 
+## Addition: commit on request
+
+Accepted by the owner on 23 December 2026 (issue #187). It changes decision 3:
+
+1. DevPilot commits the changes of a run only when the owner asks for it on the page of that run. It never pushes or reverts.
+2. Every finished run with changes can be committed, also a failed or cancelled one. The dialog names the status.
+3. The commit contains all changes of the run or nothing: no choice of files. Files that Git ignores are shown but not committed, and the dialog says so.
+4. The author is the owner, from the Git settings of the project, without a trailer that names the agent. Without a name or email the commit is refused with an explanation.
+5. When the diff was cut or the list of files is full, there is no button, because the owner has not seen everything. The page points to `git diff`.
+
+The worker makes the commit, between runs. What is committed is what was shown: if a file, the index or `HEAD` changed after the run, nothing is committed. No hook, editor, signing program or filter of the project starts, so checks that the owner keeps in a `pre-commit` hook do not run either.
+
 ## Conditions before the worker is used on real projects
 
 - The rules that close `.env*`, `.git`, the agent's settings and the files of the addition above are tested against the real CLI, not only configured.
@@ -54,7 +66,7 @@ The list works by name, so it cannot be complete: a password in an ordinary file
 ## Consequences
 
 - The owner runs the tests after a run: the agent cannot check its own work by running it.
-- The owner must commit or stash before each run.
+- The owner must commit or stash before each run. The changes of the previous run can be committed on its page.
 - The agent can change files that run later, such as `package.json` scripts. Reviewing the diff before running anything is part of the workflow, and the interface must say so.
 - One run at a time means that a long run delays the next one.
 - The contract describes executions in its own section, marked as not implemented, until the endpoints exist.

@@ -261,46 +261,61 @@ model AgentProfileKnowledgeDocument {
 // agent profile on a project, and the queue of the worker (oldest `queued`
 // row first). `agentProfileName` and `projectName` are copies made at
 // creation. `inputSnapshot` is what the agent received; the API never returns
-// it. `changedFiles` is an array of `{ path, change }`. `baseCommit` is the
-// commit the run started from. Lengths are validated by @devpilot/contracts.
+// it. `changedFiles` is an array of `{ path, change, ignored }`; rows from
+// before issue #187 have no `ignored`. `baseCommit` is the commit the run
+// started from. `changesTree` is the Git tree of the changes, set only when
+// DevPilot may commit them (contract §7.8); `commitState` is null until the
+// owner asks for the commit. `commitHash` is written before the branch moves,
+// so that a crash cannot lead to a second commit. Lengths are validated by
+// @devpilot/contracts.
 // CHECK constraints in the migration SQL:
 // - status IN EXECUTION_STATUSES, adapter IN EXECUTION_ADAPTERS,
 //   failure_code IN EXECUTION_FAILURE_CODES;
 // - the lifecycle rules of contract §21 (failure, retry_at, started_at,
 //   finished_at and cancel_requested_at against the status);
 // - timeout_seconds within EXECUTION_LIMITS;
+// - commit_state, commit_failure_code: values, and the other commit_* columns
+//   against the state;
 // - input_snapshot is a JSON object and changed_files a JSON array.
 model AgentExecution {
-  id                String           @id @default(uuid()) @db.Uuid
-  ownerId           String           @map("owner_id") @db.Uuid
-  agentProfileId    String           @map("agent_profile_id") @db.Uuid
-  agentProfile      AgentProfile     @relation(fields: [agentProfileId], references: [id], onDelete: Restrict)
-  agentProfileName  String           @map("agent_profile_name") @db.VarChar(100)
-  projectId         String           @map("project_id") @db.Uuid
-  project           Project          @relation(fields: [projectId], references: [id], onDelete: Restrict)
-  projectName       String           @map("project_name") @db.VarChar(100)
-  taskId            String?          @map("task_id") @db.Uuid
-  task              Task?            @relation(fields: [taskId], references: [id], onDelete: Restrict)
-  adapter           String           @default("claude_code") @db.VarChar(32)
-  model             String?
-  status            String           @default("queued") @db.VarChar(16)
-  prompt            String
-  timeoutSeconds    Int              @default(900) @map("timeout_seconds")
-  inputSnapshot     Json             @map("input_snapshot")
-  baseCommit        String?          @map("base_commit") @db.VarChar(64)
-  result            String?
-  changedFiles      Json             @default("[]") @map("changed_files")
-  diff              String           @default("")
-  diffTruncated     Boolean          @default(false) @map("diff_truncated")
-  failureCode       String?          @map("failure_code") @db.VarChar(32)
-  failureMessage    String?          @map("failure_message") @db.VarChar(500)
-  retryAt           DateTime?        @map("retry_at") @db.Timestamptz(3)
-  cancelRequestedAt DateTime?        @map("cancel_requested_at") @db.Timestamptz(3)
-  startedAt         DateTime?        @map("started_at") @db.Timestamptz(3)
-  finishedAt        DateTime?        @map("finished_at") @db.Timestamptz(3)
-  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt         DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
-  events            ExecutionEvent[]
+  id                   String           @id @default(uuid()) @db.Uuid
+  ownerId              String           @map("owner_id") @db.Uuid
+  agentProfileId       String           @map("agent_profile_id") @db.Uuid
+  agentProfile         AgentProfile     @relation(fields: [agentProfileId], references: [id], onDelete: Restrict)
+  agentProfileName     String           @map("agent_profile_name") @db.VarChar(100)
+  projectId            String           @map("project_id") @db.Uuid
+  project              Project          @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  projectName          String           @map("project_name") @db.VarChar(100)
+  taskId               String?          @map("task_id") @db.Uuid
+  task                 Task?            @relation(fields: [taskId], references: [id], onDelete: Restrict)
+  adapter              String           @default("claude_code") @db.VarChar(32)
+  model                String?
+  status               String           @default("queued") @db.VarChar(16)
+  prompt               String
+  timeoutSeconds       Int              @default(900) @map("timeout_seconds")
+  inputSnapshot        Json             @map("input_snapshot")
+  baseCommit           String?          @map("base_commit") @db.VarChar(64)
+  result               String?
+  changedFiles         Json             @default("[]") @map("changed_files")
+  diff                 String           @default("")
+  diffTruncated        Boolean          @default(false) @map("diff_truncated")
+  failureCode          String?          @map("failure_code") @db.VarChar(32)
+  failureMessage       String?          @map("failure_message") @db.VarChar(500)
+  retryAt              DateTime?        @map("retry_at") @db.Timestamptz(3)
+  cancelRequestedAt    DateTime?        @map("cancel_requested_at") @db.Timestamptz(3)
+  changesTree          String?          @map("changes_tree") @db.VarChar(64)
+  commitState          String?          @map("commit_state") @db.VarChar(16)
+  commitMessage        String?          @map("commit_message")
+  commitHash           String?          @map("commit_hash") @db.VarChar(64)
+  commitFailureCode    String?          @map("commit_failure_code") @db.VarChar(32)
+  commitFailureMessage String?          @map("commit_failure_message") @db.VarChar(500)
+  commitRequestedAt    DateTime?        @map("commit_requested_at") @db.Timestamptz(3)
+  commitFinishedAt     DateTime?        @map("commit_finished_at") @db.Timestamptz(3)
+  startedAt            DateTime?        @map("started_at") @db.Timestamptz(3)
+  finishedAt           DateTime?        @map("finished_at") @db.Timestamptz(3)
+  createdAt            DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  events               ExecutionEvent[]
 
   // ADR-005: one execution runs at a time. By the lifecycle constraints,
   // "started and not finished" is exactly the status `starting` or `running`.
@@ -309,6 +324,9 @@ model AgentExecution {
   @@index([ownerId, createdAt])
   // The queue: the oldest `queued` row.
   @@index([status, createdAt])
+  // The commits the owner asked for, which the worker looks for between runs.
+  // By the constraints, "requested and not finished" is the state `requested`.
+  @@index([ownerId, commitRequestedAt], map: "agent_executions_commit_requested_idx", where: { commitRequestedAt: { not: null }, commitFinishedAt: null })
   // The foreign keys: RESTRICT checks and the list filters.
   @@index([agentProfileId])
   @@index([projectId])

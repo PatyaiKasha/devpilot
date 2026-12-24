@@ -1,5 +1,6 @@
-// Agent runs (issue #182, ADR-005): start a run in the web application, follow
-// it, review its changes, and cancel another one. Through the real web app,
+// Agent runs (issues #182 and #187, ADR-005): start a run in the web
+// application, follow it, review and commit its changes, start the next one,
+// and cancel another one. Through the real web app,
 // API, database and worker; only the CLI is a stand-in, so no subscription is
 // needed (apps/worker/test/fake-claude.js).
 import { spawn } from 'node:child_process';
@@ -23,6 +24,8 @@ test.describe.configure({ mode: 'serial' });
 let workspace;
 let worker;
 let output = '';
+/** The project and the page of the first run, which the second test goes on with. */
+let reviewed;
 
 function startWorker() {
   const { HOME, PATH } = process.env;
@@ -46,6 +49,9 @@ async function createProject(request, name) {
 
 test.beforeAll(() => {
   workspace = createWorkspace();
+  // The worker takes the author of a commit from the settings of the project.
+  git(workspace.project, 'config', 'user.name', 'The Owner');
+  git(workspace.project, 'config', 'user.email', 'owner@example.com');
 });
 
 test.beforeEach(({ page }) => useLocalInstallation(page));
@@ -100,7 +106,7 @@ test('start a run from a project, follow it, and review what it changed', async 
   await expect(page.getByRole('main').locator('img')).toHaveCount(0);
   await expectAccessible(page);
 
-  // Nothing was committed or reverted.
+  // Nothing is committed or reverted until the owner asks for it.
   expect(git(workspace.project, 'log', '--oneline').trim().split('\n')).toHaveLength(1);
   expect(readFileSync(path.join(workspace.project, 'a.txt'), 'utf8')).toBe('changed\n');
 
@@ -112,6 +118,46 @@ test('start a run from a project, follow it, and review what it changed', async 
   await expectAccessible(page);
   await table.getByRole('link').click();
   await expect(status).toHaveText('Completed');
+  reviewed = { projectId: project.id, url: page.url() };
+  expect(errors).toEqual([]);
+});
+
+test('commit the changes of the run from its page, then start the next one', async ({ page }) => {
+  const errors = collectErrors(page);
+  const status = page.getByRole('region', { name: 'Status' }).getByRole('status');
+  await page.goto(reviewed.url);
+
+  const commit = page.getByRole('region', { name: 'Commit' });
+  await commit.getByRole('button', { name: 'Commit changes' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Commit these changes?' });
+  await expect(dialog).toContainText('3 files in one commit');
+  await expect(dialog.getByRole('list', { name: 'Files that run later' })).toHaveText('package.json');
+  await expect(dialog.getByRole('textbox', { name: 'Commit message' })).toHaveValue('E2E: change the files.');
+  await expectAccessible(page);
+  await dialog.getByRole('textbox', { name: 'Commit message' }).fill('Reviewed <b>changes</b>');
+  await dialog.getByRole('button', { name: 'Commit', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(commit, output).toContainText('Committed as', { timeout: 30_000 });
+  const [hash, subject, author] = git(workspace.project, 'log', '-1', '--format=%H|%s|%an').trim().split('|');
+  expect([subject, author]).toEqual(['Reviewed <b>changes</b>', 'The Owner']);
+  await expect(commit).toContainText(hash.slice(0, 7));
+  expect(git(workspace.project, 'log', '--oneline').trim().split('\n')).toHaveLength(2);
+  expect(git(workspace.project, 'status', '--porcelain')).toBe('');
+  await page.reload();
+  await expect(commit).toContainText(hash.slice(0, 7));
+  await expect(commit.getByRole('button')).toHaveCount(0);
+  await expectAccessible(page);
+
+  // The folder is clean, so the next run starts.
+  await page.getByRole('link', { name: 'New run like this' }).click();
+  await page.getByRole('textbox', { name: 'Request' }).fill('E2E: change the files again.');
+  await page.getByRole('button', { name: 'Start run' }).click();
+  await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}$/);
+  await expect(status, output).toHaveText('Completed', { timeout: 30_000 });
+  await expect(page.getByText('No files were changed.')).toBeVisible();
+
+  await page.goto(`/runs?projectId=${reviewed.projectId}`);
+  await expect(page.getByRole('table', { name: 'Runs' }).getByRole('row')).toHaveCount(3); // header + 2
   expect(errors).toEqual([]);
 });
 

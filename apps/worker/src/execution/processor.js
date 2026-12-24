@@ -1,8 +1,6 @@
 // One execution from `starting` to its final status (contract §7.8, §8.10).
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { resolveProjectPath } from '@devpilot/api/shared';
-
 import { runClaudeCode } from '../agent/claude-code.js';
 import { checkClaude } from '../agent/claude-checks.js';
 import { buildPrompt } from '../agent/prompt.js';
@@ -11,9 +9,10 @@ import { createGit } from '../system/git.js';
 import { killRunProcesses } from '../system/processes.js';
 
 import { ExecutionFailure } from './failure.js';
+import { persist } from './persist.js';
+import { requireProjectFolder } from './project-folder.js';
 
 const SNAPSHOT_VERSION = 1;
-const FINISH_ATTEMPTS = 5;
 
 /** Why a run was stopped, when nobody asked to cancel it. */
 const STOP_FAILURES = Object.freeze({
@@ -49,14 +48,7 @@ export function createProcessor({ queue, config, logger, env: source = process.e
     }
   }
 
-  /** The folder of the snapshot, if it is still the same allowed Git folder. */
-  async function requireFolder(snapshot) {
-    const folder = await resolveProjectPath(snapshot.project.localPath, config.projectRoots);
-    if (folder !== snapshot.project.localPath) {
-      throw new ExecutionFailure('project_path_unavailable', 'The project folder is missing or no longer allowed.');
-    }
-    return folder;
-  }
+  const requireFolder = (snapshot) => requireProjectFolder(snapshot, config.projectRoots);
 
   async function prepare(execution, signal) {
     const snapshot = execution.inputSnapshot;
@@ -107,19 +99,10 @@ export function createProcessor({ queue, config, logger, env: source = process.e
     }
   }
 
-  /** The database may be away for a moment; an unfinished row would block the queue. */
   async function finish(executionId, outcome) {
-    for (let attempt = 1; ; attempt += 1) {
-      try {
-        const status = await queue.finish(executionId, outcome);
-        const failureCode = status === 'failed' ? outcome.failure?.code : undefined;
-        logger.info('execution finished', { executionId, status, failureCode });
-        return;
-      } catch (error) {
-        if (attempt === FINISH_ATTEMPTS) throw error;
-        await sleep(attempt * 200);
-      }
-    }
+    const status = await persist(() => queue.finish(executionId, outcome));
+    const failureCode = status === 'failed' ? outcome.failure?.code : undefined;
+    logger.info('execution finished', { executionId, status, failureCode });
   }
 
   return {

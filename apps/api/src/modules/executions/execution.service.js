@@ -4,7 +4,10 @@ import { isUuid } from '../../common/ids.js';
 
 import {
   agentProfileDisabled,
+  executionAlreadyCommitted,
   executionFinished,
+  executionNotCommittable,
+  executionNotFinished,
   executionNotFound,
   invalidReference,
   projectArchived,
@@ -15,8 +18,8 @@ import { toExecutionDto, toExecutionEventDto, toExecutionSummaryDto, toInputSnap
 
 /**
  * Agent execution use cases (contract §8.10, ADR-005). The API only keeps
- * the records and the queue: it never starts an agent. The worker takes the
- * queued rows.
+ * the records and the queue: it never starts an agent and runs no Git command.
+ * The worker takes the queued rows and the requested commits.
  *
  * @param {{ repository: ReturnType<typeof import('./execution.repository.js').createExecutionRepository>,
  *   now?: () => Date }} deps
@@ -131,6 +134,29 @@ export function createExecutionService({ repository, now = () => new Date() }) {
             status: 'cancelled',
             cancelRequestedAt,
             finishedAt: cancelRequestedAt,
+          }),
+        );
+      });
+    },
+
+    /**
+     * Stores the owner's request to commit the changes; the worker makes the
+     * commit. A failed one can be asked for again.
+     */
+    commitExecution(actor, executionId, { message }) {
+      return repository.transaction(async (repo) => {
+        const execution = await orNotFound(executionId, (id) => repo.lockExecution(actor.id, id));
+        if (!isFinalExecutionStatus(execution.status)) throw executionNotFinished();
+        if (['requested', 'committed'].includes(execution.commitState)) throw executionAlreadyCommitted();
+        if (execution.changesTree === null) throw executionNotCommittable();
+        return toExecutionDto(
+          await repo.update(execution.id, {
+            commitState: 'requested',
+            commitMessage: message,
+            commitRequestedAt: now(),
+            commitFinishedAt: null,
+            commitFailureCode: null,
+            commitFailureMessage: null,
           }),
         );
       });

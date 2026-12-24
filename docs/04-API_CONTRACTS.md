@@ -1,6 +1,6 @@
 # DevPilot — API Contracts
 
-**Version:** 1.4.1  
+**Version:** 1.5.0  
 **Status:** Proposed MVP contract baseline (authoritative)  
 **Date:** 23 December 2026  
 **Related documents:** `BACKEND_ARCHITECTURE.md`, `MVP_IMPLEMENTATION_PLAN.md`
@@ -31,7 +31,7 @@ Any contract change must update this document, shared schemas, backend implement
 - Knowledge: global and project-scoped Markdown documents.
 - Overview: read-only dashboard aggregation.
 - Search: search supported persisted records.
-- Agent Executions (after the MVP, ADR-005): queue, read and cancel runs. A separate worker process runs them.
+- Agent Executions (after the MVP, ADR-005): queue, read and cancel runs, and commit their changes on request. A separate worker process does the work.
 
 ### Explicitly excluded
 
@@ -238,6 +238,8 @@ AI model capabilities and agent capabilities are string tags in v1. They are met
 - **ExecutionFailureCode:** see §7.8.
 - **ExecutionTool:** `read`, `search`, `edit`, `write`, `other`.
 - **FileChange:** `added`, `modified`, `deleted`.
+- **ExecutionCommitState:** `unavailable`, `available`, `requested`, `committed`, `failed`.
+- **ExecutionCommitFailureCode:** see §7.8.
 
 ## 7. Resource DTOs
 
@@ -430,7 +432,15 @@ An execution is one run of an agent profile on one project (ADR-005, D-016). The
   "prompt": "Fix the typos in the README.",
   "timeoutSeconds": 900,
   "result": "Fixed three typos.",
-  "changedFiles": [{ "path": "README.md", "change": "modified" }],
+  "changedFiles": [{ "path": "README.md", "change": "modified", "ignored": false }],
+  "commit": {
+    "state": "available",
+    "message": null,
+    "hash": null,
+    "failure": null,
+    "requestedAt": null,
+    "finishedAt": null
+  },
   "failure": null,
   "cancelRequestedAt": null,
   "startedAt": "2026-12-23T10:01:00.000Z",
@@ -448,13 +458,14 @@ An execution is one run of an agent profile on one project (ADR-005, D-016). The
 | `prompt` | string | Required, trimmed, 1–20,000 chars |
 | `timeoutSeconds` | integer | 60–3,600, default 900. Counted from `startedAt` |
 | `result` | string/null | The agent's last message, max 100,000 chars |
-| `changedFiles` | array | Max 1,000 items; paths are relative to the project folder. Also filled in for failed and cancelled executions |
+| `changedFiles` | array | Max 1,000 items; paths are relative to the project folder. Also filled in for failed and cancelled executions. `ignored`: Git ignores the file, so it is not part of a commit |
+| `commit` | object | The commit of the changes, see below |
 | `failure` | object/null | `code`, `message` (max 500 chars) and `retryAt`. Set exactly when `status` is `failed` |
 | `cancelRequestedAt` | datetime/null | Always set when `status` is `cancelled` |
 | `startedAt` | datetime/null | When the worker took the execution; null while `queued` |
 | `finishedAt` | datetime/null | Set exactly when the status is final |
 
-Lists return the same object without `prompt`, `timeoutSeconds`, `result` and `changedFiles`. The project folder, the snapshot of the agent's input, account details and cost estimates are never returned.
+Lists return the same object without `prompt`, `timeoutSeconds`, `result`, `changedFiles` and `commit`. The project folder, the snapshot of the agent's input, account details and cost estimates are never returned.
 
 | Failure code | Meaning |
 |---|---|
@@ -470,6 +481,30 @@ Lists return the same object without `prompt`, `timeoutSeconds`, `result` and `c
 | `agent_failed` | Any other failure of the agent |
 
 These are values of a stored execution, not HTTP errors: reading a failed execution returns `200`.
+
+#### Commit of the changes
+
+DevPilot commits the changes of a run only when the owner asks for it on the page of that run. It never pushes or reverts. (ADR-005, D-018)
+
+| `commit.state` | Meaning |
+|---|---|
+| `unavailable` | Nothing to commit: the execution has not finished, changed nothing or only ignored files, or its changes were not shown in full (a cut diff, or a list of files at its limit). Also executions from before version 1.5.0 |
+| `available` | The changes can be committed |
+| `requested` | The worker has not answered the request yet |
+| `committed` | The commit was made; `hash` is its full Git hash |
+| `failed` | Nothing was committed; `failure` says why. The request can be repeated |
+
+`message` (1–10,000 chars) and `requestedAt` are set from `requested` on, `finishedAt` for `committed` and `failed`, `hash` only for `committed`, and `failure` (`code` and `message`, max 500 chars) only for `failed`.
+
+| Commit failure code | Meaning |
+|---|---|
+| `request_expired` | The request waited for the worker for more than 24 hours |
+| `project_path_unavailable` | The project folder is missing or no longer allowed |
+| `filter_not_allowed` | Git is configured with a filter other than Git LFS, which could start a program |
+| `head_moved` | The project is no longer at the commit the run started from |
+| `changes_differ` | The files or the staged changes are not the ones the run left |
+| `author_unknown` | Git has no name or email for the project |
+| `commit_failed` | Any other reason, such as an unfinished merge |
 
 #### Execution events
 
@@ -646,6 +681,7 @@ Search result fields: `type`, `id`, `title`, nullable `excerpt`, frontend `url`,
 | `GET /executions/:executionId/events` | Query: `after` (default 0), `limit` 1–200 (default 100) | 200 `{ status, events, nextAfter, hasMore }` |
 | `GET /executions/:executionId/diff` | Path ID | 200 `{ diff, truncated }` |
 | `POST /executions/:executionId/cancel` | No body | 200 Execution |
+| `POST /executions/:executionId/commit` | `message` | 200 Execution, `commit.state` = `requested` |
 
 - **Create.** The profile must be enabled (`422 AGENT_PROFILE_DISABLED`). The project must be active (`422 PROJECT_ARCHIVED`) and have a folder (`422 PROJECT_PATH_REQUIRED`). Unknown references return `422 INVALID_REFERENCE`, and so do an archived task and a task of another project; `details[]` has one entry per bad reference, with the code `not_found`, `archived` or `other_project`. The Git working tree is checked when the run starts, because the execution may wait in the queue.
 - **Profile links.** `projectIds` of a profile does not limit where it can run. Its preferred tool and model are not applied in this version: the adapter is Claude Code with the model chosen by the CLI.
@@ -656,6 +692,8 @@ Search result fields: `type`, `id`, `title`, nullable `excerpt`, frontend `url`,
 - **Cancel.** A queued execution is cancelled at once. For a started one, `cancelRequestedAt` is set and the status changes when the process has stopped. Repeating the request before that returns the same execution. A finished execution returns `409 EXECUTION_FINISHED`.
 - **Events.** The client sends the last `nextAfter` as `after`. It asks again at once while `hasMore` is true, and stops when the status is final and `hasMore` is false.
 - **Diff.** A unified diff against the commit the run started from, taken when the run ended, at most 500,000 characters. Empty while the execution is not finished.
+- **Commit.** Allowed for every finished execution whose `commit.state` is `available` or `failed`, whatever its status. The API stores the request; the worker answers it between runs, before the next one. The client polls the execution while the state is `requested`. Before the end: `409 EXECUTION_NOT_FINISHED`; `unavailable`: `409 EXECUTION_NOT_COMMITTABLE`; `requested` or `committed`: `409 EXECUTION_ALREADY_COMMITTED`.
+- **What a commit contains.** All changes of the execution that Git does not ignore, exactly as they were when it ended, or nothing: if a file, the index or `HEAD` changed since then, the commit fails and the folder stays as it is. The author is the one in the Git settings of the project. Hooks, editors and signing programs do not run. The commit goes to the branch that is checked out, and nothing is pushed.
 - Executions cannot be edited or deleted in this version.
 
 ## 9. Validation and PATCH semantics
@@ -689,6 +727,9 @@ Search result fields: `type`, `id`, `title`, nullable `excerpt`, frontend `url`,
 | `CONFLICT` | 409 | General state/uniqueness conflict |
 | `PROJECT_NAME_CONFLICT` | 409 | Only if project-name uniqueness is adopted |
 | `EXECUTION_FINISHED` | 409 | The execution has already finished (§8.10) |
+| `EXECUTION_NOT_FINISHED` | 409 | The execution has not finished yet (§8.10) |
+| `EXECUTION_NOT_COMMITTABLE` | 409 | The execution has no changes that can be committed (§8.10) |
+| `EXECUTION_ALREADY_COMMITTED` | 409 | The commit was already made or requested (§8.10) |
 | `INVALID_REFERENCE` | 422 | Referenced record invalid |
 | `PROJECT_ARCHIVED` | 422 | Operation requires active project |
 | `INVALID_STATUS_TRANSITION` | 422 | Task transition not allowed |
@@ -910,6 +951,7 @@ G-01…G-15 were accepted by the project owner on 13 December 2026 (GitHub issue
 | 1.3.0 | 2026-12-23 | Additive: the agent execution endpoints are implemented, as accepted in ADR-005 (D-016); §21 moved to §6, §7.8 and §8.10. New there: the `details[]` codes of `INVALID_REFERENCE`, the treatment of unknown filter IDs, and that archived documents are not part of the agent's input. The worker is not implemented yet. Issue #174. |
 | 1.4.0 | 2026-12-23 | The worker runs queued executions (§8.10). Additive: the failure code `queue_expired` (§7.8) and the 24-hour limit in the queue (§8.10), accepted by the owner in issue #176. |
 | 1.4.1 | 2026-12-23 | Documentation only, no schema change: the web application offers executions (§8.10), as accepted by the owner in issue #182 (D-017). |
+| 1.5.0 | 2026-12-23 | Additive: the owner can commit the changes of an execution (`POST /executions/:executionId/commit`, `commit` and `changedFiles[].ignored` in §7.8, three error codes in §10), accepted by the owner in issue #187 (ADR-005 addition, D-018). |
 
 ## 21. Agent executions (moved)
 

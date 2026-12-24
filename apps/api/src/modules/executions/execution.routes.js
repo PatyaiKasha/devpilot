@@ -1,5 +1,6 @@
 import {
   buildPaginationMeta,
+  commitExecutionInputSchema,
   createExecutionInputSchema,
   errorResponseSchema,
   executionDiffResponseSchema,
@@ -28,7 +29,7 @@ const QUEUE_NOTE =
   'it is not running, they stay `queued`. One created more than 24 hours ago is not started and becomes `failed`.';
 
 /**
- * The six Agent Executions endpoints (contract §8.10, ADR-005). No edit or
+ * The seven Agent Executions endpoints (contract §8.10, ADR-005). No edit or
  * delete in this version.
  *
  * @param {import('fastify').FastifyInstance} app
@@ -144,6 +145,28 @@ export default async function executionRoutes(app, { service } = {}) {
     },
     async (request) => ({
       data: await executions.cancelExecution(getActor(request), request.params.executionId),
+    }),
+  );
+
+  app.post(
+    '/executions/:executionId/commit',
+    {
+      schema: {
+        tags: TAGS,
+        summary: 'Commit the changes of an agent execution',
+        description:
+          'Stores the request; the worker makes one local commit of all changes that were shown, and `commit` tells how ' +
+          'it went. It never pushes. The commit is refused, and nothing changes, when a file or `HEAD` changed since the ' +
+          'end of the execution. An execution that has not finished returns `409 EXECUTION_NOT_FINISHED`, one without ' +
+          'changes that DevPilot can commit `409 EXECUTION_NOT_COMMITTABLE`, and a commit that was made or requested ' +
+          '`409 EXECUTION_ALREADY_COMMITTED`. After a failure the request can be repeated.',
+        params: executionIdParamsSchema,
+        body: commitExecutionInputSchema,
+        response: { 200: executionResponseSchema, ...errors(400, 404, 409) },
+      },
+    },
+    async (request) => ({
+      data: await executions.commitExecution(getActor(request), request.params.executionId, request.body),
     }),
   );
 }

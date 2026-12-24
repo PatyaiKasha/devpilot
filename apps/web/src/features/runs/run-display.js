@@ -42,6 +42,26 @@ export const FAILURE_MESSAGES = Object.freeze({
   agent_failed: 'The agent stopped with an error.',
 });
 
+/** Why the commit was not made and what to do about it, by `commit.failure.code`. */
+export const COMMIT_FAILURE_MESSAGES = Object.freeze({
+  request_expired: `The request waited for the worker for more than ${EXECUTION_LIMITS.QUEUE_HOURS_MAX} hours. Check that the worker is running, then try again.`,
+  project_path_unavailable: 'The local folder of the project is missing or no longer allowed. Check it in the project settings.',
+  filter_not_allowed: 'Git has a filter other than Git LFS in its settings. DevPilot does not start such programs: commit the changes yourself.',
+  head_moved: 'The project is at another commit than the one the run started from. Commit the changes yourself, if they are not in it already.',
+  changes_differ: 'The files or the staged changes are not the ones shown here any more. Undo your own edits and try again, or commit the changes yourself.',
+  author_unknown: 'Git does not know who you are. Set user.name and user.email for the project, then try again.',
+  commit_failed: 'Git could not make the commit. Check the project folder with git status, then try again.',
+});
+
+const COMMIT_SUBJECT_MAX = 72;
+
+/** The message a commit starts with: the title of the task, or the first line of the request. */
+export function defaultCommitMessage(run, task) {
+  const line = (task?.title ?? run.prompt).split('\n', 1)[0].trim();
+  const characters = [...line];
+  return characters.length > COMMIT_SUBJECT_MAX ? `${characters.slice(0, COMMIT_SUBJECT_MAX - 1).join('')}…` : line;
+}
+
 const TOOL_WORDS = {
   read: { done: 'Read', failed: 'Could not read', denied: 'read' },
   search: { done: 'Searched', failed: 'Could not search', denied: 'search' },

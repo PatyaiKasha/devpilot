@@ -3,11 +3,16 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import {
+  EXECUTION_COMMIT_FAILURE_CODES,
+  EXECUTION_COMMIT_STATES,
   EXECUTION_EVENT_TYPES,
   EXECUTION_FAILURE_CODES,
   EXECUTION_STATUSES,
+  EXECUTION_LIMITS,
   FINAL_EXECUTION_STATUSES,
+  commitExecutionInputSchema,
   createExecutionInputSchema,
+  executionCommitSchema,
   executionDiffResponseSchema,
   executionEventSchema,
   executionEventsPageSchema,
@@ -43,7 +48,8 @@ const execution = {
   prompt: 'Fix the typos in the README.',
   timeoutSeconds: 900,
   result: 'Fixed three typos.',
-  changedFiles: [{ path: 'README.md', change: 'modified' }],
+  changedFiles: [{ path: 'README.md', change: 'modified', ignored: false }],
+  commit: { state: 'available', message: null, hash: null, failure: null, requestedAt: null, finishedAt: null },
   failure: null,
   cancelRequestedAt: null,
   startedAt: at(1),
@@ -51,14 +57,15 @@ const execution = {
   createdAt: at(0),
   updatedAt: at(2),
 };
-const DETAIL_ONLY = ['prompt', 'timeoutSeconds', 'result', 'changedFiles'];
+const DETAIL_ONLY = ['prompt', 'timeoutSeconds', 'result', 'changedFiles', 'commit'];
 const summary = Object.fromEntries(Object.entries(execution).filter(([key]) => !DETAIL_ONLY.includes(key)));
 const failure = { code: 'timed_out', message: 'The time limit was reached.', retryAt: null };
 
+const unavailable = { commit: { ...execution.commit, state: 'unavailable' } };
 const byStatus = {
-  queued: { status: 'queued', startedAt: null, finishedAt: null },
-  starting: { status: 'starting', finishedAt: null },
-  running: { status: 'running', finishedAt: null },
+  queued: { status: 'queued', startedAt: null, finishedAt: null, ...unavailable },
+  starting: { status: 'starting', finishedAt: null, ...unavailable },
+  running: { status: 'running', finishedAt: null, ...unavailable },
   completed: {},
   failed: { status: 'failed', failure },
   cancelled: { status: 'cancelled', cancelRequestedAt: at(1) },
@@ -84,6 +91,49 @@ describe('execution enums (contract §7.8)', () => {
   });
 });
 
+describe('the commit of an execution (contract §7.8, D-018)', () => {
+  const hash = 'a'.repeat(40);
+  const requested = { ...execution.commit, state: 'requested', message: 'Fix the typos', requestedAt: at(3) };
+  const byState = {
+    unavailable: { ...execution.commit, state: 'unavailable' },
+    available: execution.commit,
+    requested,
+    committed: { ...requested, state: 'committed', hash, finishedAt: at(4) },
+    failed: { ...requested, state: 'failed', failure: { code: 'head_moved', message: 'Moved.' }, finishedAt: at(4) },
+  };
+
+  it('has the documented states and failure codes', () => {
+    expect(EXECUTION_COMMIT_STATES).toEqual(['unavailable', 'available', 'requested', 'committed', 'failed']);
+    expect(EXECUTION_COMMIT_FAILURE_CODES).toEqual([
+      'request_expired', 'project_path_unavailable', 'filter_not_allowed', 'head_moved', 'changes_differ', 'author_unknown', 'commit_failed',
+    ]);
+  });
+
+  it.each(EXECUTION_COMMIT_STATES)('accepts a consistent %s commit, and no field of another state', (state) => {
+    const commit = byState[state];
+    expect(executionCommitSchema.parse(commit)).toEqual(commit);
+    const other = { message: 'x', hash, failure: byState.failed.failure, requestedAt: at(3), finishedAt: at(4) };
+    for (const [field, value] of Object.entries(other)) {
+      expect(ok(executionCommitSchema, { ...commit, [field]: commit[field] === null ? value : null }), field).toBe(false);
+    }
+  });
+
+  it('is unavailable until the execution has finished', () => {
+    for (const status of ['queued', 'starting', 'running']) {
+      expect(ok(executionSchema, { ...execution, ...byStatus[status], commit: byState.available })).toBe(false);
+    }
+  });
+
+  it('takes a trimmed message of the documented length', () => {
+    const max = EXECUTION_LIMITS.COMMIT_MESSAGE_MAX;
+    expect(commitExecutionInputSchema.parse({ message: '  Fix\n\nMore \n' })).toEqual({ message: 'Fix\n\nMore' });
+    expect(ok(commitExecutionInputSchema, { message: 'x'.repeat(max) })).toBe(true);
+    for (const input of [{}, { message: ' \n ' }, { message: 'x'.repeat(max + 1) }, { message: 'a\0b' }, { message: 'a', push: true }]) {
+      expect(ok(commitExecutionInputSchema, input)).toBe(false);
+    }
+  });
+});
+
 describe('executionSchema and executionSummarySchema (contract §7.8)', () => {
   it('accept the contract example', () => {
     expect(executionSchema.parse(execution)).toEqual(execution);
@@ -100,7 +150,7 @@ describe('executionSchema and executionSummarySchema (contract §7.8)', () => {
 
   it.each(EXECUTION_STATUSES)('accepts a consistent %s execution', (status) => {
     expect(ok(executionSchema, { ...execution, ...byStatus[status] })).toBe(true);
-    expect(ok(executionSummarySchema, { ...summary, ...byStatus[status] })).toBe(true);
+    expect(ok(executionSummarySchema, { ...summary, ...without(byStatus[status], 'commit') })).toBe(true);
   });
 
   it('accepts executions that ended before the worker took them', () => {

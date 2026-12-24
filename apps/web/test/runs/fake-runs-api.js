@@ -3,14 +3,19 @@
 // `fetch`. Responses use the real envelopes, so page tests run through the
 // real API client and the shared response schemas. Nothing runs by itself:
 // a test plays the worker with `advance`.
-import { createExecutionInputSchema, isFinalExecutionStatus, listExecutionsQuerySchema } from '@devpilot/contracts';
+import { commitExecutionInputSchema, createExecutionInputSchema, isFinalExecutionStatus, listExecutionsQuerySchema } from '@devpilot/contracts';
 import { vi } from 'vitest';
 
 import { createFakeAgentProfilesApi } from '../agent-profiles/fake-agent-profiles-api.js';
 import { createFakeTasksApi } from '../tasks/fake-tasks-api.js';
 
 const PREFIX = '/api/v1';
-const LONG_FIELDS = new Set(['prompt', 'timeoutSeconds', 'result', 'changedFiles']);
+const LONG_FIELDS = new Set(['prompt', 'timeoutSeconds', 'result', 'changedFiles', 'commit']);
+
+/** The `commit` of a run in this state. */
+export function makeCommit(state = 'unavailable', overrides = {}) {
+  return { state, message: null, hash: null, failure: null, requestedAt: null, finishedAt: null, ...overrides };
+}
 
 function json(status, body) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -44,6 +49,7 @@ export function makeRun(overrides = {}) {
     timeoutSeconds: 900,
     result: null,
     changedFiles: [],
+    commit: makeCommit(),
     failure: status === 'failed' ? { code: 'agent_failed', message: 'It failed.', retryAt: null } : null,
     cancelRequestedAt: status === 'cancelled' ? createdAt : null,
     startedAt: started ? createdAt : null,
@@ -112,7 +118,7 @@ export function createFakeRunsApi({ runs: initial = [], events = {}, diffs = {},
       log.set(run.id, []);
       return json(201, { data: run });
     }
-    const [, id, action] = path.match(/^\/executions\/([^/]+)(?:\/(events|diff|cancel))?$/) ?? [];
+    const [, id, action] = path.match(/^\/executions\/([^/]+)(?:\/(events|diff|cancel|commit))?$/) ?? [];
     const run = runs.find((item) => item.id === id);
     if (!run) return json(404, errorBody('RESOURCE_NOT_FOUND'));
     if (action === 'events') {
@@ -133,6 +139,13 @@ export function createFakeRunsApi({ runs: initial = [], events = {}, diffs = {},
       const queued = run.status === 'queued';
       advance(run, { cancelRequestedAt: nextTimestamp(), ...(queued ? { status: 'cancelled', finishedAt: nextTimestamp() } : {}) });
       if (queued) run.startedAt = null;
+      return json(200, { data: run });
+    }
+    if (action === 'commit') {
+      const { message } = commitExecutionInputSchema.parse(body);
+      if (['requested', 'committed'].includes(run.commit.state)) return json(409, errorBody('EXECUTION_ALREADY_COMMITTED'));
+      if (run.commit.state === 'unavailable') return json(409, errorBody('EXECUTION_NOT_COMMITTABLE'));
+      advance(run, { commit: makeCommit('requested', { message, requestedAt: nextTimestamp() }) });
       return json(200, { data: run });
     }
     return json(200, { data: run });
