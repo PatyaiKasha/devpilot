@@ -10,10 +10,12 @@ import { useApiResource } from '../../../hooks/use-api-resource.js';
 import { newRunHref } from '../run-display.js';
 import { clearFilters, DEFAULT_LIST_PARAMS, hasFilters, parseListParams, toRouterQuery } from '../run-list-query.js';
 import { listRuns } from '../runs-api.js';
+import { useWorkerState } from '../use-worker-state.js';
 
 import styles from './run-list.module.css';
 import { RunListToolbar } from './run-list-toolbar.js';
 import { RunTable } from './run-table.js';
+import { WorkerNotice } from './worker-notice.js';
 
 /** The list of runs with its filters, sort and pages (contract §8.10), kept in the page URL. */
 export function RunList() {
@@ -21,6 +23,7 @@ export function RunList() {
   const params = parseListParams(router.query);
   // Wait for the router: before hydration a static page has no query.
   const list = useApiResource(router.isReady ? JSON.stringify(params) : null, (signal) => listRuns(params, { signal }));
+  const { worker, reload: reloadWorker } = useWorkerState();
 
   function navigate(next) {
     router.push({ pathname: '/runs', query: toRouterQuery(next) }, undefined, { shallow: true, scroll: false });
@@ -28,13 +31,17 @@ export function RunList() {
 
   return (
     <>
+      <WorkerNotice worker={worker} />
       <RunListToolbar
         params={params}
         filtered={hasFilters(params)}
         // Any change but the page starts at page 1.
         onChange={(changes) => navigate({ ...params, page: DEFAULT_LIST_PARAMS.page, ...changes })}
         onClear={() => navigate(clearFilters(params))}
-        onRefresh={list.reload}
+        onRefresh={() => {
+          list.reload();
+          reloadWorker();
+        }}
       />
       <RunListContent
         list={list}

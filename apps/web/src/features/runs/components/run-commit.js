@@ -11,8 +11,10 @@ import { useApiResource } from '../../../hooks/use-api-resource.js';
 import { getTask } from '../../tasks/tasks-api.js';
 import { COMMIT_FAILURE_MESSAGES, defaultCommitMessage, statusLabel, visibleText } from '../run-display.js';
 import { commitRun, getRun } from '../runs-api.js';
+import { useWorkerState } from '../use-worker-state.js';
 
 import styles from './run-page.module.css';
+import { StartWorkerHint } from './worker-notice.js';
 
 const SHORT_HASH = 7;
 
@@ -70,13 +72,7 @@ function CommitState({ commit }) {
         </p>
       );
     case 'requested':
-      return (
-        <p>
-          Waiting for the worker to make the commit. It does this between runs. If no run is in progress and this does not
-          change, the worker may not be running: <code>pnpm local:start</code> starts it. A request that waits more than{' '}
-          {EXECUTION_LIMITS.QUEUE_HOURS_MAX} hours is dropped.
-        </p>
-      );
+      return <RequestedText />;
     case 'committed':
       return (
         <p>
@@ -96,6 +92,30 @@ function CommitState({ commit }) {
     default:
       return <p>One commit of all changes above, on this computer only.</p>;
   }
+}
+
+/** Why a requested commit waits. Mounted only while it does, so the worker is asked for no longer than that. */
+function RequestedText() {
+  const { worker } = useWorkerState({ poll: true });
+  const expiry = `A request that waits more than ${EXECUTION_LIMITS.QUEUE_HOURS_MAX} hours is dropped.`;
+  if (worker === 'stopped') {
+    return (
+      <p className={styles.warning}>
+        <strong>The worker is not running</strong>, so the commit waits. <StartWorkerHint /> {expiry}
+      </p>
+    );
+  }
+  return (
+    <p>
+      Waiting for the worker to make the commit. It does this between runs.{' '}
+      {worker === 'unknown' ? (
+        <>
+          If no run is in progress and this does not change, the worker may not be running. <StartWorkerHint />{' '}
+        </>
+      ) : null}
+      {expiry}
+    </p>
+  );
 }
 
 function CommitDialog({ open, run, filesThatRunLater, onClose, onRequested }) {

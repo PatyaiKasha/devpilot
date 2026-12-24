@@ -30,7 +30,7 @@ pnpm local:start
 
 It starts PostgreSQL, the API, the web app and the worker that runs agents, waits until the API and the web app answer, and prints the address: <http://localhost:3000>. They run until Ctrl+C or until the terminal is closed. There is no autostart. If the API or the web app fails, everything is stopped and the message names the log to read.
 
-DevPilot works without the worker: if it stops, or on a computer without Linux, you see a warning, and agent runs stay in the queue. The worker starts queued runs at any time while DevPilot runs. Ctrl+C stops a running agent and stores its changes so far, which can take up to 30 seconds.
+DevPilot works without the worker: if it stops, or on a computer without Linux, you see a warning in the terminal and on the pages of **Runs**, and agent runs stay in the queue. The worker starts queued runs at any time while DevPilot runs. Ctrl+C stops a running agent and stores its changes so far, which can take up to 30 seconds.
 
 PostgreSQL keeps running after Ctrl+C; stop it with `docker compose stop` or `podman compose stop`.
 
@@ -53,10 +53,10 @@ Then check the update: `pnpm local:status` reports the API and the web app as ru
 ## Health and logs
 
 ```bash
-pnpm local:status    # exit code 1 if something does not answer
+pnpm local:status    # exit code 1 if the API or the web app does not answer
 ```
 
-It does not check the worker: `local:start` warns when the worker stops.
+It reports the worker too, but a stopped worker does not change the exit code: DevPilot works without it. The pages of **Runs** show a warning while the worker is not running. To start it again, stop DevPilot with Ctrl+C and run `pnpm local:start`. `worker.log` says why it stopped; the next start keeps it as `worker.previous.log`.
 
 | What | Where |
 |---|---|

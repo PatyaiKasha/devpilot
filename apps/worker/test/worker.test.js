@@ -7,6 +7,9 @@ import { LOCAL_ACTOR_ID } from '@devpilot/api/shared';
 import { createDbClient } from '@devpilot/database';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+// Not part of the package's exports: only this test needs the API's side of the lock.
+import { createExecutionRepository } from '../../api/src/modules/executions/execution.repository.js';
+
 import { createFixtures, createWorkspace, git, isAlive, TEST_DATABASE_URL, waitFor } from './helpers.js';
 
 const WORKER = fileURLToPath(new URL('../src/worker.js', import.meta.url));
@@ -82,6 +85,33 @@ describe.skipIf(!TEST_DATABASE_URL)('worker process', () => {
     const second = startWorker({ scenario: 'silent' });
     expect(await second.exited).toBe(1);
     expect(second.output).toContain('Another worker is already running');
+  });
+
+  it('is seen by the API while it runs, and no longer after a stop or a crash', async () => {
+    const isSeen = () => createExecutionRepository(db).isWorkerRunning(LOCAL_ACTOR_ID);
+    expect(await isSeen()).toBe(false);
+    for (const [signal, exitCode] of [['SIGTERM', 0], ['SIGKILL', null]]) {
+      const worker = startWorker({ scenario: 'silent' });
+      await isReady(worker);
+      expect(await isSeen()).toBe(true);
+      worker.child.kill(signal);
+      expect(await worker.exited).toBe(exitCode);
+      // PostgreSQL notices the closed connection a moment later.
+      await waitFor(async () => !(await isSeen()));
+    }
+  });
+
+  it('starts while the API is reading its state', async () => {
+    // A lock taken by the reading would last until the end of this transaction.
+    await db.$transaction(
+      async (tx) => {
+        const { isWorkerRunning } = createExecutionRepository(tx);
+        expect(await isWorkerRunning(LOCAL_ACTOR_ID)).toBe(false);
+        await isReady(startWorker({ scenario: 'silent' }));
+        expect(await isWorkerRunning(LOCAL_ACTOR_ID)).toBe(true);
+      },
+      { timeout: 20_000 },
+    );
   });
 
   it('stores a run that shutdown interrupted', async () => {

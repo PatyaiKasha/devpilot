@@ -23,6 +23,7 @@ import {
   executionResponseSchema,
   executionSchema,
   executionSummarySchema,
+  executionWorkerResponseSchema,
   isFinalExecutionStatus,
   listExecutionEventsQuerySchema,
   listExecutionsQuerySchema,
@@ -311,6 +312,13 @@ describe('execution events (contract §7.8)', () => {
     ['a nextAfter that would skip or repeat events', { nextAfter: 3 }],
   ])('rejects %s', (_, change) => {
     expect(ok(executionEventsPageSchema, { ...page, ...change })).toBe(false);
+  });
+
+  it('the state of the worker is one boolean', () => {
+    expect(ok(executionWorkerResponseSchema, { data: { running: true } })).toBe(true);
+    expect(ok(executionWorkerResponseSchema, { data: { running: 'yes' } })).toBe(false);
+    expect(ok(executionWorkerResponseSchema, { data: { running: true, pid: 1 } })).toBe(false);
+    expect(() => z.toJSONSchema(executionWorkerResponseSchema)).not.toThrow();
   });
 
   it('responses are enveloped and convert to JSON Schema for OpenAPI', () => {

@@ -22,7 +22,7 @@ pnpm --filter @devpilot/worker start   # development: reads the root .env; stop 
 
 ## Behaviour
 
-- **One worker.** A PostgreSQL session lock admits one worker per database. If its connection is lost, the worker stops the run and exits with 1.
+- **One worker.** A PostgreSQL session lock admits one worker per database. The API looks for the same lock to tell whether the worker is running (D-020). If its connection is lost, the worker stops the run and exits with 1.
 - **Queue.** Oldest first. An execution created more than 24 hours ago becomes `failed` with `queue_expired`. Every status change locks the row, as a cancel in the API does, and writes its event in the same transaction.
 - **Before a run:** the folder is still an allowed Git working tree with a commit without submodules and without uncommitted changes; the CLI is new enough and signed in with a subscription. `claude auth status` prints account details: they are neither stored nor logged.
 - **The CLI** gets the flags of `src/agent/claude-arguments.js`, the prompt on stdin and an environment by allowlist. Do not change the flags without repeating the probe in `docs/research/claude-code-file-rules.md`. If its first message shows other tools, an MCP server or an API key, it is killed at once.

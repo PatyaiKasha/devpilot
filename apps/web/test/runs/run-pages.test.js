@@ -7,6 +7,7 @@ import { RouterContext } from 'next/dist/shared/lib/router-context.shared-runtim
 
 import { ToastProvider } from '../../src/components/toast/toast-provider.js';
 import { POLL_MS } from '../../src/features/runs/use-run.js';
+import { WORKER_POLL_MS } from '../../src/features/runs/use-worker-state.js';
 import { makeProfile } from '../agent-profiles/fake-agent-profiles-api.js';
 import { makeProject } from '../projects/fake-projects-api.js';
 import { makeTask } from '../tasks/fake-tasks-api.js';
@@ -98,6 +99,109 @@ describe('Runs list', () => {
     expect(await screen.findByRole('heading', { name: 'Could not load runs' })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByRole('heading', { name: 'No runs yet' })).toBeTruthy();
+  });
+});
+
+describe('Without a worker', () => {
+  const WARNING = /The worker is not running/;
+  const workerRequests = () => requestsTo('GET', '/executions/worker').length;
+  const failWorker = () => api.failNext('GET', /^\/executions\/worker$/, { status: 500, code: 'INTERNAL_ERROR' });
+  const tick = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
+  const requested = () =>
+    makeRun({
+      status: 'completed',
+      changedFiles: [{ path: 'a', change: 'modified', ignored: false }],
+      commit: makeCommit('requested', { message: 'Fix', requestedAt: '2026-12-23T12:00:00.000Z' }),
+    });
+  const formData = () => ({ projects: [makeProject({ localPath: '/work/app' })], profiles: [makeProfile()] });
+
+  beforeEach(() => vi.useFakeTimers());
+
+  it.each([
+    ['the list', RunsPage, () => ({})],
+    ['the form', NewRunPage, formData],
+  ])('%s warns, and Refresh or a return to the window reads the state again', async (_name, Page, data) => {
+    serve({ ...data(), worker: { running: false } });
+    renderPage(Page);
+    await tick();
+    expect(screen.getByText(WARNING).closest('p').textContent).toMatch(/wait in the queue.*pnpm local:start/);
+    // These pages do not poll.
+    await tick(WORKER_POLL_MS * 5);
+    expect(workerRequests()).toBe(1);
+
+    api.worker.running = true;
+    const refresh = screen.queryByRole('button', { name: 'Refresh' });
+    if (refresh) fireEvent.click(refresh);
+    else fireEvent.focus(window);
+    await tick();
+    expect(screen.queryByText(WARNING)).toBeNull();
+    expect(workerRequests()).toBe(2);
+  });
+
+  it('a run can still be started', async () => {
+    serve({ ...formData(), worker: { running: false } });
+    renderPage(NewRunPage);
+    await tick();
+    expect(screen.getByText(WARNING)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Start run' }).disabled).toBe(false);
+  });
+
+  it.each([
+    ['the list', RunsPage, () => ({})],
+    ['the form', NewRunPage, formData],
+  ])('%s says nothing while the worker runs, or when its state cannot be read', async (_name, Page, data) => {
+    serve(data());
+    renderPage(Page);
+    await tick();
+    expect(screen.queryByText(WARNING)).toBeNull();
+    failWorker();
+    fireEvent.focus(window);
+    await tick();
+    expect(workerRequests()).toBe(2);
+    expect(screen.queryByText(WARNING)).toBeNull();
+  });
+
+  it.each([
+    ['a queued run', () => makeRun()],
+    ['a commit that waits', requested],
+  ])('%s says so until the worker starts, without a reload', async (_name, makeWaiting) => {
+    const run = makeWaiting();
+    serve({ runs: [run], worker: { running: false } });
+    renderPage(RunPage, { executionId: run.id });
+    await tick();
+    expect(screen.getByText(WARNING).closest('p').textContent).toMatch(/waits\..*pnpm local:start.*24 hours/);
+    expect(screen.queryByText(/may not be running/)).toBeNull();
+
+    api.worker.running = true;
+    await tick(WORKER_POLL_MS);
+    expect(screen.queryByText(WARNING)).toBeNull();
+    expect(screen.getByText(/Waiting for the worker/).textContent).not.toMatch(/local:start/);
+
+    // An unknown state is not a stopped worker.
+    failWorker();
+    await tick(WORKER_POLL_MS);
+    expect(screen.queryByText(WARNING)).toBeNull();
+    expect(screen.getByText(/the worker may not be running/).textContent).toMatch(/pnpm local:start.*24 hours/);
+  });
+
+  it('nobody asks for the worker once nothing waits, or after the page is left', async () => {
+    const run = makeRun();
+    serve({ runs: [run], worker: { running: false } });
+    const { unmount } = renderPage(RunPage, { executionId: run.id });
+    await tick();
+    api.advance(run, { status: 'running' });
+    await tick(POLL_MS);
+    const asked = workerRequests();
+    await tick(WORKER_POLL_MS * 5);
+    expect(workerRequests()).toBe(asked);
+    unmount();
+
+    serve({ runs: [makeRun({ status: 'queued', id: run.id })] });
+    const second = renderPage(RunPage, { executionId: run.id });
+    await tick();
+    second.unmount();
+    await tick(WORKER_POLL_MS * 5);
+    expect(workerRequests()).toBe(1);
   });
 });
 
@@ -225,7 +329,7 @@ describe('Run page', () => {
     open(run);
     await tick(0);
     expect(status()).toBe('Queued');
-    expect(screen.getByText(/the worker may not be running/).textContent).toMatch(/24 hours/);
+    expect(screen.getByText(/Waiting for the worker/).textContent).toMatch(/24 hours/);
 
     api.advance(run, { status: 'running', model: 'claude-fake' });
     api.addEvents(run, [
@@ -484,7 +588,7 @@ describe('Run page', () => {
       expect(requests().map((r) => r.body)).toEqual([{ message: 'Fix two typos' }]);
       expect(screen.queryByRole('dialog')).toBeNull();
       expect(within(section()).queryByRole('button')).toBeNull();
-      expect(section().textContent).toMatch(/Waiting for the worker.*pnpm local:start/);
+      expect(section().textContent).toMatch(/Waiting for the worker.*24 hours/);
       expect(document.activeElement).toBe(section());
 
       const runs = () => requestsTo('GET', `/executions/${run.id}`).length;
@@ -507,7 +611,7 @@ describe('Run page', () => {
       open(run);
       await tick(0);
       expect(section().textContent).toContain('Waiting for the worker');
-      api.failNext('GET', /\/executions\/[^/]+$/, { status: 500, code: 'INTERNAL_ERROR' });
+      api.failNext('GET', new RegExp(`/executions/${run.id}$`), { status: 500, code: 'INTERNAL_ERROR' });
       await tick();
       expect(screen.getByText(/may be out of date/)).toBeTruthy();
       await tick(POLL_MS * 2);

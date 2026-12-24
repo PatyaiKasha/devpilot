@@ -33,6 +33,9 @@ let first;
 /** The address of the run that the folder with uncommitted changes refused. */
 let refusedUrl;
 
+/** The warning of the four places that wait for a worker (issue #196). */
+const workerWarning = (page) => page.getByText('The worker is not running');
+
 function startWorker() {
   const { HOME, PATH } = process.env;
   worker = spawn(process.execPath, [WORKER], {
@@ -47,6 +50,11 @@ function startWorker() {
   });
   for (const stream of [worker.stdout, worker.stderr]) stream.on('data', (chunk) => (output += chunk));
   worker.exited = new Promise((resolve) => worker.on('exit', resolve));
+}
+
+async function stopWorker() {
+  worker?.kill('SIGTERM');
+  await worker?.exited;
 }
 
 const statusOf = (page) => page.getByRole('region', { name: 'Status' }).getByRole('status');
@@ -66,8 +74,7 @@ test.beforeAll(() => {
 test.beforeEach(({ page }) => useLocalInstallation(page));
 
 test.afterAll(async () => {
-  worker?.kill('SIGTERM');
-  await worker?.exited;
+  await stopWorker();
   workspace?.remove();
 });
 
@@ -84,6 +91,7 @@ test('start a run from a project', async ({ page, request }) => {
   await page.getByRole('combobox', { name: 'Agent profile' }).selectOption(profile.name);
   await page.getByRole('textbox', { name: 'Request' }).fill('E2E: change the files.');
   await expect(page.getByRole('region', { name: 'Before you start' })).toContainText('sent to Anthropic');
+  await expect(workerWarning(page)).toBeVisible();
   await expectAccessible(page);
   await page.getByRole('button', { name: 'Start run' }).click();
 
@@ -97,7 +105,17 @@ test('without a worker the run waits, and its address says so', async ({ page })
   const errors = collectErrors(page);
   await page.goto(first.url);
   await expect(statusOf(page)).toHaveText('Queued');
-  await expect(page.getByText(/the worker may not be running/)).toBeVisible();
+  await expect(workerWarning(page)).toBeVisible();
+  await expect(page.getByText('pnpm local:start')).toBeVisible();
+  await expectAccessible(page);
+  expect(errors).toEqual([]);
+});
+
+test('without a worker the list of runs says so', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto(`/runs?projectId=${first.projectId}`);
+  await expect(page.getByRole('table', { name: 'Runs' })).toContainText('Queued');
+  await expect(workerWarning(page)).toBeVisible();
   await expectAccessible(page);
   expect(errors).toEqual([]);
 });
@@ -107,9 +125,11 @@ test('the worker takes the run, and the open page follows without a reload', asy
   const status = statusOf(page);
   await page.goto(first.url);
   await expect(status).toHaveText('Queued');
+  await expect(workerWarning(page)).toBeVisible();
 
   startWorker();
   await expect(status, output).toHaveText('Completed', { timeout: 30_000 });
+  await expect(workerWarning(page)).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Status' })).not.toBeFocused();
   const events = page.getByRole('region', { name: 'Events' });
   await expect(events).toContainText('Working on <b>it</b>. <img src=x');
@@ -168,6 +188,7 @@ test('the list of runs finds the run by its project', async ({ page }) => {
   const table = page.getByRole('table', { name: 'Runs' });
   await expect(table.getByRole('row')).toHaveCount(2); // header + 1
   await expect(table).toContainText('Completed');
+  await expect(workerWarning(page)).toHaveCount(0);
   await expectAccessible(page);
   await table.getByRole('link').click();
   await expect(page).toHaveURL(first.url);
@@ -177,6 +198,7 @@ test('the list of runs finds the run by its project', async ({ page }) => {
 
 test('commit the changes of the run from its page', async ({ page }) => {
   const errors = collectErrors(page);
+  await stopWorker();
   await page.goto(first.url);
 
   const commit = page.getByRole('region', { name: 'Commit' });
@@ -189,7 +211,21 @@ test('commit the changes of the run from its page', async ({ page }) => {
   await dialog.getByRole('textbox', { name: 'Commit message' }).fill('Reviewed <b>changes</b>');
   await dialog.getByRole('button', { name: 'Commit', exact: true }).click();
   await expect(dialog).toBeHidden();
+  await expect(commit).toContainText('The worker is not running, so the commit waits');
+  expect(errors).toEqual([]);
+});
+
+test('the commit waits for the worker, and the open page shows when it was made', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto(first.url);
+  const commit = page.getByRole('region', { name: 'Commit' });
+  await expect(commit.getByText('The worker is not running')).toBeVisible();
+  await expectAccessible(page);
+  expect(commits()).toHaveLength(1);
+
+  startWorker();
   await expect(commit, output).toContainText('Committed as', { timeout: 30_000 });
+  await expect(workerWarning(page)).toHaveCount(0);
   const [hash, subject, author] = git(workspace.project, 'log', '-1', '--format=%H|%s|%an').trim().split('|');
   expect([subject, author]).toEqual(['Reviewed <b>changes</b>', 'The Owner']);
   await expect(commit).toContainText(hash.slice(0, 7));

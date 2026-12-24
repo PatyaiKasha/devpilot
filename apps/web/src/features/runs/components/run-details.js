@@ -16,12 +16,14 @@ import { formatDateTime } from '../../projects/format.js';
 import { FAILURE_MESSAGES, formatDuration, formatSeconds, isCancelling, newRunHref, visibleText } from '../run-display.js';
 import { cancelRun } from '../runs-api.js';
 import { useRun } from '../use-run.js';
+import { useWorkerState } from '../use-worker-state.js';
 
 import { RunChanges } from './run-changes.js';
 import { RunEvents } from './run-events.js';
 import styles from './run-page.module.css';
 import { RunResult } from './run-result.js';
 import { RunStatus } from './run-status.js';
+import { StartWorkerHint } from './worker-notice.js';
 
 /** One run: its state while it works, then the review of what it changed. Use it with `key={runId}`. */
 export function RunDetails({ runId }) {
@@ -208,20 +210,36 @@ function StateText({ run }) {
     );
   }
   if (isCancelling(run)) return <p>The agent is being stopped. This can take a few seconds.</p>;
-  if (run.status === 'queued') {
-    return (
-      <p>
-        Waiting for the worker. Runs start one at a time, oldest first. If no other run is in progress and this one stays
-        queued, the worker may not be running: <code>pnpm local:start</code> starts it. A run that waits more than{' '}
-        {EXECUTION_LIMITS.QUEUE_HOURS_MAX} hours is not started.
-      </p>
-    );
-  }
+  if (run.status === 'queued') return <QueuedText />;
   if (run.status === 'cancelled') {
     return <p>{run.startedAt === null ? 'The run was cancelled before it started.' : 'The run was cancelled and the agent was stopped.'}</p>;
   }
   if (run.status === 'completed') return <p>The agent finished. This does not mean that its changes are correct.</p>;
   return <p>The agent is changing files in the project folder. Do not edit them until it has finished.</p>;
+}
+
+/** Why a queued run waits. Mounted only while it does, so the worker is asked for no longer than that. */
+function QueuedText() {
+  const { worker } = useWorkerState({ poll: true });
+  const expiry = `A run that waits more than ${EXECUTION_LIMITS.QUEUE_HOURS_MAX} hours is not started.`;
+  if (worker === 'stopped') {
+    return (
+      <p className={styles.warning}>
+        <strong>The worker is not running</strong>, so this run waits. <StartWorkerHint /> {expiry}
+      </p>
+    );
+  }
+  return (
+    <p>
+      Waiting for the worker. Runs start one at a time, oldest first.{' '}
+      {worker === 'unknown' ? (
+        <>
+          If no other run is in progress and this one stays queued, the worker may not be running. <StartWorkerHint />{' '}
+        </>
+      ) : null}
+      {expiry}
+    </p>
+  );
 }
 
 function RunFacts({ run }) {

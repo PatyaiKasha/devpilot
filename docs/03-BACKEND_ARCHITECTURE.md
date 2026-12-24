@@ -1004,6 +1004,10 @@ knowledgeDocuments, task }`, written by the API at creation.
 The API also stores commit requests (`commit_*`), and the worker answers
 them between runs. It writes `commit_hash` before the branch moves: after a
 crash the next worker looks for that commit and does not make a second one.
+
+The API tells whether a worker is running (`GET /executions/worker`,
+D-020). It looks in `pg_locks` for the lock of the worker and never takes
+it. There is no heartbeat.
 `CHECK` constraints enforce the lifecycle rules of contract §7.8.
 
 #### `execution_events` (post-MVP, ADR-005)

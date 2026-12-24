@@ -1,3 +1,5 @@
+import { workerLockName } from '../../common/worker-lock.js';
+
 /** Columns the API never returns with an execution; the diff has its own endpoint. */
 const HIDDEN = Object.freeze({ inputSnapshot: true, diff: true });
 
@@ -136,6 +138,22 @@ export function createExecutionRepository(db) {
         },
         { isolationLevel: 'RepeatableRead' },
       );
+    },
+
+    /**
+     * Whether a worker holds the lock of this owner. Only reads `pg_locks`:
+     * trying to take the lock could make a worker that starts now give up.
+     * `objsubid = 1` marks a lock with one 64-bit key, split over two columns.
+     */
+    async isWorkerRunning(ownerId) {
+      const [{ running }] = await db.$queryRaw`
+        SELECT EXISTS (
+          SELECT 1 FROM pg_locks
+          WHERE locktype = 'advisory' AND granted AND objsubid = 1
+            AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+            AND ((classid::bigint << 32) | objid::bigint) = hashtextextended(${workerLockName(ownerId)}::text, 0)
+        ) AS running`;
+      return running;
     },
 
     /** Whether the actor has this project, active or archived (the list filter). */
