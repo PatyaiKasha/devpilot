@@ -14,6 +14,16 @@ export const INIT = {
   model: 'claude-fake', permissionMode: 'acceptEdits', apiKeySource: 'none',
 };
 export const RESULT = { type: 'result', subtype: 'success', is_error: false, terminal_reason: 'completed', result: 'All done.' };
+/** The answer of the E2E journey: Markdown, with what must not be loaded, opened or run. */
+const ANSWER = [
+  '## What I did',
+  'I changed **three files**, see `a.txt`.\nAll done.',
+  '- first\n- second',
+  '![pixel](https://image.example/?q=secret)',
+  '<img src="https://html.example/x" onerror="document.title=1">',
+  'Read [the docs](https://docs.example/a?b=c) or [this](javascript:document.title=1).',
+  `\`\`\`\n${'a long line of code '.repeat(20)}\n\`\`\``,
+].join('\n\n');
 const say = (text) => ({ type: 'assistant', message: { content: [{ type: 'text', text }] } });
 const failWith = (error) => ({ type: 'assistant', error, message: { model: '<synthetic>', content: [{ type: 'text', text: 'private@example.com' }] } });
 
@@ -124,7 +134,7 @@ const SCENARIOS = {
     writeFileSync(manifest, '{ "scripts": { "test": "echo <img src=x>" } }\n');
     useTool('t3', 'Write', { file_path: manifest });
     useTool('t4', 'Read', { file_path: path.join(process.cwd(), '.env') }, { isError: true, meta: { refused_by: 'rule' } });
-    write(RESULT);
+    write({ ...RESULT, result: ANSWER });
   },
 };
 

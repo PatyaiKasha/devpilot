@@ -20,6 +20,7 @@ import { useRun } from '../use-run.js';
 import { RunChanges } from './run-changes.js';
 import { RunEvents } from './run-events.js';
 import styles from './run-page.module.css';
+import { RunResult } from './run-result.js';
 import { RunStatus } from './run-status.js';
 
 /** One run: its state while it works, then the review of what it changed. Use it with `key={runId}`. */
@@ -55,7 +56,7 @@ export function RunDetails({ runId }) {
           </Card>
           {run.result ? (
             <Card id="run-result" title="Result">
-              <p className={styles.text}>{visibleText(run.result)}</p>
+              <RunResult result={run.result} />
             </Card>
           ) : null}
           {/* A run that never started changed nothing. */}
