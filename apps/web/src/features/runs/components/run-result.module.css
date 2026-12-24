@@ -1,0 +1,29 @@
+/* The final answer of the agent: the typography of a knowledge document, in a smaller block. */
+
+.result {
+  composes: markdown from '../../knowledge/components/markdown-view.module.css';
+}
+
+.result h3,
+.result h4,
+.result h5,
+.result h6 {
+  margin-top: var(--space-4);
+  font-size: var(--font-size-md);
+}
+
+.result > :first-child {
+  margin-top: 0;
+}
+
+.note {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.source {
+  min-width: 0;
+  line-height: var(--line-height-normal);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

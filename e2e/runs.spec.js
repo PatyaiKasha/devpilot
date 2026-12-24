@@ -119,6 +119,29 @@ test('the worker takes the run, and the open page follows without a reload', asy
   expect(errors).toEqual([]);
 });
 
+test('the result is formatted, and nothing in it is loaded, opened or run', async ({ page }) => {
+  const errors = collectErrors(page);
+  const requests = [];
+  page.on('request', (sent) => requests.push(sent.url()));
+  await page.goto(first.url);
+
+  const result = page.getByRole('region', { name: 'Result' });
+  await expect(result.getByRole('heading', { name: 'What I did', level: 4 })).toBeVisible();
+  await expect(result.locator('strong')).toHaveText('three files');
+  await expect(result.getByRole('listitem')).toHaveText(['first', 'second']);
+  await expect(result.locator('pre')).toContainText('a long line of code');
+
+  await expect(result).toContainText('![pixel](https://image.example/?q=secret)');
+  await expect(result).toContainText('<img src="https://html.example/x" onerror="document.title=1">');
+  await expect(result).toContainText('Read the docs (https://docs.example/a?b=c) or this (javascript:document.title=1).');
+  await expect(result.locator('img, a')).toHaveCount(0);
+  await result.getByText('Read the docs').click();
+  await expect(page).toHaveURL(first.url);
+  await expect(page).not.toHaveTitle('1');
+  expect(requests.filter((url) => new URL(url).hostname.endsWith('.example'))).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
 test('review what the run changed', async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto(first.url);

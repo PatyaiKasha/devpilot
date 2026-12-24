@@ -35,6 +35,17 @@ Since D-018 the worker can write to the repository of a project: one commit, whe
 - **A crash leaves no commit or exactly one.** The hash is stored before the branch moves, and the next worker looks for it.
 - **Not covered:** checks in a `pre-commit` hook do not run, and the commit is not signed. An agent can edit a project file that the Git settings include (`include.path`), and so change the author name; the edit is part of the diff.
 
+## Formatted result (issue #191)
+
+Since 24 December 2026 the page of a run formats the final answer of the agent. The answer is untrusted: it can repeat what the agent has read, and a file of the project can tell the agent what to write.
+
+- **Nothing is requested.** An image address would make the browser send a request without a click, and the address can carry what the agent has read. Images are never loaded; their source stays visible as text.
+- **Nothing can be opened.** Links are text, followed by the full address, so a link cannot pretend to lead somewhere else.
+- **Nothing runs or disappears.** Only an allowlist of Markdown is formatted. Raw HTML, comments included, and all other markup are shown as source.
+- **Hidden characters** are spelled out before and after parsing, because Markdown can also write them as an entity (`&#x202E;`).
+- **An answer cannot block the page.** Some Markdown takes very long to parse (nested lists on one line, unclosed emphasis, a wide table with many short rows). Answers beyond fixed limits are shown as they were written.
+- **Not covered:** the language after the opening fence of a code block is not shown.
+
 ## Remaining risks
 
 - **Files that run later.** The agent can change `package.json`, `Makefile`, `.github/workflows/` and ignored files such as those in `node_modules/`. Read the changes before running anything. The page of a run marks such files by name (issue #182); the list of names cannot be complete.
