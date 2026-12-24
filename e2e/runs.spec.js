@@ -18,14 +18,20 @@ import { collectErrors, createRecord, expectAccessible, useLocalInstallation } f
 const WORKER = fileURLToPath(new URL('../apps/worker/src/worker.js', import.meta.url));
 const LOCAL_API = { baseUrl: `${LOCAL_API_ORIGIN}/api/v1` };
 
-/** One worker for one database: the tests of this file share it and run in order. */
+/**
+ * One worker for one database: the tests of this file share it and run in
+ * order, each one going on where the last one stopped. Every accessibility
+ * check takes seconds on a busy computer, so a test has one at most.
+ */
 test.describe.configure({ mode: 'serial' });
 
 let workspace;
 let worker;
 let output = '';
-/** The project and the page of the first run, which the second test goes on with. */
-let reviewed;
+/** The first run: its project and the address of its page. */
+let first;
+/** The address of the run that the folder with uncommitted changes refused. */
+let refusedUrl;
 
 function startWorker() {
   const { HOME, PATH } = process.env;
@@ -42,6 +48,9 @@ function startWorker() {
   for (const stream of [worker.stdout, worker.stderr]) stream.on('data', (chunk) => (output += chunk));
   worker.exited = new Promise((resolve) => worker.on('exit', resolve));
 }
+
+const statusOf = (page) => page.getByRole('region', { name: 'Status' }).getByRole('status');
+const commits = () => git(workspace.project, 'log', '--oneline').trim().split('\n');
 
 async function createProject(request, name) {
   return createRecord(request, 'projects', { name, localPath: workspace.project }, LOCAL_API);
@@ -62,12 +71,12 @@ test.afterAll(async () => {
   workspace?.remove();
 });
 
-test('start a run from a project, follow it, and review what it changed', async ({ page, request }) => {
+test('start a run from a project', async ({ page, request }) => {
   const errors = collectErrors(page);
   const stamp = Date.now();
   const project = await createProject(request, `E2E runs ${stamp}`);
   const profile = await createRecord(request, 'agent-profiles', { name: `E2E writer ${stamp}`, role: 'writer', instructions: 'Write.' }, LOCAL_API);
-  const status = page.getByRole('region', { name: 'Status' }).getByRole('status');
+  const status = statusOf(page);
 
   await page.goto(`/projects/${project.id}`);
   await page.getByRole('link', { name: 'New run' }).click();
@@ -78,15 +87,27 @@ test('start a run from a project, follow it, and review what it changed', async 
   await expectAccessible(page);
   await page.getByRole('button', { name: 'Start run' }).click();
 
-  // No worker yet: the run waits and says so, also after a reload of its address.
   await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}$/);
   await expect(status).toHaveText('Queued');
-  await page.reload();
-  await expect(status).toHaveText('Queued');
+  first = { projectId: project.id, url: page.url() };
+  expect(errors).toEqual([]);
+});
+
+test('without a worker the run waits, and its address says so', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto(first.url);
+  await expect(statusOf(page)).toHaveText('Queued');
   await expect(page.getByText(/the worker may not be running/)).toBeVisible();
   await expectAccessible(page);
+  expect(errors).toEqual([]);
+});
 
-  // The worker takes it; the open page follows without a reload.
+test('the worker takes the run, and the open page follows without a reload', async ({ page }) => {
+  const errors = collectErrors(page);
+  const status = statusOf(page);
+  await page.goto(first.url);
+  await expect(status).toHaveText('Queued');
+
   startWorker();
   await expect(status, output).toHaveText('Completed', { timeout: 30_000 });
   await expect(page.getByRole('region', { name: 'Status' })).not.toBeFocused();
@@ -95,8 +116,14 @@ test('start a run from a project, follow it, and review what it changed', async 
   await expect(events).toContainText('Edited a.txt');
   await expect(events).toContainText('Denied: read .env');
   await expect(page.getByRole('region', { name: 'Result' })).toContainText('All done.');
+  expect(errors).toEqual([]);
+});
 
-  // The review: the file that runs later comes first and is marked; the diff is text.
+test('review what the run changed', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto(first.url);
+
+  // The file that runs later comes first and is marked; the diff is text.
   const files = page.getByRole('list', { name: 'Changed files' }).getByRole('listitem');
   await expect(files).toHaveText([/^Added\s*package\.json\s*Runs later: build or package file$/, /a\.txt$/, /new\.txt$/]);
   const diff = page.getByRole('region', { name: 'Diff' });
@@ -107,25 +134,27 @@ test('start a run from a project, follow it, and review what it changed', async 
   await expectAccessible(page);
 
   // Nothing is committed or reverted until the owner asks for it.
-  expect(git(workspace.project, 'log', '--oneline').trim().split('\n')).toHaveLength(1);
+  expect(commits()).toHaveLength(1);
   expect(readFileSync(path.join(workspace.project, 'a.txt'), 'utf8')).toBe('changed\n');
+  expect(errors).toEqual([]);
+});
 
-  // The list finds it by its project.
-  await page.goto(`/runs?projectId=${project.id}`);
+test('the list of runs finds the run by its project', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto(`/runs?projectId=${first.projectId}`);
   const table = page.getByRole('table', { name: 'Runs' });
   await expect(table.getByRole('row')).toHaveCount(2); // header + 1
   await expect(table).toContainText('Completed');
   await expectAccessible(page);
   await table.getByRole('link').click();
-  await expect(status).toHaveText('Completed');
-  reviewed = { projectId: project.id, url: page.url() };
+  await expect(page).toHaveURL(first.url);
+  await expect(statusOf(page)).toHaveText('Completed');
   expect(errors).toEqual([]);
 });
 
-test('commit the changes of the run from its page, then start the next one', async ({ page }) => {
+test('commit the changes of the run from its page', async ({ page }) => {
   const errors = collectErrors(page);
-  const status = page.getByRole('region', { name: 'Status' }).getByRole('status');
-  await page.goto(reviewed.url);
+  await page.goto(first.url);
 
   const commit = page.getByRole('region', { name: 'Commit' });
   await commit.getByRole('button', { name: 'Commit changes' }).click();
@@ -141,32 +170,42 @@ test('commit the changes of the run from its page, then start the next one', asy
   const [hash, subject, author] = git(workspace.project, 'log', '-1', '--format=%H|%s|%an').trim().split('|');
   expect([subject, author]).toEqual(['Reviewed <b>changes</b>', 'The Owner']);
   await expect(commit).toContainText(hash.slice(0, 7));
-  expect(git(workspace.project, 'log', '--oneline').trim().split('\n')).toHaveLength(2);
+  expect(commits()).toHaveLength(2);
   expect(git(workspace.project, 'status', '--porcelain')).toBe('');
-  await page.reload();
-  await expect(commit).toContainText(hash.slice(0, 7));
+  expect(errors).toEqual([]);
+});
+
+test('the page of the committed run shows the commit and offers no other', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto(first.url);
+  const commit = page.getByRole('region', { name: 'Commit' });
+  await expect(commit).toContainText(git(workspace.project, 'log', '-1', '--format=%H').slice(0, 7));
   await expect(commit.getByRole('button')).toHaveCount(0);
   await expectAccessible(page);
+  expect(errors).toEqual([]);
+});
 
-  // The folder is clean, so the next run starts.
+test('the folder is clean after the commit, so the next run starts', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto(first.url);
   await page.getByRole('link', { name: 'New run like this' }).click();
   await page.getByRole('textbox', { name: 'Request' }).fill('E2E: change the files again.');
   await page.getByRole('button', { name: 'Start run' }).click();
   await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}$/);
-  await expect(status, output).toHaveText('Completed', { timeout: 30_000 });
+  await expect(statusOf(page), output).toHaveText('Completed', { timeout: 30_000 });
   await expect(page.getByText('No files were changed.')).toBeVisible();
 
-  await page.goto(`/runs?projectId=${reviewed.projectId}`);
+  await page.goto(`/runs?projectId=${first.projectId}`);
   await expect(page.getByRole('table', { name: 'Runs' }).getByRole('row')).toHaveCount(3); // header + 2
   expect(errors).toEqual([]);
 });
 
-test('a folder with uncommitted changes is refused; after a commit a run starts and is cancelled', async ({ page, request }) => {
+test('a folder with uncommitted changes is refused', async ({ page, request }) => {
   const errors = collectErrors(page);
   const stamp = Date.now();
   const project = await createProject(request, `E2E cancel ${stamp}`);
   const profile = await createRecord(request, 'agent-profiles', { name: `E2E waiter ${stamp}`, role: 'writer', instructions: 'Wait.' }, LOCAL_API);
-  const status = page.getByRole('region', { name: 'Status' }).getByRole('status');
+  const status = statusOf(page);
   writeFileSync(path.join(workspace.project, 'mine.txt'), 'not committed\n');
 
   await page.goto(`/agents/${profile.id}`);
@@ -176,6 +215,14 @@ test('a folder with uncommitted changes is refused; after a commit a run starts 
   await page.getByRole('button', { name: 'Start run' }).click();
   await expect(status, output).toHaveText('Failed', { timeout: 30_000 });
   await expect(page.getByText(/Commit or stash them, then start a new run/)).toBeVisible();
+  refusedUrl = page.url();
+  expect(errors).toEqual([]);
+});
+
+test('after a commit by the owner a run starts, and is cancelled', async ({ page }) => {
+  const errors = collectErrors(page);
+  const status = statusOf(page);
+  await page.goto(refusedUrl);
 
   git(workspace.project, 'add', '.');
   git(workspace.project, 'commit', '-qm', 'reviewed');
