@@ -19,6 +19,7 @@ test('A: edit a project’s description and tech stack; the change survives a re
   await page.getByRole('link', { name: 'Edit project' }).click();
   await expect(page.getByRole('button', { name: 'Save changes' })).toBeDisabled();
   await page.getByLabel('Description').fill('After.');
+  await page.getByRole('button', { name: 'Remove Next.js' }).click();
   await page.getByLabel('Tech stack').fill('Fastify, PostgreSQL');
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(toasts(page).getByText('Changes saved')).toBeVisible();

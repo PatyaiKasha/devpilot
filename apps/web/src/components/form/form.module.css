@@ -62,6 +62,111 @@
   min-width: 0;
 }
 
+.chipsControl {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 32px;
+  padding: 3px var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  cursor: text;
+  transition: border-color var(--duration-fast) var(--easing-standard);
+}
+
+.chipsControl:hover {
+  border-color: var(--color-border-strong);
+}
+
+.chipsControl:has(.chipsInput:focus-visible) {
+  border-color: var(--color-focus-ring);
+  outline: var(--focus-ring);
+}
+
+.chipsControl[data-invalid] {
+  border-color: var(--color-danger);
+}
+
+.chipsControl[data-disabled] {
+  border-color: var(--color-border);
+  background-color: var(--color-surface-hover);
+  cursor: not-allowed;
+}
+
+/* The chips and the input wrap together, as one row of items. */
+.chips {
+  display: contents;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  min-height: 24px;
+  padding: 0 2px 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface-active);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-sm);
+}
+
+.chipsControl[data-disabled] .chip {
+  padding-right: var(--space-2);
+  color: var(--color-text-secondary);
+}
+
+.chipText {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.chipRemove {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.chipRemove:hover {
+  background-color: var(--color-surface-hover);
+  color: var(--color-text-primary);
+}
+
+.chipRemove:focus-visible {
+  outline-offset: -2px;
+}
+
+.chipsInput {
+  flex: 1 1 120px;
+  min-width: 0;
+  height: 24px;
+  padding: 0 var(--space-2);
+  border: 0;
+  background: none;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-md);
+}
+
+/* The ring is around the whole control. */
+.chipsInput:focus-visible {
+  outline: none;
+}
+
+.chipsInput:disabled {
+  cursor: not-allowed;
+}
+
 .withSuggestions {
   position: relative;
 }
