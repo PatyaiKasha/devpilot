@@ -21,6 +21,13 @@ What the MVP does not do, or does with a catch. Features that are out of the MVP
 - **Search matches whole words and beginnings of words,** not the middle of a word: `pilot` does not find `DevPilot`. It does not know word forms, and it does not look into the instructions of agent profiles.
 - **"Overdue" can differ for a few hours.** The mark on a task follows the date of your computer, but My Focus sorts by the UTC date (contract G-02). Around midnight a task can be marked overdue and not be sorted first yet, or the other way round.
 
+## GitHub
+
+- **A look, not a copy.** The project page shows up to five open pull requests, issues and commits, as GitHub gives them at that moment ([ADR-006](adr/ADR-006-github-read-access.md)). Nothing is stored, the search does not find them, and DevPilot never writes to GitHub.
+- **Refresh can repeat the same data for up to a minute,** to save GitHub's request limit. The panel shows when the data was loaded.
+- **Without a token** only public repositories work, and GitHub allows about 15 loadings per hour ([token](05-LOCAL_INSTALLATION.md#settings)).
+- **`github.com` only.** Addresses of GitHub Enterprise and other hosts stay plain links.
+
 ## Agent runs
 
 - **Files only.** The agent reads and changes files of one project. It cannot run commands or tests, asks no questions, and a finished run cannot be continued. Runs need Linux and Claude Code signed in with a subscription ([worker](../apps/worker/README.md#run)).

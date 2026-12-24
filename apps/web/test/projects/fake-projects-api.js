@@ -37,6 +37,19 @@ export function makeProject(overrides = {}) {
   };
 }
 
+/** GitHub data of a project (contract §7.10) with empty lists; `overrides` win. */
+export function makeGitHubData(overrides = {}) {
+  const empty = { items: [], hasMore: false };
+  return {
+    repository: { fullName: 'example/devpilot', url: 'https://github.com/example/devpilot', isPrivate: false },
+    pullRequests: empty,
+    issues: empty,
+    commits: empty,
+    fetchedAt: '2026-12-24T10:05:00.000Z',
+    ...overrides,
+  };
+}
+
 /**
  * `createFakeProjectsApi(projects)` returns `{ fetch, projects, requests, failNext }`.
  * - `requests`: `[{ method, path, query, body }]` in order.
@@ -45,8 +58,9 @@ export function makeProject(overrides = {}) {
  * - `hold()`: requests wait until `release()` (to see loading states).
  * - `folders`: `{ [path]: listing }` answers of `GET /project-folders`; the
  *   key `''` is the one without `path`. Any other path cannot be used.
+ * - `github`: the answer of `GET /projects/:id/github` (`makeGitHubData()`).
  */
-export function createFakeProjectsApi(initialProjects = [], { folders = {} } = {}) {
+export function createFakeProjectsApi(initialProjects = [], { folders = {}, github = makeGitHubData() } = {}) {
   const projects = initialProjects.map((project) => ({ ...project }));
   const requests = [];
   const failures = [];
@@ -104,12 +118,13 @@ export function createFakeProjectsApi(initialProjects = [], { folders = {} } = {
       return json(201, { data: project });
     }
 
-    const match = path.match(/^\/projects\/([^/]+)(\/archive|\/restore)?$/);
+    const match = path.match(/^\/projects\/([^/]+)(\/archive|\/restore|\/github)?$/);
     const project = match && find(decodeURIComponent(match[1]));
     if (!project) return json(404, errorBody('RESOURCE_NOT_FOUND'));
     const action = match[2];
 
     if (!action && method === 'GET') return json(200, { data: project });
+    if (action === '/github' && method === 'GET') return json(200, { data: github });
     if (!action && method === 'PATCH') {
       if (project.status === 'archived') return json(409, errorBody('ALREADY_ARCHIVED'));
       const parsed = updateProjectInputSchema.safeParse(body);

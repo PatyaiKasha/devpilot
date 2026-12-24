@@ -1,7 +1,7 @@
 // The Projects endpoints (contract §8.1), checked against the shared
 // schemas from @devpilot/contracts. Every call rejects with an ApiClientError
 // (src/api/api-errors.js), or with the AbortError of an aborted `signal`.
-import { projectFolderListingSchema, projectSchema } from '@devpilot/contracts';
+import { projectFolderListingSchema, projectGitHubSchema, projectSchema } from '@devpilot/contracts';
 
 import { apiPath, getApiClient } from '../../api/index.js';
 
@@ -12,6 +12,11 @@ export function listProjects(query, { signal } = {}) {
 
 export function getProject(projectId, { signal } = {}) {
   return getApiClient().get(apiPath`/projects/${projectId}`, { schema: projectSchema, signal });
+}
+
+/** `GET /projects/:projectId/github`: the API reads it from GitHub (contract §7.10). */
+export function getProjectGitHub(projectId, { signal } = {}) {
+  return getApiClient().get(apiPath`/projects/${projectId}/github`, { schema: projectGitHubSchema, signal });
 }
 
 export function createProject(input) {

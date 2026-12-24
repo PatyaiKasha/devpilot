@@ -18,6 +18,7 @@ describe('loadConfig', () => {
       rateLimit: { max: 300, searchMax: 120 },
       projectRoots: [],
       databaseUrl: DATABASE_URL,
+      gitHubToken: null,
       auth: { adapter: 'dev', devActorId: null, issuer: null, audience: null },
     });
     expect(Object.isFrozen(config)).toBe(true);
@@ -69,6 +70,14 @@ describe('loadConfig', () => {
     for (const PROJECT_ROOTS of ['work', '~/work', '/', '//', '/srv/..', '/srv/work,.']) {
       expect(() => loadConfig({ PROJECT_ROOTS, DATABASE_URL }), PROJECT_ROOTS).toThrow(/PROJECT_ROOTS\S*: must list absolute paths/);
     }
+  });
+
+  it('reads DEVPILOT_GITHUB_TOKEN, ignores GITHUB_TOKEN and never repeats a wrong value', () => {
+    expect(loadConfig({ DEVPILOT_GITHUB_TOKEN: ' github_pat_Invented1 ', DATABASE_URL }).gitHubToken).toBe('github_pat_Invented1');
+    expect(loadConfig({ GITHUB_TOKEN: 'other', DEVPILOT_GITHUB_TOKEN: '', DATABASE_URL }).gitHubToken).toBeNull();
+    const load = () => loadConfig({ DEVPILOT_GITHUB_TOKEN: 'wrong value', DATABASE_URL });
+    expect(load).toThrow(/DEVPILOT_GITHUB_TOKEN: must be a GitHub token/);
+    expect(load).not.toThrow(/wrong value/);
   });
 
   it('reads DEV_AUTH_ACTOR_ID', () => {

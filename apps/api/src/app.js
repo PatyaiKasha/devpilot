@@ -2,6 +2,7 @@ import { createDbClient } from '@devpilot/database';
 import Fastify, { LogController } from 'fastify';
 
 import { createAuthAdapter } from './auth/auth-adapter.js';
+import { createGitHubClient } from './modules/github/github.client.js';
 import corsPlugin from './plugins/cors-plugin.js';
 import databasePlugin, { databaseReadinessCheck } from './plugins/database-plugin.js';
 import errorHandlerPlugin from './plugins/error-handler-plugin.js';
@@ -42,6 +43,8 @@ export function loggerOptions(config) {
  * @param {import('./auth/auth-adapter.js').AuthAdapter} [options.authAdapter]
  *   Overrides the adapter chosen from config (tests). Without it,
  *   `createAuthAdapter` throws `ConfigError` when no adapter is allowed.
+ * @param {ReturnType<typeof createGitHubClient>} [options.gitHubClient] Reads
+ *   from GitHub; tests pass a fake, so that they never call it.
  * @param {Array<import('fastify').FastifyPluginAsync>} [options.apiModules]
  *   Overrides the route modules registered under `/api/v1` (tests).
  */
@@ -51,6 +54,7 @@ export async function buildApp({
   db = createDbClient({ connectionString: config.databaseUrl }),
   readinessChecks = [databaseReadinessCheck(db)],
   authAdapter = createAuthAdapter(config),
+  gitHubClient = createGitHubClient({ token: config.gitHubToken }),
   apiModules,
 }) {
   const app = Fastify({
@@ -77,6 +81,7 @@ export async function buildApp({
     authAdapter,
     rateLimit: config.rateLimit,
     projectRoots: config.projectRoots,
+    gitHubClient,
     modules: apiModules,
   });
 

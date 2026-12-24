@@ -32,7 +32,6 @@ await main(async () => {
     throw new InstallError('DevPilot is not installed completely. Run: pnpm local:install');
   }
   await assertNotRunning(settings);
-  const env = installationEnv(settings);
 
   startPostgres(settings.engine);
   if (!hasCurrentMigrations(settings)) {
@@ -48,7 +47,7 @@ await main(async () => {
   // `on`, not `once`: Ctrl+C may arrive twice, from the terminal and from pnpm.
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => stopping.abort());
 
-  const processes = installationProcesses().map((spec) => startProcess(spec, { env, logsDir }));
+  const processes = installationProcesses().map((spec) => startProcess(spec, { env: installationEnv(settings, { forApi: spec.name === 'api' }), logsDir }));
   if (!processes.some(({ name }) => name === 'worker')) {
     console.warn('\nWARNING: Agents cannot run on this computer: the worker needs Linux.');
   }

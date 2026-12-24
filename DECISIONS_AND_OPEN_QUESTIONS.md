@@ -28,6 +28,7 @@ This document distinguishes explicit user decisions from proposed defaults. Do n
 | D-018 | **Commit on request (23 December 2026):** DevPilot commits the changes of a run only when the owner asks for it on the page of that run. It never pushes or reverts. Every finished run with changes, all of them or nothing, without files that Git ignores, with the owner as the author; no button when the changes were not shown in full. See the addition in `docs/adr/ADR-005-agent-executions.md` (issue #187). | Amends D-016 ("DevPilot never commits"). Contract v1.5.0. The worker makes the commit and starts no program of the project. |
 | D-019 | **Choosing a local folder (24 December 2026):** the owner browses to the folder of a project in a dialog of DevPilot, not in the file dialog of the desktop. The API lists names of folders inside `PROJECT_ROOTS` only: no files, no hidden folders, nothing outside (issue #192). | Contract v1.6.0, `GET /project-folders`, read-only. The check when a project is saved stays. |
 | D-020 | **State of the worker (24 December 2026):** the application says when the worker is not running. The API reads `pg_locks` for the lock that a running worker holds and never tries to take it: no heartbeat, no table. A stopped worker blocks nothing: runs can still be started, `/health/ready` does not change, and `pnpm local:status` reports it without a failing exit code (issue #196). | Contract v1.7.0, `GET /executions/worker`, read-only. It shows that a worker is connected, not that it makes progress. |
+| D-021 | **GitHub on the project page (24 December 2026):** the first live integration, an exception to D-017 limited to ADR-006, and before #189 and #205. A project with an address on `github.com` shows its open pull requests, open issues and latest commits. Read-only, on request, nothing stored; an optional read-only token in the env file of the API (`DEVPILOT_GITHUB_TOKEN`). See `docs/adr/ADR-006-github-read-access.md` (issue #207). | Amends D-017 and the order in ROADMAP §7. Contract v1.8.0, `GET /projects/:projectId/github`. |
 
 ## 2. Technical constraints/preferences
 
@@ -97,7 +98,7 @@ The documents now use these contract defaults as **working assumptions**. They a
 4. ~~Where frontend and backend are deployed~~: resolved by D-014 (the owner's computer only).
 5. Are global tasks required in the first MVP?
 6. Is knowledge document version history required in the MVP?
-7. Which first external integration, if any, is in MVP scope?
+7. ~~Which first external integration, if any, is in MVP scope?~~: resolved by D-021 (none in the MVP; GitHub, read-only, is the first after it).
 8. ~~Package manager and workspace strategy~~: resolved by D-007 (pnpm workspaces).
 9. ~~Node.js version and module format~~: resolved by D-007 (Node 26 LTS, ESM).
 

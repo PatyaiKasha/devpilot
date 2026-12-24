@@ -57,7 +57,8 @@ The MVP must support:
 
 ### 2.2 Explicit MVP non-goals
 
-> After the MVP, agent executions were added, limited to ADR-005 (D-017).
+> After the MVP, agent executions were added, limited to ADR-005 (D-017),
+> and a read-only GitHub panel, limited to ADR-006 (D-021).
 
 The MVP does **not** execute autonomous agents or workflows. It does not
 control Cursor, Windsurf, Claude Code, or other IDEs. It does not scrape

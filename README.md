@@ -139,7 +139,7 @@ Details: [`packages/database/README.md`](packages/database/README.md).
 
 ## MVP boundary
 
-Not in the MVP, and never shown as working: AI provider calls, workflow engine, execution sessions, IDE control or telemetry, GitHub sync, live pricing, Worker/Redis/BullMQ, SSE/WebSockets, multi-user collaboration. An enabled agent profile is saved configuration, not a running agent.
+Not in the MVP, and never shown as working: AI provider calls, workflow engine, execution sessions, IDE control or telemetry, GitHub sync (after the MVP the project page shows GitHub data, read-only, [ADR-006](docs/adr/ADR-006-github-read-access.md)), live pricing, Worker/Redis/BullMQ, SSE/WebSockets, multi-user collaboration. An enabled agent profile is saved configuration, not a running agent.
 
 Agent executions are the one exception: after the MVP, limited to ADR-005 (files only, local installation). The web application starts and shows them as **Runs**, the API keeps the queue (contract §8.10), and a separate [worker](apps/worker/README.md) starts Claude Code. After your review it commits the changes of a run if you ask for it, and it never pushes. Read the changes of a run before you run anything in the project ([remaining risks](docs/research/worker-security-review.md#remaining-risks)).
 
