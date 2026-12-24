@@ -9,6 +9,7 @@ import { Textarea } from '../../../components/form/textarea.js';
 import { useUnsavedChanges } from '../../../unsaved-changes/unsaved-changes-provider.js';
 import { EMPTY_FORM_VALUES, fieldErrorsFrom, PROJECT_FIELDS, validateProjectForm } from '../project-form-values.js';
 
+import { FolderDialog } from './folder-dialog.js';
 import styles from './project-form.module.css';
 
 /**
@@ -37,6 +38,8 @@ export function ProjectForm({
   const [submitError, setSubmitError] = useState(null);
   const [pending, setPending] = useState(false);
 
+  const [browsing, setBrowsing] = useState(false);
+
   const focusRequest = useRef(null);
 
   const changed = PROJECT_FIELDS.some((field) => values[field] !== initialValues[field]);
@@ -57,7 +60,10 @@ export function ProjectForm({
   }
 
   function handleChange(event) {
-    const { name, value } = event.target;
+    setValue(event.target.name, event.target.value);
+  }
+
+  function setValue(name, value) {
     setValues((current) => ({ ...current, [name]: value }));
     if (errors[name]) setErrors((current) => ({ ...current, [name]: undefined }));
   }
@@ -102,47 +108,62 @@ export function ProjectForm({
   });
 
   return (
-    <form ref={formRef} className={styles.form} onSubmit={handleSubmit} noValidate>
-      <Input label="Name" required autoComplete="off" {...fieldProps('name')} />
-      <Textarea label="Description" rows={3} hint="What the project is and who it is for." {...fieldProps('description')} />
-      <Input
-        label="Tech stack"
-        autoComplete="off"
-        hint="Separate technologies with commas, for example: Next.js, PostgreSQL."
-        {...fieldProps('techStack')}
-      />
-      <Input
-        label="Repository URL"
-        type="url"
-        inputMode="url"
-        autoComplete="url"
-        placeholder="https://github.com/…"
-        {...fieldProps('repositoryUrl')}
-      />
-      <Input
-        label="Local folder"
-        autoComplete="off"
-        spellCheck={false}
-        hint="The project’s Git folder on the computer that runs DevPilot. Agents will work in it once running them is available."
-        {...fieldProps('localPath')}
-      />
-      <Textarea
-        label="Instructions"
-        rows={8}
-        hint="Context for working on this project: conventions, constraints, where things are."
-        {...fieldProps('instructions')}
-      />
+    <>
+      <form ref={formRef} className={styles.form} onSubmit={handleSubmit} noValidate>
+        <Input label="Name" required autoComplete="off" {...fieldProps('name')} />
+        <Textarea label="Description" rows={3} hint="What the project is and who it is for." {...fieldProps('description')} />
+        <Input
+          label="Tech stack"
+          autoComplete="off"
+          hint="Separate technologies with commas, for example: Next.js, PostgreSQL."
+          {...fieldProps('techStack')}
+        />
+        <Input
+          label="Repository URL"
+          type="url"
+          inputMode="url"
+          autoComplete="url"
+          placeholder="https://github.com/…"
+          {...fieldProps('repositoryUrl')}
+        />
+        <Input
+          label="Local folder"
+          autoComplete="off"
+          spellCheck={false}
+          hint="The project’s Git folder on the computer that runs DevPilot. Agents work in it."
+          action={
+            <Button onClick={() => setBrowsing(true)} disabled={disabled || pending}>
+              Browse…
+            </Button>
+          }
+          {...fieldProps('localPath')}
+        />
+        <Textarea
+          label="Instructions"
+          rows={8}
+          hint="Context for working on this project: conventions, constraints, where things are."
+          {...fieldProps('instructions')}
+        />
 
-      {submitError ? (
-        <ErrorState className={styles.submitError} title="The project was not saved" error={submitError} />
-      ) : null}
+        {submitError ? (
+          <ErrorState className={styles.submitError} title="The project was not saved" error={submitError} />
+        ) : null}
 
-      <div className={styles.actions}>
-        <Button type="submit" variant="primary" loading={pending} disabled={disabled || (requireChanges && !changed)}>
-          {submitLabel}
-        </Button>
-        {cancelHref ? <ButtonLink href={cancelHref}>Cancel</ButtonLink> : null}
-      </div>
-    </form>
+        <div className={styles.actions}>
+          <Button type="submit" variant="primary" loading={pending} disabled={disabled || (requireChanges && !changed)}>
+            {submitLabel}
+          </Button>
+          {cancelHref ? <ButtonLink href={cancelHref}>Cancel</ButtonLink> : null}
+        </div>
+      </form>
+      <FolderDialog
+        open={browsing}
+        onClose={() => setBrowsing(false)}
+        onChoose={(path) => {
+          setValue('localPath', path);
+          setBrowsing(false);
+        }}
+      />
+    </>
   );
 }

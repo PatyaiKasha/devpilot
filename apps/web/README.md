@@ -112,7 +112,8 @@ Component tests use Testing Library in jsdom (`// @vitest-environment jsdom` at 
 - **Form.** `project-form-values.js` validates with the contract's `createProjectInputSchema`, so the form accepts exactly what the API accepts; messages are written per field. Tech stack is one comma-separated input. A `VALIDATION_ERROR` from the API marks the fields in `details[].field`; other failures show with their request ID.
 - **Archive and restore** need confirmation. `ALREADY_ARCHIVED` / `NOT_ARCHIVED` mean the page was out of date: it reloads the project and says so in a toast. Other failures stay in the dialog.
 - **Not here (contract §8.1 has no such parameter):** technology filter, grid view, sort by status, and choosing a status on create; Blueprint §6.2 lists them. Recent tasks on the overview come with S2/S3.
-- **Tests.** `test/projects/` runs the pages against an in-memory fake of the six endpoints (`fake-projects-api.js`) behind a fake `fetch`, through the real API client and response schemas. A `RouterContext` provider lets `next/link` fill `[projectId]` as in the app.
+- **Local folder.** **Browse…** opens `folder-dialog.js`, which walks through the folders that the API allows (contract §7.9). Only a Git working tree can be chosen; the API checks the path again on save.
+- **Tests.** `test/projects/` runs the pages against an in-memory fake of the endpoints (`fake-projects-api.js`) behind a fake `fetch`, through the real API client and response schemas. A `RouterContext` provider lets `next/link` fill `[projectId]` as in the app.
 
 ## Tasks (S2)
 

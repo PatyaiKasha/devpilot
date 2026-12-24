@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { errorResponseSchema, projectListResponseSchema, projectResponseSchema } from '@devpilot/contracts';
+import { errorResponseSchema, projectFolderListingResponseSchema, projectListResponseSchema, projectResponseSchema } from '@devpilot/contracts';
 import { createDbClient } from '@devpilot/database';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -306,6 +306,50 @@ describe.skipIf(!TEST_DATABASE_URL)('Projects API', () => {
     it('refuses every folder while PROJECT_ROOTS is empty', async () => {
       const payload = { name: 'P', localPath: `${base}/work/app` };
       expectError(await call('POST', '/projects', payload), 422, 'INVALID_PROJECT_PATH');
+    });
+  });
+
+  describe('GET /project-folders (contract §7.9)', () => {
+    let base;
+    beforeEach(async () => {
+      base = await realpath(await mkdtemp(path.join(tmpdir(), 'devpilot-folders-')));
+      await mkdir(path.join(base, 'work/app/.git'), { recursive: true });
+      await writeFile(path.join(base, 'work/app/.git/HEAD'), 'ref: refs/heads/main\n');
+      await mkdir(path.join(base, 'outside'));
+      await app.close();
+      app = await createTestApp({ authAdapter: actorAdapter(OWNER), env: { PROJECT_ROOTS: `${base}/work` } });
+    });
+    afterEach(() => rm(base, { recursive: true, force: true }));
+
+    const list = (folder) =>
+      call('GET', `/project-folders${folder === undefined ? '' : `?path=${encodeURIComponent(folder)}`}`);
+
+    it('leads from the allowed folders to a folder that a project accepts', async () => {
+      const roots = expectResponse(await list(), 200, projectFolderListingResponseSchema).data;
+      expect(roots.folders.map((folder) => folder.path)).toEqual([`${base}/work`]);
+      const { folders } = expectResponse(await list(roots.folders[0].path), 200, projectFolderListingResponseSchema).data;
+      expect(folders).toEqual([{ name: 'app', path: `${base}/work/app`, isGitWorkingTree: true }]);
+      await createProject({ name: 'P', localPath: folders[0].path });
+    });
+
+    it('gives the same 422 for a folder outside and a missing one', async () => {
+      const answers = [];
+      for (const folder of ['outside', 'missing', 'work/missing']) {
+        answers.push(expectError(await list(`${base}/${folder}`), 422, 'INVALID_PROJECT_PATH'));
+      }
+      expect(new Set(answers.map(({ message }) => message)).size).toBe(1);
+      expect(answers[0].message).not.toContain(base);
+    });
+
+    it('rejects a path that is not absolute or has ".."', async () => {
+      expectError(await list('work'), 400, 'VALIDATION_ERROR');
+      expectError(await list(`${base}/work/../outside`), 400, 'VALIDATION_ERROR');
+    });
+
+    it('needs an actor', async () => {
+      await app.close();
+      app = await createTestApp({ authAdapter: { authenticate: async () => null }, env: { PROJECT_ROOTS: `${base}/work` } });
+      expectError(await list(), 401, 'UNAUTHORIZED');
     });
   });
 

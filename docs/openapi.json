@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "DevPilot API",
-    "version": "1.5.0",
+    "version": "1.6.0",
     "description": "Generated from the shared Zod schemas (@devpilot/contracts). The authoritative contract is docs/04-API_CONTRACTS.md. A local installation needs no token and answers 403 FORBIDDEN to a foreign Host or Origin (contract §11)."
   },
   "components": {
@@ -565,6 +565,134 @@
                         "createdAt",
                         "updatedAt",
                         "archivedAt"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/project-folders": {
+      "get": {
+        "summary": "List folders to choose a local folder from",
+        "tags": [
+          "Projects"
+        ],
+        "description": "Names of subfolders inside the folders that the server allows; without `path`, those folders themselves. Files, hidden folders and symbolic links are left out. A `path` that cannot be listed: `422 INVALID_PROJECT_PATH`.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 1024,
+              "format": "starts_with",
+              "pattern": "^\\/.*"
+            },
+            "in": "query",
+            "name": "path",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "path": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 1024,
+                              "format": "starts_with",
+                              "pattern": "^\\/.*"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "parentPath": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 1024,
+                              "format": "starts_with",
+                              "pattern": "^\\/.*"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "isGitWorkingTree": {
+                          "type": "boolean"
+                        },
+                        "folders": {
+                          "maxItems": 500,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "path": {
+                                "type": "string",
+                                "maxLength": 1024,
+                                "format": "starts_with",
+                                "pattern": "^\\/.*"
+                              },
+                              "isGitWorkingTree": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "path",
+                              "isGitWorkingTree"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "truncated": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "path",
+                        "parentPath",
+                        "isGitWorkingTree",
+                        "folders",
+                        "truncated"
                       ],
                       "additionalProperties": false
                     }

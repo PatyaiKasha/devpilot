@@ -4,9 +4,10 @@ import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+import { PROJECT_FOLDERS_MAX } from '@devpilot/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { resolveProjectPath } from '../src/common/project-path.js';
+import { listProjectFolders, resolveProjectPath } from '../src/common/project-path.js';
 
 let base;
 let root;
@@ -38,6 +39,8 @@ beforeAll(async () => {
   await symlink(at('work/loop'), at('work/loop'));
   await mkdir(at('work/git-link'));
   await symlink(at('outside/.git'), at('work/git-link/.git'));
+  await makeRepository(at('work/.hidden/app'));
+  await mkdir(at('outside/secret'));
 });
 afterAll(() => rm(base, { recursive: true, force: true }));
 
@@ -93,6 +96,95 @@ describe('resolveProjectPath', () => {
       expect(await resolveProjectPath(at('work/closed'), [root])).toBeNull();
     } finally {
       await chmod(at('work/closed'), 0o700);
+      await rm(at('work/closed'), { recursive: true });
+    }
+  });
+});
+
+describe('listProjectFolders', () => {
+  const names = (listing) => listing.folders.map(({ name }) => name);
+
+  it('lists the allowed folders that exist, once each, without a path', async () => {
+    expect(await listProjectFolders(undefined, [root, at('missing'), at('link-to-root'), at('outside')])).toEqual({
+      path: null,
+      parentPath: null,
+      isGitWorkingTree: false,
+      folders: [
+        { name: at('outside'), path: at('outside'), isGitWorkingTree: true },
+        { name: root, path: root, isGitWorkingTree: false },
+      ],
+      truncated: false,
+    });
+    expect((await listProjectFolders(undefined, [])).folders).toEqual([]);
+  });
+
+  it('lists folders only: no files, hidden folders or symbolic links', async () => {
+    const listing = await listProjectFolders(root, [root]);
+    expect(names(listing)).toEqual(['app', 'empty-git', 'fake', 'git-link', 'group', 'linked', 'plain']);
+    expect(listing).toMatchObject({ path: root, parentPath: null, isGitWorkingTree: false, truncated: false });
+    expect(listing.folders.filter((folder) => folder.isGitWorkingTree)).toEqual([
+      { name: 'app', path: at('work/app'), isGitWorkingTree: true },
+      { name: 'linked', path: at('work/linked'), isGitWorkingTree: true },
+    ]);
+  });
+
+  it('gives the parent below an allowed folder, and marks a Git working tree', async () => {
+    expect(await listProjectFolders(at('work/app'), [root])).toEqual({
+      path: at('work/app'),
+      parentPath: root,
+      isGitWorkingTree: true,
+      folders: [{ name: 'src', path: at('work/app/src'), isGitWorkingTree: false }],
+      truncated: false,
+    });
+  });
+
+  it.each([
+    ['a folder outside', 'outside'],
+    ['the folder above the root', ''],
+    ['a folder whose name only starts like the root', 'work-old'],
+    ['".." that leads outside', 'work/../outside'],
+    ['a link that leads outside', 'work/link-out'],
+    ['a folder behind such a link', 'work/link-out/secret'],
+    ['a missing folder', 'work/missing'],
+    ['a file', 'work/file'],
+    ['a link to itself', 'work/loop'],
+    ['a hidden folder', 'work/.hidden'],
+    ['a folder below a hidden one', 'work/.hidden/app'],
+    ['the .git folder', 'work/app/.git'],
+  ])('refuses %s', async (_case, given) => {
+    expect(await listProjectFolders(`${base}/${given}`, [root])).toBeNull();
+  });
+
+  it('accepts an allowed folder that is itself hidden', async () => {
+    expect(names(await listProjectFolders(at('work/.hidden'), [at('work/.hidden')]))).toEqual(['app']);
+  });
+
+  it('refuses everything without an allowed folder', async () => {
+    expect(await listProjectFolders(root, [])).toBeNull();
+  });
+
+  it('sorts by name with numbers in order, and cuts a long list', async () => {
+    const many = at('many');
+    const total = PROJECT_FOLDERS_MAX + 1;
+    await Promise.all(Array.from({ length: total }, (_, index) => mkdir(path.join(many, `p${index}`), { recursive: true })));
+    const listing = await listProjectFolders(many, [many]);
+    expect(listing.truncated).toBe(true);
+    expect(names(listing)).toEqual(Array.from({ length: PROJECT_FOLDERS_MAX }, (_, index) => `p${index}`));
+
+    await rm(path.join(many, 'p0'), { recursive: true });
+    expect((await listProjectFolders(many, [many])).truncated).toBe(false);
+  });
+
+  it.skipIf(process.getuid?.() === 0)('lists a closed folder but does not open it', async () => {
+    await makeRepository(at('closed-root/closed'));
+    await chmod(at('closed-root/closed'), 0o000);
+    try {
+      expect((await listProjectFolders(at('closed-root'), [at('closed-root')])).folders).toEqual([
+        { name: 'closed', path: at('closed-root/closed'), isGitWorkingTree: false },
+      ]);
+      expect(await listProjectFolders(at('closed-root/closed'), [at('closed-root')])).toBeNull();
+    } finally {
+      await chmod(at('closed-root/closed'), 0o700);
     }
   });
 });

@@ -158,7 +158,7 @@ describe('published document (docs/openapi.json)', () => {
     const contract = await readFile(path.join(docsDir, '04-API_CONTRACTS.md'), 'utf8');
     expect(document.info.version).toBe(contract.match(/^\*\*Version:\*\* (\S+)/m)[1]);
     const endpoints = contractEndpoints(contract);
-    expect(endpoints).toHaveLength(42);
+    expect(endpoints).toHaveLength(43);
     expect(documentedEndpoints(document).sort()).toEqual(endpoints.sort());
   });
 });

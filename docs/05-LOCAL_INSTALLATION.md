@@ -108,7 +108,7 @@ Once in a while, check that it works: restore the latest dump from the external 
 
 `.env.production` (gitignored) holds the settings; the comments in `.env.production.example` explain them. `pnpm local:*` reads only this file: DevPilot variables from the shell or from the development `.env` are ignored. After changing `NEXT_PUBLIC_API_BASE_URL`, run `pnpm local:install` again.
 
-**Folders of your projects.** A project can have a local folder: the Git folder in which agents work when you start a run (**Runs** in the app). Agents are run by the worker ([what it needs](../apps/worker/README.md#run), [what to watch for](research/worker-security-review.md)). DevPilot accepts only folders inside those listed in `PROJECT_ROOTS`; empty means none. Put the narrowest folder that holds your projects there, not your whole home folder, and restart DevPilot:
+**Folders of your projects.** A project can have a local folder: the Git folder in which agents work when you start a run (**Runs** in the app). Type its path in the project form, or choose it with **Browse…**. Agents are run by the worker ([what it needs](../apps/worker/README.md#run), [what to watch for](research/worker-security-review.md)). DevPilot accepts only folders inside those listed in `PROJECT_ROOTS`; empty means none. Put the narrowest folder that holds your projects there, not your whole home folder, and restart DevPilot:
 
 ```
 PROJECT_ROOTS=/path/to/projects

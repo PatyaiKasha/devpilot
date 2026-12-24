@@ -1,7 +1,7 @@
-// The six Projects endpoints (contract §8.1), checked against the shared
+// The Projects endpoints (contract §8.1), checked against the shared
 // schemas from @devpilot/contracts. Every call rejects with an ApiClientError
 // (src/api/api-errors.js), or with the AbortError of an aborted `signal`.
-import { projectSchema } from '@devpilot/contracts';
+import { projectFolderListingSchema, projectSchema } from '@devpilot/contracts';
 
 import { apiPath, getApiClient } from '../../api/index.js';
 
@@ -29,4 +29,13 @@ export function archiveProject(projectId) {
 
 export function restoreProject(projectId) {
   return getApiClient().post(apiPath`/projects/${projectId}/restore`, { schema: projectSchema });
+}
+
+/** `GET /project-folders`: the subfolders of `path`; null for the allowed folders themselves (contract §7.9). */
+export function listProjectFolders(path, { signal } = {}) {
+  return getApiClient().get('/project-folders', {
+    schema: projectFolderListingSchema,
+    query: { path: path ?? undefined },
+    signal,
+  });
 }

@@ -85,6 +85,9 @@ export const fileChangeSchema = z.enum(FILE_CHANGES);
 
 const hasParentSegment = (value) => value.split('/').includes('..');
 
+/** An absolute path without `..` segments and NUL characters. */
+export const isAbsoluteLocalPath = (value) => value.startsWith('/') && !hasParentSegment(value) && !value.includes('\0');
+
 /** Project `localPath` as returned: the real path of the folder (contract §7.1). */
 export const localPathSchema = z.string().startsWith('/').max(EXECUTION_LIMITS.PATH_MAX);
 
@@ -99,7 +102,7 @@ export const nullableLocalPathInputSchema = z
   .max(EXECUTION_LIMITS.PATH_MAX)
   .nullable()
   .transform((value) => (value === '' ? null : value))
-  .refine((value) => value === null || (value.startsWith('/') && !hasParentSegment(value) && !value.includes('\0')), {
+  .refine((value) => value === null || isAbsoluteLocalPath(value), {
     message: 'Must be an absolute path without ".." segments',
   });
 

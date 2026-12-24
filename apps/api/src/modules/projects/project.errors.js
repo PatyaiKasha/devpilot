@@ -20,6 +20,10 @@ export const invalidProjectPath = () =>
     'The folder must be the top folder of a Git working tree inside a folder that the server allows.',
   );
 
+/** The folder cannot be listed (contract §7.9). One message for every reason, as above. */
+export const invalidProjectFolder = () =>
+  new ApiError(ERROR_CODES.INVALID_PROJECT_PATH, 'The folder must be a readable folder inside a folder that the server allows.');
+
 /** Restore of an active project (contract §12). */
 export const projectNotArchived = () =>
   new ApiError(ERROR_CODES.NOT_ARCHIVED, 'The project is not archived.');
