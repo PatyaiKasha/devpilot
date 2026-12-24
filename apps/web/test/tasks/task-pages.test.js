@@ -308,6 +308,42 @@ describe('Tasks page', () => {
     expect(await screen.findByRole('button', { name: 'Final' })).toBeTruthy();
   });
 
+  it('suggests the labels of other tasks; Escape closes the list before the panel', async () => {
+    useApi({ tasks: [makeTask({ labels: ['backlog'] }), makeTask({ labels: ['Backend', 'docs'] }), makeTask({ labels: ['Backend'] })] });
+    renderPage(TasksPage);
+    await screen.findByRole('table');
+    await userEvent.click(screen.getByRole('button', { name: 'New task' }));
+    const panel = screen.getByRole('dialog', { name: 'New task' });
+    const suggestionRequests = () => requestsTo('GET', '/tasks').filter(({ query }) => query.pageSize === '100');
+    expect(suggestionRequests()).toHaveLength(0);
+
+    const labels = within(panel).getByLabelText('Labels');
+    await userEvent.type(labels, 'back');
+    const listbox = await within(panel).findByRole('listbox', { name: 'Labels suggestions' });
+    expect(within(listbox).getAllByRole('option').map((option) => option.textContent)).toEqual(['Backend', 'backlog']);
+    expect(suggestionRequests().map(({ query }) => query)).toEqual([
+      { sortBy: 'updatedAt', sortOrder: 'desc', page: '1', pageSize: '100' },
+    ]);
+
+    await userEvent.keyboard('{Escape}');
+    expect(within(panel).queryByRole('listbox')).toBeNull();
+    expect(screen.getByRole('dialog', { name: 'New task' })).toBeTruthy();
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(labels.value).toBe('back');
+  });
+
+  it('removes a label', async () => {
+    const task = makeTask({ title: 'Draft', labels: ['a', 'b'] });
+    useApi({ tasks: [task] });
+    renderPage(TasksPage);
+    await userEvent.click(await screen.findByRole('button', { name: 'Draft' }));
+    const panel = screen.getByRole('dialog', { name: 'Edit task' });
+    await userEvent.click(within(panel).getByRole('button', { name: 'Remove a' }));
+    await userEvent.click(within(panel).getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText('Task saved')).toBeTruthy();
+    expect(requestsTo('PATCH', `/tasks/${task.id}`)[0].body).toEqual({ labels: ['b'] });
+  });
+
   it('changes status and priority in place', async () => {
     const task = makeTask({ title: 'One' });
     useApi({ tasks: [task] });

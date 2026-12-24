@@ -1,5 +1,6 @@
 // The names the Tech stack field suggests. They only help with typing: any
 // other name is valid (contract §7.1).
+import { addNames, namesByUse } from '../../components/form/list-text.js';
 
 /** Common technologies, spelled as their projects spell them. More popular ones first where names start alike. */
 export const COMMON_TECHNOLOGIES = Object.freeze([
@@ -33,16 +34,5 @@ export const COMMON_TECHNOLOGIES = Object.freeze([
  * the projects use most.
  */
 export function techStackSuggestions(projects) {
-  const uses = new Map();
-  for (const name of projects.flatMap((project) => project.techStack)) {
-    // The field separates names with commas, so it cannot hold such a name.
-    if (!name.includes(',')) uses.set(name, (uses.get(name) ?? 0) + 1);
-  }
-  const used = [...uses].toSorted((a, b) => b[1] - a[1]).map(([name]) => name);
-
-  const byLowerCase = new Map();
-  for (const name of [...used, ...COMMON_TECHNOLOGIES]) {
-    if (!byLowerCase.has(name.toLowerCase())) byLowerCase.set(name.toLowerCase(), name);
-  }
-  return [...byLowerCase.values()];
+  return addNames(namesByUse(projects.map((project) => project.techStack)), COMMON_TECHNOLOGIES);
 }

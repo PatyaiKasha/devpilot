@@ -5,7 +5,7 @@
 import { expect, test } from '@playwright/test';
 
 import { API_BASE_URL } from './servers.js';
-import { collectErrors } from './support.js';
+import { collectErrors, createRecord } from './support.js';
 
 /** Writes a document in the open editor and returns its ID from the document page URL. */
 async function createDocument(page, { title, content, scope }) {
@@ -126,5 +126,29 @@ test('a global and a project document appear in the right lists; Markdown runs n
   expect((await globalList.json()).data.map((document) => [document.title, document.scope])).toEqual([
     [globalTitle, 'global'],
   ]);
+  expect(errors).toEqual([]);
+});
+
+test('tags are chips with suggestions from other documents', async ({ page, request }) => {
+  const errors = collectErrors(page);
+  const stamp = Date.now();
+  const tag = `quuz ${stamp}`;
+  const source = { category: 'notes', content: 'Text.' };
+  await createRecord(request, 'knowledge', { ...source, title: `E2E tags source ${stamp}`, tags: [tag] });
+  const document = await createRecord(request, 'knowledge', { ...source, title: `E2E tags ${stamp}`, tags: ['old', 'kept'] });
+
+  await page.goto(`/knowledge/${document.id}`);
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByRole('button', { name: 'Remove old' }).click();
+  await page.getByLabel('Tags').pressSequentially('quuz');
+  await expect(page.getByRole('option', { name: tag })).toBeVisible();
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+
+  await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(tag, { exact: true })).toBeVisible();
+  await expect(page.getByText('kept', { exact: true })).toBeVisible();
+  await expect(page.getByText('old', { exact: true })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
