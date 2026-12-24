@@ -125,7 +125,7 @@ export function ProjectForm({
           suggestions={techStackSuggestions(projects)}
           onFocus={() => setSuggesting(true)}
           onValueChange={(value) => setValue('techStack', value)}
-          hint="Separate technologies with commas, for example: Next.js, PostgreSQL."
+          hint="Press Enter or type a comma after each technology."
           name="techStack"
           value={values.techStack}
           error={errors.techStack}

@@ -77,7 +77,7 @@ test('create a project → reload → open it → archive → restore', async ({
   expect(errors).toEqual([]);
 });
 
-test('the Tech stack field suggests technologies, from the keyboard and with the mouse', async ({ page, request }) => {
+test('the Tech stack field: suggestions and chips, from the keyboard and with the mouse', async ({ page, request }) => {
   const errors = collectErrors(page);
   const stamp = Date.now();
   const ownName = `Quuxlang ${stamp}`;
@@ -92,7 +92,8 @@ test('the Tech stack field suggests technologies, from the keyboard and with the
   await expect(page.getByRole('option', { name: ownName })).toBeVisible();
   await field.pressSequentially(` ${stamp}`);
   await page.keyboard.press('Enter');
-  await expect(field).toHaveValue(`${ownName}, `);
+  await expect(page.getByRole('button', { name: `Remove ${ownName}` })).toBeVisible();
+  await expect(field).toHaveValue('');
 
   // A built-in name, with the mouse; the open list is accessible and above the next field.
   await field.pressSequentially('javas');
@@ -100,14 +101,44 @@ test('the Tech stack field suggests technologies, from the keyboard and with the
   await expect(option).toBeVisible();
   await expectAccessible(page);
   await option.click();
-  await expect(field).toHaveValue(`${ownName}, JavaScript, `);
+  const chips = page.getByRole('list', { name: 'Added' }).getByRole('listitem');
+  await expect(chips).toHaveText([ownName, 'JavaScript']);
   await expect(field).toBeFocused();
 
-  // With the list closed, Enter submits the form.
+  // Remove one with its button and one with Backspace; a long name fits at every width.
+  const longName = 'unbroken'.repeat(6);
+  await field.pressSequentially(`Zod,Vite,${longName},`);
+  await page.getByRole('button', { name: 'Remove Zod' }).click();
+  await expect(chips).toHaveText([ownName, 'JavaScript', 'Vite', longName]);
+  await expectAccessible(page);
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Backspace');
+  await expect(chips).toHaveText([ownName, 'JavaScript']);
+
+  // With the input empty, Enter submits the form.
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/projects\/[0-9a-f-]{36}$/);
   const details = page.getByRole('region', { name: 'Details' });
   await expect(details.getByText(ownName)).toBeVisible();
   await expect(details.getByText('JavaScript')).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test('a click on Create works while the Tech stack field still has text', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 1200 });
+  await page.goto('/projects/new');
+  await page.getByLabel('Name').fill(`E2E tech stack text ${Date.now()}`);
+  const field = page.getByLabel('Tech stack');
+  // The text fits in the line, but its chip and an empty input do not: they start a new one and move the button.
+  await field.pressSequentially('One technology,Another technology,');
+  await field.pressSequentially('A long name of a third one');
+  const button = page.getByRole('button', { name: 'Create project' });
+  const box = await button.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + 2);
+  await page.mouse.down();
+  // Less than a pixel: a pressed button itself moves by half of one.
+  expect(Math.abs((await button.boundingBox()).y - box.y)).toBeLessThan(1);
+  await page.mouse.up();
+  await expect(page).toHaveURL(/\/projects\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole('region', { name: 'Details' }).getByText('A long name of a third one')).toBeVisible();
 });

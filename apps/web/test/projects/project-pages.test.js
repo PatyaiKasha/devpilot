@@ -232,11 +232,11 @@ describe('New project', () => {
     expect(api.requests).toHaveLength(0);
   });
 
-  it('rejects duplicate technologies', async () => {
+  it('rejects a technology that is too long', async () => {
     useApi([]);
     renderPage(NewProjectPage, { pathname: '/projects/new' });
     await userEvent.type(screen.getByLabelText(/^Name/), 'Alpha');
-    await userEvent.type(screen.getByLabelText('Tech stack'), 'React, React');
+    await userEvent.type(screen.getByLabelText('Tech stack'), `React, ${'x'.repeat(51)}`);
     await userEvent.click(screen.getByRole('button', { name: 'Create project' }));
     expect(screen.getByLabelText('Tech stack').getAttribute('aria-invalid')).toBe('true');
     expect(requestsTo('POST', '/projects')).toHaveLength(0);
@@ -422,7 +422,7 @@ describe('Project settings', () => {
 
     const save = await screen.findByRole('button', { name: 'Save changes' });
     expect(save.disabled).toBe(true);
-    expect(screen.getByLabelText('Tech stack').value).toBe('React');
+    expect(screen.getByRole('button', { name: 'Remove React' })).toBeTruthy();
 
     const description = screen.getByLabelText('Description');
     await userEvent.clear(description);
@@ -434,6 +434,19 @@ describe('Project settings', () => {
     expect(await screen.findByText('Changes saved')).toBeTruthy();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Save changes' }).disabled).toBe(true));
     expect(screen.getByLabelText('Description').value).toBe('New text');
+  });
+
+  it('saves the tech stack without a removed technology', async () => {
+    const project = makeProject({ name: 'Alpha', techStack: ['React', 'Zod'] });
+    useApi([project]);
+    renderPage(ProjectSettingsPage, { pathname: '/projects/[projectId]/settings', query: { projectId: project.id } });
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove React' }));
+    await userEvent.type(screen.getByLabelText('Tech stack'), 'Vite');
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText('Changes saved')).toBeTruthy();
+    expect(requestsTo('PATCH', `/projects/${project.id}`)[0].body).toEqual({ techStack: ['Zod', 'Vite'] });
+    expect(await screen.findByRole('button', { name: 'Remove Vite' })).toBeTruthy();
   });
 
   it('does not send a change that is only whitespace', async () => {
