@@ -1,3 +1,4 @@
+import { workerLockName } from '@devpilot/api/shared';
 import pg from 'pg';
 
 /**
@@ -25,7 +26,7 @@ export async function acquireWorkerLock({ databaseUrl, ownerId, onLost }) {
   };
   try {
     const { rows } = await client.query('SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS locked', [
-      `devpilot-worker:${ownerId}`,
+      workerLockName(ownerId),
     ]);
     isHeld = rows[0].locked;
   } catch (error) {

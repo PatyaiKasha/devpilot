@@ -22,6 +22,21 @@ export async function isHealthy(url, { timeoutMs = 5000 } = {}) {
   }
 }
 
+/**
+ * Asks the API for the worker: `running`, `not running`, or `unknown` when
+ * there is no answer. DevPilot works without it, so this is no health check.
+ */
+export async function workerState(settings, { timeoutMs = 5000 } = {}) {
+  try {
+    const response = await fetch(`${settings.apiOrigin}/api/v1/executions/worker`, { signal: AbortSignal.timeout(timeoutMs) });
+    const { data } = await response.json();
+    if (typeof data?.running === 'boolean') return data.running ? 'running' : 'not running';
+  } catch {
+    // No API, or something else on its port.
+  }
+  return 'unknown';
+}
+
 /** Waits until every check passes. Throws at the deadline; stops early when `signal` aborts. */
 export async function waitUntilHealthy(checks, { timeoutMs = 60_000, intervalMs = 250, signal } = {}) {
   const deadline = Date.now() + timeoutMs;

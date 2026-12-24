@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "DevPilot API",
-    "version": "1.6.0",
+    "version": "1.7.0",
     "description": "Generated from the shared Zod schemas (@devpilot/contracts). The authoritative contract is docs/04-API_CONTRACTS.md. A local installation needs no token and answers 403 FORBIDDEN to a foreign Host or Origin (contract §11)."
   },
   "components": {
@@ -8441,6 +8441,54 @@
             "$ref": "#/components/responses/Error"
           },
           "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/executions/worker": {
+      "get": {
+        "summary": "Get the state of the worker",
+        "tags": [
+          "Agent Executions"
+        ],
+        "description": "`running` is true while a worker for the executions of the user is connected to the database. It does not say whether the worker makes progress.",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "running": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "running"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
             "$ref": "#/components/responses/Error"
           },
           "429": {

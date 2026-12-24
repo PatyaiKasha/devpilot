@@ -9,11 +9,13 @@ import { Skeleton } from '../../components/skeleton/skeleton.js';
 import { newProfileHref } from '../../features/agent-profiles/agent-profile-display.js';
 import { useProjectChoices } from '../../features/projects/use-project-choices.js';
 import { RunForm } from '../../features/runs/components/run-form.js';
+import { WorkerNotice } from '../../features/runs/components/worker-notice.js';
 import styles from '../../features/runs/components/run-page.module.css';
 import { runHref } from '../../features/runs/run-display.js';
 import { emptyRunFormValues } from '../../features/runs/run-form-values.js';
 import { createRun } from '../../features/runs/runs-api.js';
 import { useProfileChoices } from '../../features/runs/use-profile-choices.js';
+import { useWorkerState } from '../../features/runs/use-worker-state.js';
 
 /**
  * The form of a new run. `?projectId=`, `?agentProfileId=` and `?taskId=`
@@ -67,6 +69,7 @@ const queryId = (value) => (typeof value === 'string' && value !== '' ? value : 
 
 /** The form with the linked records filled in, or what is missing to start any run. */
 function NewRun({ query, projects, profiles, onSubmit, onCancel }) {
+  const { worker } = useWorkerState();
   const activeProjects = projects.filter((project) => project.status === 'active');
   const enabledProfiles = profiles.filter((profile) => profile.isEnabled);
 
@@ -100,6 +103,7 @@ function NewRun({ query, projects, profiles, onSubmit, onCancel }) {
   const profile = enabledProfiles.find((item) => item.id === linked.agentProfileId);
   return (
     <>
+      <WorkerNotice worker={worker} />
       {linked.projectId && !project ? (
         <p className={styles.notice}>The linked project is archived or does not exist. Choose another one, or restore it first.</p>
       ) : null}

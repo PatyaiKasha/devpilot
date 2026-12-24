@@ -8,6 +8,7 @@ import {
   executionIdParamsSchema,
   executionListResponseSchema,
   executionResponseSchema,
+  executionWorkerResponseSchema,
   listExecutionEventsQuerySchema,
   listExecutionsQuerySchema,
 } from '@devpilot/contracts';
@@ -29,7 +30,7 @@ const QUEUE_NOTE =
   'it is not running, they stay `queued`. One created more than 24 hours ago is not started and becomes `failed`.';
 
 /**
- * The seven Agent Executions endpoints (contract §8.10, ADR-005). No edit or
+ * The eight Agent Executions endpoints (contract §8.10, ADR-005). No edit or
  * delete in this version.
  *
  * @param {import('fastify').FastifyInstance} app
@@ -77,6 +78,21 @@ export default async function executionRoutes(app, { service } = {}) {
       const execution = await executions.createExecution(getActor(request), request.body);
       return reply.code(201).send({ data: execution });
     },
+  );
+
+  app.get(
+    '/executions/worker',
+    {
+      schema: {
+        tags: TAGS,
+        summary: 'Get the state of the worker',
+        description:
+          '`running` is true while a worker for the executions of the user is connected to the database. It does not ' +
+          'say whether the worker makes progress.',
+        response: { 200: executionWorkerResponseSchema, ...errors() },
+      },
+    },
+    async (request) => ({ data: await executions.getWorker(getActor(request)) }),
   );
 
   app.get(

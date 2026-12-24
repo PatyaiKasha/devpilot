@@ -1,6 +1,6 @@
 # DevPilot — API Contracts
 
-**Version:** 1.6.0  
+**Version:** 1.7.0  
 **Status:** Proposed MVP contract baseline (authoritative)  
 **Date:** 24 December 2026  
 **Related documents:** `BACKEND_ARCHITECTURE.md`, `MVP_IMPLEMENTATION_PLAN.md`
@@ -519,6 +519,10 @@ An event is one visible step: `sequence` (integer from 1, ascending, gaps allowe
 
 `path` is relative to the project folder, and null when there is no single path or it is outside the project. File contents, raw CLI output and the model's thinking are never stored or returned as events.
 
+#### Execution worker
+
+`GET /executions/worker` returns `{ "running": true }` while a worker for the user's executions is connected to the database, and `false` otherwise. It is read on every request and never stored. It does not say whether the worker makes progress.
+
 ### 7.9 Project folders
 
 One level of the folders that a Project `localPath` can be chosen from. It is read from the disk on every request and never stored.
@@ -700,12 +704,13 @@ Search result fields: `type`, `id`, `title`, nullable `excerpt`, frontend `url`,
 
 ### 8.10 Agent Executions
 
-> The API keeps the records and the queue. A separate worker process runs them, with the `local` auth adapter only (ADR-004). While it is not running, a queued execution stays `queued`. The web application shows executions as "Runs" (`/runs`).
+> The API keeps the records and the queue. A separate worker process runs them, with the `local` auth adapter only (ADR-004). While it is not running, a queued execution stays `queued`, and `GET /executions/worker` says so. The web application shows executions as "Runs" (`/runs`).
 
 | Method and path | Request | Success |
 |---|---|---|
 | `GET /executions` | Query: pagination, `projectId`, `agentProfileId`, `taskId`, `status`, `sortBy=createdAt\|updatedAt` (default `createdAt`), `sortOrder` | 200 paginated Execution without long fields |
 | `POST /executions` | `agentProfileId`, `projectId`, `prompt`; optional `taskId`, `timeoutSeconds` | 201 Execution, `queued` |
+| `GET /executions/worker` | None | 200 `{ running }` |
 | `GET /executions/:executionId` | Path ID | 200 Execution |
 | `GET /executions/:executionId/events` | Query: `after` (default 0), `limit` 1–200 (default 100) | 200 `{ status, events, nextAfter, hasMore }` |
 | `GET /executions/:executionId/diff` | Path ID | 200 `{ diff, truncated }` |
@@ -716,6 +721,7 @@ Search result fields: `type`, `id`, `title`, nullable `excerpt`, frontend `url`,
 - **Profile links.** `projectIds` of a profile does not limit where it can run. Its preferred tool and model are not applied in this version: the adapter is Claude Code with the model chosen by the CLI.
 - **Input.** The agent receives the state of the profile, project, linked knowledge documents and task at creation; later edits do not change a waiting execution. Archived documents are left out.
 - **Filters.** An unknown `projectId` returns `404 PROJECT_NOT_FOUND`, as for Tasks and Knowledge. An unknown `agentProfileId` or `taskId` matches nothing.
+- **Worker.** The state is information only: an execution can be created and a commit requested while no worker runs. `running` becomes `false` when the connection of the worker ends, also after a crash. A client that cannot read the state must treat it as unknown, not as stopped.
 - **Order.** Executions run one at a time, oldest first.
 - **Waiting.** An execution created more than 24 hours ago is not started. It becomes `failed` with `queue_expired` when the worker reaches it.
 - **Cancel.** A queued execution is cancelled at once. For a started one, `cancelRequestedAt` is set and the status changes when the process has stopped. Repeating the request before that returns the same execution. A finished execution returns `409 EXECUTION_FINISHED`.
@@ -982,6 +988,7 @@ G-01…G-15 were accepted by the project owner on 13 December 2026 (GitHub issue
 | 1.4.1 | 2026-12-23 | Documentation only, no schema change: the web application offers executions (§8.10), as accepted by the owner in issue #182 (D-017). |
 | 1.5.0 | 2026-12-23 | Additive: the owner can commit the changes of an execution (`POST /executions/:executionId/commit`, `commit` and `changedFiles[].ignored` in §7.8, three error codes in §10), accepted by the owner in issue #187 (ADR-005 addition, D-018). |
 | 1.6.0 | 2026-12-24 | Additive: `GET /project-folders` (§7.9, §8.1) to choose a project's `localPath` by browsing, accepted by the owner in issue #192 (D-019). |
+| 1.7.0 | 2026-12-24 | Additive: `GET /executions/worker` (§7.8, §8.10) tells whether the worker is running, accepted by the owner in issue #196 (D-020). |
 
 ## 21. Agent executions (moved)
 

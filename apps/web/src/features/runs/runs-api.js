@@ -1,4 +1,4 @@
-// The seven Agent Executions endpoints (contract §8.10), checked against the
+// The eight Agent Executions endpoints (contract §8.10), checked against the
 // shared schemas from @devpilot/contracts. The screens call an execution a
 // "run". Every call rejects with an ApiClientError (src/api/api-errors.js),
 // or with the AbortError of an aborted `signal`.
@@ -8,6 +8,7 @@ import {
   executionEventsPageSchema,
   executionSchema,
   executionSummarySchema,
+  executionWorkerSchema,
 } from '@devpilot/contracts';
 
 import { apiPath, getApiClient } from '../../api/index.js';
@@ -15,6 +16,11 @@ import { apiPath, getApiClient } from '../../api/index.js';
 /** `GET /executions`: `{ data: ExecutionSummary[], meta }`. `query` as in contract §8.10. */
 export function listRuns(query, { signal } = {}) {
   return getApiClient().list('/executions', { itemSchema: executionSummarySchema, query, signal });
+}
+
+/** `{ running }`: whether the worker, which starts the runs, is connected. */
+export function getWorker({ signal } = {}) {
+  return getApiClient().get('/executions/worker', { schema: executionWorkerSchema, signal });
 }
 
 /** Puts a run in the queue; the worker starts it. */

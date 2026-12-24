@@ -7,6 +7,7 @@ import {
   executionEventsResponseSchema,
   executionListResponseSchema,
   executionResponseSchema,
+  executionWorkerResponseSchema,
 } from '@devpilot/contracts';
 import { createDbClient } from '@devpilot/database';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -300,6 +301,27 @@ describe.skipIf(!TEST_DATABASE_URL)('Agent Executions API', () => {
       for (const query of ['?status=done', '?sortBy=status', '?q=x']) {
         expectError(await call('GET', query), 400, 'VALIDATION_ERROR');
       }
+    });
+  });
+
+  describe('GET /executions/worker', () => {
+    const isRunning = async () => expectResponse(await call('GET', '/worker'), 200, executionWorkerResponseSchema).data.running;
+    /** Asks while another connection holds the advisory lock of `name`, as a worker does (apps/worker). */
+    const whileLocked = (name) =>
+      db.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${name}, 0))::text`;
+        return isRunning();
+      });
+
+    it('is true exactly while the worker of this owner holds its lock', async () => {
+      expect(await isRunning()).toBe(false);
+      expect(await whileLocked(`devpilot-worker:${OWNER}`)).toBe(true);
+      expect(await isRunning()).toBe(false);
+    });
+
+    it('does not take another lock for the worker', async () => {
+      expect(await whileLocked(`devpilot-worker:${OTHER_OWNER}`)).toBe(false);
+      expect(await whileLocked(OWNER)).toBe(false);
     });
   });
 

@@ -326,6 +326,12 @@ export const executionDiffSchema = z.strictObject({
   truncated: z.boolean(),
 });
 
+/**
+ * Whether a worker is connected (contract §7.8). It says nothing about
+ * progress: a connected worker may be busy with another execution.
+ */
+export const executionWorkerSchema = z.strictObject({ running: z.boolean() });
+
 /** `{ data: Execution }`: create, get, cancel and commit. */
 export const executionResponseSchema = successResponseSchema(executionSchema);
 
@@ -337,3 +343,6 @@ export const executionEventsResponseSchema = successResponseSchema(executionEven
 
 /** `{ data: { diff, truncated } }`. */
 export const executionDiffResponseSchema = successResponseSchema(executionDiffSchema);
+
+/** `{ data: { running } }`: `GET /executions/worker`. */
+export const executionWorkerResponseSchema = successResponseSchema(executionWorkerSchema);

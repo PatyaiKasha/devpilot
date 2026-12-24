@@ -76,6 +76,11 @@ export function createExecutionService({ repository, now = () => new Date() }) {
       return { items: items.map(toExecutionSummaryDto), totalItems };
     },
 
+    /** Whether the worker is connected; not whether it makes progress. */
+    async getWorker(actor) {
+      return { running: await repository.isWorkerRunning(actor.id) };
+    },
+
     /** Queues a run with a copy of everything the agent will receive. */
     createExecution(actor, input) {
       return repository.transaction(async (repo) => {

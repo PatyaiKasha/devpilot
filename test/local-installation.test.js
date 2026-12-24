@@ -9,7 +9,7 @@ import { parseEnv } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ENV_TEMPLATE, InstallError, installationEnv, parseSettings, setEnvValue } from '../scripts/local/config.js';
-import { assertNotRunning, isHealthy, waitUntilHealthy } from '../scripts/local/health.js';
+import { assertNotRunning, isHealthy, waitUntilHealthy, workerState } from '../scripts/local/health.js';
 import { backupDatabase, detectEngine, ensureDatabase, startPostgres } from '../scripts/local/postgres.js';
 import { installationProcesses, startProcess, stopProcess, watchProcesses } from '../scripts/local/processes.js';
 
@@ -153,10 +153,12 @@ describe('PostgreSQL', () => {
 describe('health', () => {
   let server;
   let status;
+  let body;
   let url;
   beforeEach(async () => {
     status = 200;
-    server = http.createServer((_request, response) => response.writeHead(status).end());
+    body = '';
+    server = http.createServer((_request, response) => response.writeHead(status).end(body));
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
     url = `http://127.0.0.1:${server.address().port}/`;
   });
@@ -166,6 +168,17 @@ describe('health', () => {
     expect(await isHealthy(url)).toBe(true);
     status = 503;
     expect(await isHealthy(url)).toBe(false);
+  });
+
+  it('reports the worker, or that its state is unknown', async () => {
+    const read = () => workerState({ apiOrigin: new URL(url).origin });
+    body = JSON.stringify({ data: { running: true } });
+    expect(await read()).toBe('running');
+    body = JSON.stringify({ data: { running: false } });
+    expect(await read()).toBe('not running');
+    // An API without the endpoint, and something that is not the API.
+    for (body of [JSON.stringify({ error: { code: 'RESOURCE_NOT_FOUND' } }), '{"data":{}}', '<html>', 'null']) expect(await read()).toBe('unknown');
+    expect(await workerState({ apiOrigin: 'http://127.0.0.1:1' })).toBe('unknown');
   });
 
   it('waits until the service is ready, and gives up at the deadline', async () => {

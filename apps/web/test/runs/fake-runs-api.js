@@ -61,15 +61,16 @@ export function makeRun(overrides = {}) {
 }
 
 /**
- * `createFakeRunsApi({ runs, events, diffs, pageSize, profiles, projects, tasks })`:
- * `events` and `diffs` are `{ [runId]: … }`; `pageSize` limits one answer with events.
+ * `createFakeRunsApi({ runs, events, diffs, pageSize, profiles, projects, tasks, worker })`:
+ * `events` and `diffs` are `{ [runId]: … }`; `pageSize` limits one answer with events;
+ * `worker` is the answer about the worker, and a test may change its `running`.
  *
- * Returns `{ fetch, runs, requests, advance, addEvents, failNext, hold, release }`:
+ * Returns `{ fetch, runs, worker, requests, advance, addEvents, failNext, hold, release }`:
  * - `advance(run, changes)`: the worker's part, with the status event;
  * - `failNext(method, pathPattern, { status, code, details })`: the next match fails;
  * - `hold(pathPattern)`: matching requests wait until `release()`.
  */
-export function createFakeRunsApi({ runs: initial = [], events = {}, diffs = {}, pageSize = 200, profiles = [], projects = [], tasks = [] } = {}) {
+export function createFakeRunsApi({ runs: initial = [], events = {}, diffs = {}, pageSize = 200, profiles = [], projects = [], tasks = [], worker = { running: true } } = {}) {
   const profilesApi = createFakeAgentProfilesApi({ profiles, projects });
   const tasksApi = createFakeTasksApi({ projects, tasks });
   const runs = initial.map((run) => ({ ...run }));
@@ -118,6 +119,7 @@ export function createFakeRunsApi({ runs: initial = [], events = {}, diffs = {},
       log.set(run.id, []);
       return json(201, { data: run });
     }
+    if (path === '/executions/worker' && method === 'GET') return json(200, { data: worker });
     const [, id, action] = path.match(/^\/executions\/([^/]+)(?:\/(events|diff|cancel|commit))?$/) ?? [];
     const run = runs.find((item) => item.id === id);
     if (!run) return json(404, errorBody('RESOURCE_NOT_FOUND'));
@@ -175,6 +177,7 @@ export function createFakeRunsApi({ runs: initial = [], events = {}, diffs = {},
   return {
     fetch,
     runs,
+    worker,
     requests,
     advance,
     addEvents,
