@@ -3,8 +3,9 @@ import { spawn } from 'node:child_process';
 import { renameSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { LOCAL_ACTOR_ID } from '@devpilot/api/shared';
+import { LOCAL_ACTOR_ID, workerLockName } from '@devpilot/api/shared';
 import { createDbClient } from '@devpilot/database';
+import pg from 'pg';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 // Not part of the package's exports: only this test needs the API's side of the lock.
@@ -158,14 +159,30 @@ describe.skipIf(!TEST_DATABASE_URL)('worker process', () => {
   });
 
   it('stops the run and exits when the database connection that holds the lock is lost', async () => {
-    const { id } = await fixtures.createExecution();
-    const worker = startWorker({ scenario: 'hang' });
-    await isRunning(id);
-    await db.$queryRaw`SELECT pg_terminate_backend(pid)::text FROM pg_locks
-      WHERE locktype = 'advisory' AND granted AND ((classid::bigint << 32) | objid::bigint) = hashtextextended(${`devpilot-worker:${LOCAL_ACTOR_ID}`}, 0)`;
-    expect(await worker.exited).toBe(1);
-    expect(worker.output).toContain('connection to the database was lost');
-    expect(isAlive(workspace.records().at(-1).childPid)).toBe(false);
+    // Stands for the worker of an installed DevPilot: the same lock in another database of this server.
+    const otherUrl = new URL(TEST_DATABASE_URL);
+    otherUrl.pathname = '/postgres';
+    const other = new pg.Client({ connectionString: otherUrl.href });
+    other.on('error', () => {}); // The query below reports a lost connection.
+    await other.connect();
+    try {
+      await other.query('SELECT pg_advisory_lock(hashtextextended($1, 0))', [workerLockName(LOCAL_ACTOR_ID)]);
+      const { id } = await fixtures.createExecution();
+      const worker = startWorker({ scenario: 'hang' });
+      await isRunning(id);
+      // `pg_locks` shows the locks of every database, so the filter on the database matters.
+      const ended = await db.$queryRaw`SELECT pg_terminate_backend(pid) AS ended FROM pg_locks
+        WHERE locktype = 'advisory' AND granted
+          AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+          AND ((classid::bigint << 32) | objid::bigint) = hashtextextended(${workerLockName(LOCAL_ACTOR_ID)}::text, 0)`;
+      expect(ended).toEqual([{ ended: true }]);
+      expect(await worker.exited).toBe(1);
+      expect(worker.output).toContain('connection to the database was lost');
+      expect(isAlive(workspace.records().at(-1).childPid)).toBe(false);
+      await expect(other.query('SELECT 1')).resolves.toBeDefined();
+    } finally {
+      await other.end().catch(() => {});
+    }
   });
 
   it.each([['the dev adapter', { AUTH_ADAPTER: 'dev' }], ['no adapter', { AUTH_ADAPTER: '' }]])('refuses to start with %s', async (_name, env) => {
