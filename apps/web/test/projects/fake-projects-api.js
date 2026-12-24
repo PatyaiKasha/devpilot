@@ -1,7 +1,7 @@
 // An in-memory stand-in for the Projects endpoints (contract §8.1), served
 // through a fake `fetch`. Responses use the real envelopes, so page tests run
 // through the real API client and the shared response schemas.
-import { createProjectInputSchema, listProjectsQuerySchema, updateProjectInputSchema } from '@devpilot/contracts';
+import { createProjectInputSchema, listProjectFoldersQuerySchema, listProjectsQuerySchema, updateProjectInputSchema } from '@devpilot/contracts';
 import { vi } from 'vitest';
 
 const PREFIX = '/api/v1';
@@ -43,8 +43,10 @@ export function makeProject(overrides = {}) {
  * - `failNext(method, pathPattern, { status, code, details })`: the next
  *   matching request answers with that error envelope instead.
  * - `hold()`: requests wait until `release()` (to see loading states).
+ * - `folders`: `{ [path]: listing }` answers of `GET /project-folders`; the
+ *   key `''` is the one without `path`. Any other path cannot be used.
  */
-export function createFakeProjectsApi(initialProjects = []) {
+export function createFakeProjectsApi(initialProjects = [], { folders = {} } = {}) {
   const projects = initialProjects.map((project) => ({ ...project }));
   const requests = [];
   const failures = [];
@@ -87,6 +89,12 @@ export function createFakeProjectsApi(initialProjects = []) {
   }
 
   function handle(method, path, query, body) {
+    if (path === '/project-folders' && method === 'GET') {
+      const parsed = listProjectFoldersQuerySchema.safeParse(query);
+      if (!parsed.success) return validationError(parsed.error);
+      const listing = folders[parsed.data.path ?? ''];
+      return listing ? json(200, { data: listing }) : json(422, errorBody('INVALID_PROJECT_PATH'));
+    }
     if (path === '/projects' && method === 'GET') return list(query);
     if (path === '/projects' && method === 'POST') {
       const parsed = createProjectInputSchema.safeParse(body);

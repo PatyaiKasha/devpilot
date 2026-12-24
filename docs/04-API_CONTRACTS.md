@@ -1,8 +1,8 @@
 # DevPilot — API Contracts
 
-**Version:** 1.5.0  
+**Version:** 1.6.0  
 **Status:** Proposed MVP contract baseline (authoritative)  
-**Date:** 23 December 2026  
+**Date:** 24 December 2026  
 **Related documents:** `BACKEND_ARCHITECTURE.md`, `MVP_IMPLEMENTATION_PLAN.md`
 
 ## 1. Purpose and source of truth
@@ -519,6 +519,32 @@ An event is one visible step: `sequence` (integer from 1, ascending, gaps allowe
 
 `path` is relative to the project folder, and null when there is no single path or it is outside the project. File contents, raw CLI output and the model's thinking are never stored or returned as events.
 
+### 7.9 Project folders
+
+One level of the folders that a Project `localPath` can be chosen from. It is read from the disk on every request and never stored.
+
+```json
+{
+  "path": "/srv/projects",
+  "parentPath": null,
+  "isGitWorkingTree": false,
+  "folders": [
+    { "name": "devpilot", "path": "/srv/projects/devpilot", "isGitWorkingTree": true }
+  ],
+  "truncated": false
+}
+```
+
+| Field | Type | Rules |
+|---|---|---|
+| `path` | string/null | The real path of the listed folder; null for the list of allowed folders |
+| `parentPath` | string/null | The folder above; null in an allowed folder and in the list of allowed folders |
+| `isGitWorkingTree` | boolean | The listed folder is the top folder of a Git working tree |
+| `folders` | array | At most 500, by name. In the list of allowed folders, `name` is the full path |
+| `truncated` | boolean | There are more folders than listed |
+
+Only folders inside those that the server configuration allows are listed, after resolving symbolic links in the requested path. Files, hidden folders (a name that starts with `.`) and symbolic links are left out. Being listed does not make a folder valid as `localPath`: that is checked when the project is saved (§7.1).
+
 ## 8. Endpoint inventory and behavior
 
 All paths are relative to `/api/v1`. Unless specified otherwise, success uses `{ "data": ... }`.
@@ -529,12 +555,15 @@ All paths are relative to `/api/v1`. Unless specified otherwise, success uses `{
 |---|---|---|
 | `GET /projects` | Query: pagination, `status=active\|archived\|all` (default active), `q` (G-17), `sortBy=name\|createdAt\|updatedAt`, `sortOrder` | 200 paginated Project |
 | `POST /projects` | CreateProjectInput | 201 Project |
+| `GET /project-folders` | Query: `path` (optional, an absolute path without `..` segments) | 200 Project folders (§7.9) |
 | `GET /projects/:projectId` | Path ID | 200 Project |
 | `PATCH /projects/:projectId` | Partial editable Project fields; at least one | 200 Project |
 | `POST /projects/:projectId/archive` | No body | 200 archived Project |
 | `POST /projects/:projectId/restore` | No body | 200 active Project |
 
 Archive does not cascade-delete tasks or knowledge. Archived projects are excluded from default lists. New tasks/documents cannot be created under archived projects. Existing related records remain persisted. Errors include `404 RESOURCE_NOT_FOUND`, `409 ALREADY_ARCHIVED`, `409 NOT_ARCHIVED`, and `422 INVALID_PROJECT_PATH` (§7.1).
+
+`GET /project-folders` without `path` lists the allowed folders; the list is empty when none is configured. A `path` that is missing, outside the allowed folders, hidden, unreadable or not a folder gives the same `422 INVALID_PROJECT_PATH`, which does not say whether it exists.
 
 ### 8.2 Tasks
 
@@ -734,7 +763,7 @@ Search result fields: `type`, `id`, `title`, nullable `excerpt`, frontend `url`,
 | `PROJECT_ARCHIVED` | 422 | Operation requires active project |
 | `INVALID_STATUS_TRANSITION` | 422 | Task transition not allowed |
 | `INVALID_MODEL_METADATA` | 422 | Model metadata violates domain rules |
-| `INVALID_PROJECT_PATH` | 422 | `localPath` is not a Git working tree in an allowed folder (§7.1) |
+| `INVALID_PROJECT_PATH` | 422 | `localPath` is not a Git working tree in an allowed folder (§7.1), or the folder cannot be listed (§8.1) |
 | `PROJECT_PATH_REQUIRED` | 422 | The project has no `localPath` (§8.10) |
 | `AGENT_PROFILE_DISABLED` | 422 | The agent profile is not enabled (§8.10) |
 | `RATE_LIMITED` | 429 | Rate limit exceeded |
@@ -952,6 +981,7 @@ G-01…G-15 were accepted by the project owner on 13 December 2026 (GitHub issue
 | 1.4.0 | 2026-12-23 | The worker runs queued executions (§8.10). Additive: the failure code `queue_expired` (§7.8) and the 24-hour limit in the queue (§8.10), accepted by the owner in issue #176. |
 | 1.4.1 | 2026-12-23 | Documentation only, no schema change: the web application offers executions (§8.10), as accepted by the owner in issue #182 (D-017). |
 | 1.5.0 | 2026-12-23 | Additive: the owner can commit the changes of an execution (`POST /executions/:executionId/commit`, `commit` and `changedFiles[].ignored` in §7.8, three error codes in §10), accepted by the owner in issue #187 (ADR-005 addition, D-018). |
+| 1.6.0 | 2026-12-24 | Additive: `GET /project-folders` (§7.9, §8.1) to choose a project's `localPath` by browsing, accepted by the owner in issue #192 (D-019). |
 
 ## 21. Agent executions (moved)
 

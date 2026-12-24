@@ -11,6 +11,7 @@ export * from './common/text.schema.js';
 
 // Resources
 export * from './projects/project.schema.js';
+export * from './projects/project-folder.schema.js';
 export * from './tasks/task.schema.js';
 export * from './overview/overview.schema.js';
 export * from './ai-tools/ai-tool.schema.js';

@@ -1,6 +1,6 @@
 import { isUuid } from '../../common/ids.js';
 
-import { invalidProjectPath, projectAlreadyArchived, projectNotArchived, projectNotFound } from './project.errors.js';
+import { invalidProjectFolder, invalidProjectPath, projectAlreadyArchived, projectNotArchived, projectNotFound } from './project.errors.js';
 import { toProjectDto } from './project.mapper.js';
 
 /**
@@ -13,10 +13,12 @@ import { toProjectDto } from './project.mapper.js';
  * project; a miss is then explained by re-reading the project.
  *
  * @param {{ repository: ReturnType<typeof import('./project.repository.js').createProjectRepository>,
- *   resolvePath: (localPath: string) => Promise<string | null>, now?: () => Date }} deps
- *   `resolvePath` returns the real path of an allowed project folder, or null.
+ *   resolvePath: (localPath: string) => Promise<string | null>,
+ *   listFolders: (folderPath: string | undefined) => Promise<object | null>, now?: () => Date }} deps
+ *   `resolvePath` returns the real path of an allowed project folder, or null;
+ *   `listFolders` the subfolders of an allowed folder, or null.
  */
-export function createProjectService({ repository, resolvePath, now = () => new Date() }) {
+export function createProjectService({ repository, resolvePath, listFolders, now = () => new Date() }) {
   /** The project, or 404 for a malformed, unknown or foreign ID. */
   async function findOrThrow(actor, projectId) {
     if (!isUuid(projectId)) throw projectNotFound();
@@ -46,6 +48,13 @@ export function createProjectService({ repository, resolvePath, now = () => new 
     async listProjects(actor, query) {
       const { items, totalItems } = await repository.list(actor.id, query);
       return { items: items.map(toProjectDto), totalItems };
+    },
+
+    /** Folders to choose a `localPath` from: those of the computer, so no actor owns them. */
+    async listProjectFolders(folderPath) {
+      const listing = await listFolders(folderPath);
+      if (listing === null) throw invalidProjectFolder();
+      return listing;
     },
 
     async createProject(actor, input) {

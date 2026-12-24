@@ -1,7 +1,7 @@
-import { lstat, open, realpath, stat } from 'node:fs/promises';
+import { lstat, open, readdir, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 
-import { EXECUTION_LIMITS } from '@devpilot/contracts';
+import { EXECUTION_LIMITS, PROJECT_FOLDERS_MAX } from '@devpilot/contracts';
 
 /** File system answers that mean "this path cannot be used", not "the server is broken". */
 const UNUSABLE = new Set(['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP', 'ENAMETOOLONG']);
@@ -46,6 +46,12 @@ async function isGitWorkingTree(folder) {
   return (await orNull(lstat(path.join(dotGit, 'HEAD')))) !== null;
 }
 
+/** The real paths of the allowed folders that exist. */
+async function resolveRoots(roots) {
+  const real = await Promise.all(roots.map((root) => orNull(realpath(root))));
+  return [...new Set(real.filter((root) => root !== null))];
+}
+
 /**
  * The real path of a project folder (contract §7.1, ADR-005), or null when it
  * cannot be used: missing, not a folder, not the top of a Git working tree, or
@@ -58,7 +64,7 @@ async function isGitWorkingTree(folder) {
  * @returns {Promise<string | null>}
  */
 export async function resolveProjectPath(localPath, roots) {
-  const realRoots = (await Promise.all(roots.map((root) => orNull(realpath(root))))).filter((root) => root !== null);
+  const realRoots = await resolveRoots(roots);
   if (realRoots.length === 0) return null;
 
   const folder = await orNull(realpath(localPath));
@@ -66,4 +72,63 @@ export async function resolveProjectPath(localPath, roots) {
   if (!realRoots.some((root) => isInside(root, folder))) return null;
   if (!(await orNull(stat(folder)))?.isDirectory()) return null;
   return (await isGitWorkingTree(folder)) ? folder : null;
+}
+
+const byName = new Intl.Collator('en', { numeric: true });
+const isHidden = (name) => name.startsWith('.');
+
+/** Inside `root`, and no folder on the way down from it is hidden. */
+function isVisibleInside(root, target) {
+  return isInside(root, target) && !path.relative(root, target).split(path.sep).some(isHidden);
+}
+
+async function describeFolders(folders) {
+  const listed = folders
+    .filter((folder) => folder.path.length <= EXECUTION_LIMITS.PATH_MAX)
+    .toSorted((a, b) => byName.compare(a.name, b.name));
+  return {
+    folders: await Promise.all(
+      listed
+        .slice(0, PROJECT_FOLDERS_MAX)
+        .map(async (folder) => ({ ...folder, isGitWorkingTree: await isGitWorkingTree(folder.path) })),
+    ),
+    truncated: listed.length > PROJECT_FOLDERS_MAX,
+  };
+}
+
+/**
+ * The subfolders of a folder that projects may be in (contract §7.9), or null
+ * when it cannot be listed: missing, not a folder, not readable, hidden, or
+ * outside every allowed root. Without a folder: the roots themselves.
+ *
+ * Only names of folders leave this function. Files, hidden folders and
+ * symbolic links are left out: a link can lead outside the roots.
+ *
+ * @param {string | undefined} folderPath An absolute path.
+ * @param {readonly string[]} roots Allowed folders; none allows nothing.
+ */
+export async function listProjectFolders(folderPath, roots) {
+  const realRoots = await resolveRoots(roots);
+  if (folderPath === undefined) {
+    // Roots can have the same last name, so each one is named by its full path.
+    const folders = await describeFolders(realRoots.map((root) => ({ name: root, path: root })));
+    return { path: null, parentPath: null, isGitWorkingTree: false, ...folders };
+  }
+
+  const folder = await orNull(realpath(folderPath));
+  if (folder === null || folder.length > EXECUTION_LIMITS.PATH_MAX) return null;
+  if (!realRoots.some((root) => isVisibleInside(root, folder))) return null;
+  const entries = await orNull(readdir(folder, { withFileTypes: true }));
+  if (entries === null) return null;
+
+  const parent = path.dirname(folder);
+  const subfolders = entries
+    .filter((entry) => entry.isDirectory() && !isHidden(entry.name))
+    .map(({ name }) => ({ name, path: path.join(folder, name) }));
+  return {
+    path: folder,
+    parentPath: realRoots.some((root) => isVisibleInside(root, parent)) ? parent : null,
+    isGitWorkingTree: await isGitWorkingTree(folder),
+    ...(await describeFolders(subfolders)),
+  };
 }

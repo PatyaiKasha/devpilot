@@ -2,14 +2,16 @@ import {
   buildPaginationMeta,
   createProjectInputSchema,
   errorResponseSchema,
+  listProjectFoldersQuerySchema,
   listProjectsQuerySchema,
+  projectFolderListingResponseSchema,
   projectIdParamsSchema,
   projectListResponseSchema,
   projectResponseSchema,
   updateProjectInputSchema,
 } from '@devpilot/contracts';
 
-import { resolveProjectPath } from '../../common/project-path.js';
+import { listProjectFolders, resolveProjectPath } from '../../common/project-path.js';
 import { getActor } from '../../plugins/auth-plugin.js';
 
 import { createProjectRepository } from './project.repository.js';
@@ -23,7 +25,7 @@ function errors(...statuses) {
 }
 
 /**
- * The six Projects endpoints (contract §8.1). Handlers only parse, call the
+ * The Projects endpoints (contract §8.1). Handlers only parse, call the
  * service with the actor and shape the envelope (architecture §5.1).
  *
  * @param {import('fastify').FastifyInstance} app
@@ -36,6 +38,7 @@ export default async function projectRoutes(app, { service, projectRoots = [] } 
     createProjectService({
       repository: createProjectRepository(app.db),
       resolvePath: (localPath) => resolveProjectPath(localPath, projectRoots),
+      listFolders: (folderPath) => listProjectFolders(folderPath, projectRoots),
     });
 
   app.get(
@@ -54,6 +57,22 @@ export default async function projectRoutes(app, { service, projectRoots = [] } 
       const { items, totalItems } = await projects.listProjects(getActor(request), query);
       return { data: items, meta: buildPaginationMeta({ page: query.page, pageSize: query.pageSize, totalItems }) };
     },
+  );
+
+  app.get(
+    '/project-folders',
+    {
+      schema: {
+        tags: TAGS,
+        summary: 'List folders to choose a local folder from',
+        description:
+          'Names of subfolders inside the folders that the server allows; without `path`, those folders themselves. ' +
+          'Files, hidden folders and symbolic links are left out. A `path` that cannot be listed: `422 INVALID_PROJECT_PATH`.',
+        querystring: listProjectFoldersQuerySchema,
+        response: { 200: projectFolderListingResponseSchema, ...errors(400, 422) },
+      },
+    },
+    async (request) => ({ data: await projects.listProjectFolders(request.query.path) }),
   );
 
   app.post(
