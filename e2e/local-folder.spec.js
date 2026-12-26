@@ -34,7 +34,10 @@ test('browse to a Git folder with the keyboard, choose it, and save the project'
   await expectAccessible(page);
 
   await dialog.getByRole('button', { name: 'app' }).press('Enter');
-  await dialog.getByRole('button', { name: 'Choose this folder' }).press('Enter');
+  // press() does not wait for an enabled button, and it is disabled until the folder is loaded.
+  const choose = dialog.getByRole('button', { name: 'Choose this folder' });
+  await expect(choose).toBeEnabled();
+  await choose.press('Enter');
   await expect(dialog).toBeHidden();
   const chosen = path.join(folder, 'group/app');
   await expect(page.getByLabel('Local folder')).toHaveValue(chosen);
