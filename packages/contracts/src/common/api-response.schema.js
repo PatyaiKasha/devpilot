@@ -12,6 +12,9 @@ export function successResponseSchema(dataSchema) {
   return z.strictObject({ data: dataSchema });
 }
 
+/** `204 No Content`: no body. `null` is how JSON Schema and OpenAPI express it. */
+export const noContentResponseSchema = z.null().describe('No content');
+
 /** Collection response: `{ data: [...], meta: { page, pageSize, totalItems, totalPages } }`. */
 export function listResponseSchema(itemSchema) {
   return z.strictObject({

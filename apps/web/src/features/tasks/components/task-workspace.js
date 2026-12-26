@@ -16,14 +16,15 @@ import { useProjectChoices } from '../../projects/use-project-choices.js';
 
 import { JiraImportDialog } from './jira-import-dialog.js';
 import { TaskArchiveDialog } from './task-archive-dialog.js';
+import { TaskDeleteDialog } from './task-delete-dialog.js';
 import { TaskListToolbar } from './task-list-toolbar.js';
 import { TaskPanel } from './task-panel.js';
 import { TaskTable } from './task-table.js';
 import styles from './task-workspace.module.css';
 
 /**
- * A Tasks list with its toolbar, the create/edit panel and archiving
- * (contract §8.2), shared by the global Tasks page and a project's Tasks tab.
+ * A Tasks list with its toolbar, the create/edit panel, archiving and
+ * deleting (contract §8.2), shared by the global Tasks page and a project's Tasks tab.
  *
  * - `pathname`: the page pattern the list state is kept in (its URL query).
  * - `projectId`: set on a project's tab: the list shows that project only and
@@ -44,6 +45,7 @@ export function TaskWorkspace({ pathname, projectId, canCreate = true, header })
   const [panel, setPanel] = useState(null);
   const [importing, setImporting] = useState(false);
   const [archiving, setArchiving] = useState(null);
+  const [deleting, setDeleting] = useState(null);
   const [pendingIds, setPendingIds] = useState(() => new Set());
   // A search result links here as `/tasks?taskId=…` (G-21): open that task.
   useLinkedRecord({
@@ -139,6 +141,7 @@ export function TaskWorkspace({ pathname, projectId, canCreate = true, header })
             onStatusChange={(task, status) => saveInline(task, () => changeTaskStatus(task.id, status), 'status')}
             onPriorityChange={(task, priority) => saveInline(task, () => updateTask(task.id, { priority }), 'priority')}
             onArchive={setArchiving}
+            onDelete={setDeleting}
           />
         )}
       </TaskListContent>
@@ -164,6 +167,14 @@ export function TaskWorkspace({ pathname, projectId, canCreate = true, header })
         onClose={() => setArchiving(null)}
         onArchived={() => {
           setArchiving(null);
+          list.reload();
+        }}
+      />
+      <TaskDeleteDialog
+        task={deleting}
+        onClose={() => setDeleting(null)}
+        onDeleted={() => {
+          setDeleting(null);
           list.reload();
         }}
       />
@@ -204,7 +215,7 @@ function TaskListContent({ list, filtered, inProject, canCreate, onCreate, onCle
     );
   }
 
-  // A page past the end, e.g. after the last task of that page was archived.
+  // A page past the end, e.g. after the last task of that page was archived or deleted.
   if (meta.totalItems > 0) {
     return (
       <EmptyState

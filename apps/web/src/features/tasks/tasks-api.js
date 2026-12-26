@@ -35,3 +35,8 @@ export function changeTaskStatus(taskId, status) {
 export function archiveTask(taskId) {
   return getApiClient().post(apiPath`/tasks/${taskId}/archive`, { schema: taskSchema });
 }
+
+/** Permanent; resolves to `undefined` (`204 No Content`). */
+export function deleteTask(taskId) {
+  return getApiClient().delete(apiPath`/tasks/${taskId}`);
+}

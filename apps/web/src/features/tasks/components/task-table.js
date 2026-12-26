@@ -13,12 +13,12 @@ const VISIBLE_LABELS = 3;
 
 /**
  * One page of tasks. Status and priority change in place (`onStatusChange`,
- * `onPriorityChange`); the title opens the task (`onOpen`); Archive asks
- * first (`onArchive`). `projectsById` adds the Project column (the global
+ * `onPriorityChange`); the title opens the task (`onOpen`); Archive and
+ * Delete ask first (`onArchive`, `onDelete`). `projectsById` adds the Project column (the global
  * list); without it the column is left out (a project's tab). `pendingIds`
  * holds the tasks whose change is being saved.
  */
-export function TaskTable({ tasks, projectsById, pendingIds, onOpen, onStatusChange, onPriorityChange, onArchive }) {
+export function TaskTable({ tasks, projectsById, pendingIds, onOpen, onStatusChange, onPriorityChange, onArchive, onDelete }) {
   return (
     <div className={styles.scroller}>
       <table className={styles.table}>
@@ -92,6 +92,15 @@ export function TaskTable({ tasks, projectsById, pendingIds, onOpen, onStatusCha
                     onClick={() => onArchive(task)}
                   >
                     Archive
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={pending}
+                    aria-label={`Delete “${task.title}”`}
+                    onClick={() => onDelete(task)}
+                  >
+                    Delete
                   </Button>
                 </td>
               </tr>

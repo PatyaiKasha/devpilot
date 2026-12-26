@@ -1,6 +1,6 @@
 # DevPilot — API Contracts
 
-**Version:** 1.10.0  
+**Version:** 1.11.0  
 **Status:** Proposed MVP contract baseline (authoritative)  
 **Date:** 26 December 2026  
 **Related documents:** `BACKEND_ARCHITECTURE.md`, `MVP_IMPLEMENTATION_PLAN.md`
@@ -23,7 +23,7 @@ Any contract change must update this document, shared schemas, backend implement
 ### Included
 
 - Projects: create, list, view, update, archive, restore.
-- Tasks: create, list, view, update, change status, archive.
+- Tasks: create, list, view, update, change status, archive, delete.
 - AI Tools: user-managed tool registry.
 - AI Providers: provider reference/catalog records.
 - AI Models: model catalog and provider relationships.
@@ -690,8 +690,11 @@ Archive does not cascade-delete tasks or knowledge. Archived projects are exclud
 | `PATCH /tasks/:taskId` | Partial editable fields; at least one | 200 Task |
 | `PATCH /tasks/:taskId/status` | `{ "status": TaskStatus }` | 200 Task |
 | `POST /tasks/:taskId/archive` | No body | 200 archived Task |
+| `DELETE /tasks/:taskId` | No body | 204 No Content |
 
-`projectId=null` filters global tasks; omitted `projectId` means all projects and global tasks. Archived tasks are excluded by default. Status changes validate domain transitions and update `updatedAt`. Initial policy may allow transitions between all non-archived states; stricter rules require a contract update. No hard-delete endpoint in v1.
+`projectId=null` filters global tasks; omitted `projectId` means all projects and global tasks. Archived tasks are excluded by default. Status changes validate domain transitions and update `updatedAt`. Initial policy may allow transitions between all non-archived states; stricter rules require a contract update.
+
+`DELETE /tasks/:taskId` is permanent and works for archived tasks too. Finished executions of the task stay, with `taskId` = `null`; the copy of the task that the agent received stays with them. While an execution of the task is `queued`, `starting` or `running`, the answer is `409 TASK_IN_USE` and nothing changes. Repeating a deletion answers `404 RESOURCE_NOT_FOUND`.
 
 `issue` of `GET /tasks/jira-import` is an issue key (any case), or a link to an issue of the configured site: `/browse/<KEY>`, or a page with `?selectedIssue=<KEY>`. A link gives only the key; anything else, a link to another site included, answers `422 INVALID_JIRA_ISSUE`, and nobody is asked. Other errors: `422 JIRA_NOT_CONFIGURED` (one `details[]` entry per missing setting, with its name in `field`), `404 JIRA_ISSUE_NOT_FOUND`, `502 JIRA_ACCESS_REFUSED`, `502 JIRA_UNAVAILABLE` and `503 JIRA_RATE_LIMITED`. The token is part of the server configuration (ADR-007) and never appears in a response.
 
@@ -880,6 +883,7 @@ Search result fields: `type`, `id`, `title`, nullable `excerpt`, frontend `url`,
 | `EXECUTION_NOT_FINISHED` | 409 | The execution has not finished yet (§8.10) |
 | `EXECUTION_NOT_COMMITTABLE` | 409 | The execution has no changes that can be committed (§8.10) |
 | `EXECUTION_ALREADY_COMMITTED` | 409 | The commit was already made or requested (§8.10) |
+| `TASK_IN_USE` | 409 | An execution of the task has not finished yet (§8.2) |
 | `INVALID_REFERENCE` | 422 | Referenced record invalid |
 | `PROJECT_ARCHIVED` | 422 | Operation requires active project |
 | `INVALID_STATUS_TRANSITION` | 422 | Task transition not allowed |
@@ -1021,7 +1025,7 @@ Never silently change field names, enum values, nullability, defaults, or respon
 | Workspace ownership | Scope every record to actor/workspace | Safe future evolution |
 | Project name uniqueness | No global unique constraint unless product requires it | Duplicate names |
 | Task transitions | Permissive between non-archived states initially | Status rules and UI |
-| Task deletion | Archive only | Preserves work |
+| Task deletion | Archive, or permanent deletion that keeps the executions (D-025) | Preserves work unless the owner decides otherwise |
 | Knowledge deletion | Archive only in v1 | Retention and references |
 | Provider registry | Include list/create/update | Required for model relationship |
 | Preferred model | At most one in single-user workspace | Preference transaction |
@@ -1116,6 +1120,7 @@ G-01…G-15 were accepted by the project owner on 13 December 2026 (GitHub issue
 | 1.8.0 | 2026-12-24 | Additive: `GET /projects/:projectId/github` (§7.10, §8.1) reads pull requests, issues and commits from GitHub, with five error codes (§10) and the statuses 502 and 503 (§3), accepted by the owner in issue #207 (ADR-006, D-021). |
 | 1.9.0 | 2026-12-26 | Additive: `commit.suggestion` (§6, §7.8), a commit message suggested from the changes of an execution, accepted by the owner in issue #210 (ADR-005 addition, D-022). |
 | 1.10.0 | 2026-12-26 | Additive: `GET /tasks/jira-import` (§7.11, §8.2) reads a Jira issue for the form of a new task, the task field `jiraUrl` (§7.2), and six error codes (§10), accepted by the owner in issue #205 (ADR-007, D-023). |
+| 1.11.0 | 2026-12-26 | Additive: `DELETE /tasks/:taskId` (§8.2) deletes a task for good and keeps its executions, with the error code `TASK_IN_USE` (§10), accepted by the owner in issue #216 (D-025). It replaces the default "Archive only" for tasks (§17). |
 
 ## 21. Agent executions (moved)
 

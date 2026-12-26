@@ -11,7 +11,7 @@ What the MVP does not do, or does with a catch. Features that are out of the MVP
 
 ## Data
 
-- **Nothing can be deleted.** Projects, tasks and documents can be archived, and agent profiles and AI tools disabled. AI providers and models can only be edited.
+- **Only tasks can be deleted,** for good and one at a time; their runs stay. A task that is already archived can be deleted only through the API. Projects and documents can be archived, and agent profiles and AI tools disabled. AI providers and models can only be edited.
 - **Only projects can be restored.** An archived task or document leaves every list and the search. It is still in the database and opens by its ID through the API, but the app cannot bring it back (contract G-06).
 - **The last save wins.** If a record is edited in two tabs, the later save replaces the same fields of the earlier one without a warning. Documents have no version history.
 - **No export** except the database dumps.

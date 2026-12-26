@@ -33,7 +33,7 @@ function record(overrides = {}) {
 }
 
 /** A repository over one stored task (or none) and two projects of the actor. */
-function fakeRepository(stored = record()) {
+function fakeRepository(stored = record(), { unfinished = false } = {}) {
   let current = stored;
   const projects = new Map([
     [ACTIVE_PROJECT, { status: 'active' }],
@@ -48,6 +48,10 @@ function fakeRepository(stored = record()) {
     update: vi.fn(async (_id, data) => {
       current = { ...current, ...data, updatedAt: NOW };
       return current;
+    }),
+    hasUnfinishedExecution: vi.fn(async () => unfinished),
+    delete: vi.fn(async () => {
+      current = null;
     }),
   };
   return {
@@ -64,8 +68,8 @@ function fakeRepository(stored = record()) {
   };
 }
 
-function setup(stored) {
-  const repository = fakeRepository(stored);
+function setup(stored, options) {
+  const repository = fakeRepository(stored, options);
   return { repository, service: createTaskService({ repository, now: () => NOW }) };
 }
 
@@ -225,6 +229,23 @@ describe('Tasks service', () => {
       await expectApiError(setup(record({ archivedAt: NOW })).service[op](ACTOR, TASK_ID, 'done'), 'ALREADY_ARCHIVED');
       await expectApiError(setup(null).service[op](ACTOR, TASK_ID, 'done'), 'RESOURCE_NOT_FOUND');
       await expectApiError(setup().service[op](ACTOR, 'nope', 'done'), 'RESOURCE_NOT_FOUND');
+    });
+  });
+
+  describe('deleteTask', () => {
+    it.each([['an active', null], ['an archived', NOW]])('deletes %s task', async (_case, archivedAt) => {
+      const { service, repository } = setup(record({ archivedAt }));
+      expect(await service.deleteTask(ACTOR, TASK_ID)).toBeUndefined();
+      expect(repository.tx.delete).toHaveBeenCalledWith(TASK_ID);
+      await expectApiError(service.deleteTask(ACTOR, TASK_ID), 'RESOURCE_NOT_FOUND');
+    });
+
+    it('refuses a task with an unfinished execution, and an unknown or malformed ID', async () => {
+      const busy = setup(record(), { unfinished: true });
+      await expectApiError(busy.service.deleteTask(ACTOR, TASK_ID), 'TASK_IN_USE');
+      expect(busy.repository.tx.delete).not.toHaveBeenCalled();
+      await expectApiError(setup(null).service.deleteTask(ACTOR, TASK_ID), 'RESOURCE_NOT_FOUND');
+      await expectApiError(setup().service.deleteTask(ACTOR, 'nope'), 'RESOURCE_NOT_FOUND');
     });
   });
 

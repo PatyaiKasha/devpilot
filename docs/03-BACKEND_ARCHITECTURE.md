@@ -476,6 +476,7 @@ Initial use cases:
 -   `updateTask(taskId, input, actor)`
 -   `changeTaskStatus(taskId, status, actor)`
 -   `archiveTask(taskId, actor)`
+-   `deleteTask(taskId, actor)`
 
 Rules:
 
@@ -493,7 +494,8 @@ Rules:
     (`422 INVALID_STATUS_TRANSITION` reserved for stricter rules);
 -   `position` is server-managed;
 -   changing status updates `updatedAt`;
--   archive only, no hard delete in v1;
+-   archive, or delete for good (D-025): refused with `409 TASK_IN_USE`
+    while an execution of the task is unfinished; finished ones stay;
 -   use a transaction when a use case modifies multiple related records.
 
 ### 6.3 AI Tools
@@ -653,6 +655,7 @@ differ, the contract wins.
   PATCH    `/tasks/:taskId`                        Update task (not status)
   PATCH    `/tasks/:taskId/status`                 Change task status
   POST     `/tasks/:taskId/archive`                Archive task
+  DELETE   `/tasks/:taskId`                        Delete task
   GET      `/ai-tools`                             List AI tools
   POST     `/ai-tools`                             Create AI tool
   GET      `/ai-tools/:toolId`                     Get AI tool
@@ -677,7 +680,7 @@ differ, the contract wins.
   GET      `/overview`                             Get dashboard summary
   GET      `/search`                               Search supported records
 
-There are no hard-delete endpoints in v1.
+The only hard-delete endpoint is `DELETE /tasks/:taskId` (D-025).
 
 ### 7.3 Query conventions
 
@@ -969,7 +972,7 @@ mapper.
   agent_profile_name    VARCHAR(100)   Copy made at creation
   project_id            UUID           FK → projects (`RESTRICT`)
   project_name          VARCHAR(100)   Copy made at creation
-  task_id               UUID           Nullable FK → tasks (`RESTRICT`)
+  task_id               UUID           Nullable FK → tasks (`SET NULL`)
   adapter               VARCHAR(32)    `claude_code`
   model                 TEXT           Nullable, reported by the CLI
   status                VARCHAR(16)    `ExecutionStatus` value; default `queued`
@@ -1053,9 +1056,10 @@ tasks           1 ---- * agent_executions           (nullable)
 agent_executions 1 --- * execution_events
 ```
 
-No relationship uses `ON DELETE CASCADE` toward user content. v1 has no
-hard-delete endpoints, so `RESTRICT` protects against accidental
-deletion through manual or administrative operations.
+No relationship uses `ON DELETE CASCADE` toward user content. Only
+tasks have a hard-delete endpoint; their executions stay (`SET NULL`,
+D-025). Everywhere else `RESTRICT` protects against accidental deletion
+through manual or administrative operations.
 
 ### 8.3 Indexes and constraints
 

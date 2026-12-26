@@ -118,7 +118,7 @@ Component tests use Testing Library in jsdom (`// @vitest-environment jsdom` at 
 
 ## Tasks (S2)
 
-`src/features/tasks/` implements contract §8.2. `TaskWorkspace` (toolbar, list, create/edit panel, archive) serves two pages:
+`src/features/tasks/` implements contract §8.2. `TaskWorkspace` (toolbar, list, create/edit panel, archive, delete) serves two pages:
 
 | Route | Page |
 |---|---|
@@ -133,8 +133,9 @@ Component tests use Testing Library in jsdom (`// @vitest-environment jsdom` at 
 - **Inline status and priority** in each row (`PATCH /tasks/:id/status`, `PATCH /tasks/:id`): the row updates when the API answers; a failure keeps the old value and shows a toast with the request ID.
 - **Done and cancelled** tasks look the same in both lists (muted, struck through); an open task past its due date is marked Overdue.
 - **Archive** asks first and says there is no restore in v1 (G-06). `ALREADY_ARCHIVED` refreshes the list.
+- **Delete** (`task-delete-dialog.js`, D-025) asks first; it is permanent and keeps the runs of the task. An unfinished run (`TASK_IN_USE`) is explained in the dialog; a task that is already gone refreshes the list.
 - **Not here:** board view, drag-and-drop ordering (`sortBy=position` has no UI), task duplication and activity history (Blueprint §6.4), an archived-tasks filter (G-06).
-- **Tests.** `test/tasks/` runs both pages against an in-memory fake of the six Tasks endpoints plus the Projects fake (`fake-tasks-api.js`).
+- **Tests.** `test/tasks/` runs both pages against an in-memory fake of the Tasks endpoints plus the Projects fake (`fake-tasks-api.js`).
 
 ## AI Tools (S4)
 

@@ -540,4 +540,56 @@ describe.skipIf(!TEST_DATABASE_URL)('Agent Executions API', () => {
       }
     });
   });
+
+  describe('DELETE /tasks/:taskId with executions (D-025)', () => {
+    const deleteTask = (id) => app.inject({ method: 'DELETE', url: `/api/v1/tasks/${id}` });
+
+    it.each(['completed', 'failed', 'cancelled'])('keeps a %s execution, without the task', async (state) => {
+      const task = await createTask();
+      const stored = await store({ ...STATES[state], taskId: task.id });
+      expect((await deleteTask(task.id)).statusCode).toBe(204);
+      const { data } = expectResponse(await call('GET', `/${stored.id}`), 200, executionResponseSchema);
+      expect(data).toMatchObject({ status: state, taskId: null, prompt: 'Fix the typos.' });
+    });
+
+    it.each(['queued', 'starting', 'running'])('answers 409 TASK_IN_USE for a %s execution', async (state) => {
+      const task = await createTask();
+      await store({ ...STATES.completed, taskId: task.id });
+      const stored = await store({ ...STATES[state], taskId: task.id });
+      expectError(await deleteTask(task.id), 409, 'TASK_IN_USE');
+      expect((await db.agentExecution.findUnique({ where: { id: stored.id } })).taskId).toBe(task.id);
+    });
+
+    it('is not blocked by an unfinished execution of another task', async () => {
+      const task = await createTask();
+      await store({ taskId: (await createTask({ title: 'Other' })).id });
+      expect((await deleteTask(task.id)).statusCode).toBe(204);
+    });
+
+    it('waits for an execution that is being created and then answers 409 TASK_IN_USE', async () => {
+      const task = await createTask();
+      let pending;
+      await db.$transaction(async (tx) => {
+        // Creating an execution share-locks its task; the deletion must wait for it.
+        await tx.$queryRaw`SELECT id FROM tasks WHERE id = ${task.id}::uuid FOR SHARE`;
+        pending = deleteTask(task.id);
+        await new Promise((resolve) => {
+          setTimeout(resolve, 300);
+        });
+        await tx.agentExecution.create({
+          data: {
+            ownerId: OWNER,
+            agentProfileId: profile.id,
+            agentProfileName: profile.name,
+            projectId: project.id,
+            projectName: project.name,
+            taskId: task.id,
+            prompt: 'Racing',
+            inputSnapshot: { version: 1 },
+          },
+        });
+      });
+      expectError(await pending, 409, 'TASK_IN_USE');
+    });
+  });
 });
