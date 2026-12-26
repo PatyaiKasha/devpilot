@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -457,6 +457,57 @@ describe('Tasks page', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
     expect(await screen.findByText('This task was already deleted.')).toBeTruthy();
     expect(await screen.findByRole('heading', { name: 'No tasks yet' })).toBeTruthy();
+  });
+
+  it('deletes a task from its panel; Cancel and a refusal keep the panel and its edits', async () => {
+    const one = makeTask({ title: 'One' });
+    useApi({ tasks: [one, makeTask({ title: 'Two' })] });
+    renderPage(TasksPage);
+    await screen.findByRole('table');
+
+    await userEvent.click(screen.getByRole('button', { name: 'One' }));
+    const panel = screen.getByRole('dialog', { name: 'Edit task' });
+    await userEvent.type(within(panel).getByLabelText(/Title/), ' edited');
+
+    await userEvent.click(within(panel).getByRole('button', { name: 'Delete' }));
+    let dialog = screen.getByRole('dialog', { name: 'Delete “One”?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog', { name: 'Delete “One”?' })).toBeNull();
+    expect(within(panel).getByLabelText(/Title/).value).toBe('One edited');
+    expect(requestsTo('DELETE', `/tasks/${one.id}`)).toHaveLength(0);
+
+    api.failNext('DELETE', /./, { status: 409, code: 'TASK_IN_USE' });
+    await userEvent.click(within(panel).getByRole('button', { name: 'Delete' }));
+    dialog = screen.getByRole('dialog', { name: 'Delete “One”?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    expect((await within(dialog).findByRole('alert')).textContent).toContain(ERROR_CODE_MESSAGES.TASK_IN_USE);
+    expect(within(panel).getByLabelText(/Title/).value).toBe('One edited');
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    expect(await screen.findByText('Task deleted')).toBeTruthy();
+    await waitFor(() => expect(titles(screen.getByRole('table'))).toEqual(['Two']));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('offers Delete in the panel of an existing task only, and not while it is being saved', async () => {
+    useApi({ tasks: [makeTask({ title: 'One' })] });
+    renderPage(TasksPage);
+    await screen.findByRole('table');
+
+    await userEvent.click(screen.getByRole('button', { name: 'New task' }));
+    let panel = screen.getByRole('dialog', { name: 'New task' });
+    expect(within(panel).queryByRole('button', { name: 'Delete' })).toBeNull();
+    await userEvent.click(within(panel).getByRole('button', { name: 'Cancel' }));
+
+    await userEvent.click(screen.getByRole('button', { name: 'One' }));
+    panel = screen.getByRole('dialog', { name: 'Edit task' });
+    const remove = within(panel).getByRole('button', { name: 'Delete' });
+    expect(remove.disabled).toBe(false);
+    await userEvent.type(within(panel).getByLabelText(/Title/), ' edited');
+    // Synchronous on purpose: looks at the form before the API answers.
+    fireEvent.click(within(panel).getByRole('button', { name: 'Save changes' }));
+    expect(remove.disabled).toBe(true);
+    expect(await screen.findByText('Task saved')).toBeTruthy();
   });
 });
 

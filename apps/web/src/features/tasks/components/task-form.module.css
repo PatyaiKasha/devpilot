@@ -22,3 +22,8 @@
   align-items: center;
   gap: var(--space-2);
 }
+
+/* Away from Save and Cancel, so that it is not pressed by accident. */
+.delete {
+  margin-left: auto;
+}
