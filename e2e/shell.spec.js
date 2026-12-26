@@ -1,6 +1,7 @@
 // Smoke test of the web shell (S0 exit): every MVP route renders inside the
 // AppShell, the sidebar navigates between them, and the theme survives a
 // reload. Runs against a production build (see playwright.config.js).
+/* global document -- page.evaluate() runs in the browser */
 import { expect, test } from '@playwright/test';
 
 import { API_BASE_URL } from './servers.js';
@@ -97,4 +98,23 @@ test('keeps the chosen theme across a reload', async ({ page }) => {
   await page.reload();
   await expect(html).toHaveAttribute('data-theme', 'dark');
   await expect(page.getByRole('radio', { name: 'Dark theme' })).toBeChecked();
+});
+
+test('every page links the favicon, and the browser can draw it', async ({ page, request }) => {
+  // The sign-in page redirects when sign-in is off, so its HTML is read directly.
+  for (const path of ['/', '/sign-in']) {
+    expect(await (await request.get(path)).text()).toContain('<link rel="icon" href="/favicon.svg" type="image/svg+xml"/>');
+  }
+  const icon = await request.get('/favicon.svg');
+  expect(icon.status()).toBe(200);
+  expect(icon.headers()['content-type']).toBe('image/svg+xml');
+
+  // Browsers ignore a malformed icon silently: decode it as an image.
+  await page.goto('/');
+  const decoded = await page.evaluate(async () => {
+    const image = document.createElement('img');
+    image.src = '/favicon.svg';
+    return image.decode().then(() => true, () => false);
+  });
+  expect(decoded).toBe(true);
 });

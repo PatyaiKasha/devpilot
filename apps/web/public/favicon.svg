@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- The sidebar logo: a white "D" on the accent color of src/styles/tokens.css. -->
+  <rect width="32" height="32" rx="6" fill="#5e6ad2"/>
+  <path fill="#fff" fill-rule="evenodd" d="M10 8h5.5a8 8 0 0 1 0 16H10zM13 10.8v10.4h2.5a5.2 5.2 0 0 0 0-10.4z"/>
+</svg>

@@ -6,7 +6,9 @@ import { preferenceInitScript } from '../preferences/document-preference.js';
 export default function Document() {
   return (
     <Html lang="en">
-      <Head />
+      <Head>
+        <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+      </Head>
       <body>
         {/* Applies the stored theme and sidebar state before the first paint. */}
         <script dangerouslySetInnerHTML={{ __html: preferenceInitScript(allPreferences) }} />
