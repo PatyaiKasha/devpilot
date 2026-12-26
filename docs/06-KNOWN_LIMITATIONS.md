@@ -32,7 +32,7 @@ What the MVP does not do, or does with a catch. Features that are out of the MVP
 
 - **A copy, not a link between the two.** The import fills in the form of a new task once ([ADR-007](adr/ADR-007-jira-task-import.md)). Later changes in Jira do not reach the task, and DevPilot never writes to Jira.
 - **One issue at a time, Jira Cloud only.** Comments, attachments, subtasks, people and custom fields are not taken. Pictures and macros of the description are left out; the form names what is missing.
-- **An earlier import is recognized by the address of the issue.** After the issue moved to another project, or when the task is archived, there is no warning.
+- **An earlier import is recognized by the address of the issue.** After the issue moved to another project, or when the task is archived, there is no warning and no question before saving. The same holds for a task created after the import was opened, for example in another tab.
 
 ## Agent runs
 

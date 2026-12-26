@@ -35,6 +35,8 @@ function projectOptions(projects, current) {
   return options;
 }
 
+const saveNow = (save) => save();
+
 /**
  * The create and edit form of a task (contract §7.2). Status is not here:
  * it changes through its own endpoint (contract §8.2).
@@ -46,10 +48,12 @@ function projectOptions(projects, current) {
  * buttons with its request ID.
  *
  * - `projects`: every loaded project (active and archived).
+ * - `confirmSubmit(save)`: called with valid values instead of saving at once;
+ *   it runs `save` now, later or not at all. The form stays editable until then.
  * - `requireChanges`: Save stays disabled until a value differs from
  *   `initialValues` (edit form).
  */
-export function TaskForm({ initialValues, projects, submitLabel, requireChanges = false, onSubmit, onCancel }) {
+export function TaskForm({ initialValues, projects, submitLabel, requireChanges = false, confirmSubmit = saveNow, onSubmit, onCancel }) {
   const formRef = useRef(null);
   const [values, setValues] = useState(initialValues);
   const [errors, setErrors] = useState({});
@@ -86,7 +90,7 @@ export function TaskForm({ initialValues, projects, submitLabel, requireChanges 
     if (errors[name]) setErrors((current) => ({ ...current, [name]: undefined }));
   }
 
-  async function handleSubmit(event) {
+  function handleSubmit(event) {
     event.preventDefault();
     if (pending) return;
 
@@ -98,9 +102,13 @@ export function TaskForm({ initialValues, projects, submitLabel, requireChanges 
     }
 
     setErrors({});
+    confirmSubmit(() => save(result.input));
+  }
+
+  async function save(input) {
     setPending(true);
     try {
-      await onSubmit(result.input);
+      await onSubmit(input);
     } catch (error) {
       const fieldErrors = isApiError(error, 'VALIDATION_ERROR') ? fieldErrorsFrom(error.details) : {};
       if (Object.keys(fieldErrors).length > 0) {

@@ -7,7 +7,7 @@ import { collectErrors, createRecord, expectAccessible, failRequests, readData }
 
 const IMPORT_URL = `${API_BASE_URL}/tasks/jira-import?*`;
 
-test('import from Jira → edit → save; a second import warns', async ({ page, request }) => {
+test('import from Jira → edit → save; a second import warns and asks', async ({ page, request }) => {
   const errors = collectErrors(page);
   const stamp = Date.now();
   const key = `E2E-${stamp}`;
@@ -44,10 +44,46 @@ test('import from Jira → edit → save; a second import warns', async ({ page,
   await page.keyboard.press('Enter');
   await expect(panel.getByText('Already imported:')).toBeVisible();
   await expectAccessible(page);
-  await panel.getByRole('link', { name: task.title }).click();
+
+  // Saving it asks first; Escape goes back to the form with everything typed.
+  const question = page.getByRole('dialog', { name: 'Create another task from this issue?' });
+  const discard = page.getByRole('dialog', { name: 'Discard changes?' });
   const edit = page.getByRole('dialog', { name: 'Edit task' });
+  await panel.getByLabel('Title').fill(`Jira second ${stamp}`);
+  await page.keyboard.press('Enter');
+  await expect(question.getByText(task.title)).toBeVisible();
+  await expect(question.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await expectAccessible(page);
+  await page.keyboard.press('Escape');
+  await expect(question).toBeHidden();
+  await expect(panel.getByLabel('Title')).toHaveValue(`Jira second ${stamp}`);
+  await expect(panel.getByLabel('Title')).toBeFocused();
+
+  // Leaving for the existing task follows the rule for unsaved changes.
+  await page.keyboard.press('Enter');
+  await question.getByRole('button', { name: 'Open existing task' }).click();
+  await discard.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(panel.getByLabel('Title')).toHaveValue(`Jira second ${stamp}`);
+  await panel.getByRole('button', { name: 'Create task' }).click();
+  await question.getByRole('button', { name: 'Open existing task' }).click();
+  await discard.getByRole('button', { name: 'Discard changes' }).click();
   await expect(edit.getByRole('link', { name: key })).toHaveAttribute('href', jiraUrl);
   await expect(edit.getByLabel('Title')).toHaveValue(task.title);
+  expect(await readData(request, `/tasks?q=${stamp}`)).toHaveLength(1);
+  await page.keyboard.press('Escape');
+  await expect(edit).toBeHidden();
+
+  // A second task can be intended.
+  await page.getByRole('button', { name: 'Import from Jira' }).click();
+  await page.keyboard.type(key);
+  await page.keyboard.press('Enter');
+  await panel.getByLabel('Title').fill(`Jira second ${stamp}`);
+  await panel.getByRole('button', { name: 'Create task' }).click();
+  await question.getByRole('button', { name: 'Create another task' }).click();
+  await expect(panel).toBeHidden();
+  const tasks = await readData(request, `/tasks?q=${stamp}`);
+  expect(tasks.map(({ title }) => title).toSorted()).toEqual([task.title, `Jira second ${stamp}`].toSorted());
+  expect(tasks.map((item) => item.jiraUrl)).toEqual([jiraUrl, jiraUrl]);
   expect(errors).toEqual([]);
 });
 

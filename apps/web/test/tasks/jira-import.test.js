@@ -171,6 +171,94 @@ describe('Import from Jira', () => {
   });
 });
 
+describe('a second import of the same issue', () => {
+  const QUESTION = 'Create another task from this issue?';
+  const existing = makeTask({ title: 'Earlier', jiraUrl: 'https://example.atlassian.net/browse/ABC-123' });
+  const existingTask = { id: existing.id, title: existing.title };
+
+  /** Opens the form of the import, with a title typed by the owner. */
+  async function openForm() {
+    await open({ tasks: [existing], jiraImport: { ...makeJiraImport(), existingTask } });
+    await user.keyboard('ABC-123{Enter}');
+    const panel = await screen.findByRole('dialog', { name: 'New task' });
+    await user.type(within(panel).getByLabelText(/Title/), ' edited');
+    return panel;
+  }
+  const submit = (panel) => user.click(within(panel).getByRole('button', { name: 'Create task' }));
+  const question = () => screen.queryByRole('dialog', { name: QUESTION });
+
+  it('asks before saving, names the task, and starts on Cancel', async () => {
+    const panel = await openForm();
+    await submit(panel);
+    expect(within(question()).getByText(/“Earlier”/)).toBeTruthy();
+    expect(document.activeElement).toBe(within(question()).getByRole('button', { name: 'Cancel' }));
+    expect(requestsTo('POST', '/tasks')).toEqual([]);
+  });
+
+  it.each(['{Enter}', '{Escape}'])('Cancel with %s keeps the form and its values', async (key) => {
+    const panel = await openForm();
+    await submit(panel);
+    await user.keyboard(key);
+    expect(question()).toBeNull();
+    expect(screen.getByRole('dialog', { name: 'New task' })).toBe(panel);
+    expect(within(panel).getByLabelText(/Title/).value).toBe('From Jira edited');
+    expect(document.activeElement).toBe(within(panel).getByRole('button', { name: 'Create task' }));
+    expect(requestsTo('POST', '/tasks')).toEqual([]);
+
+    // It asks again the next time.
+    await submit(panel);
+    expect(question()).toBeTruthy();
+  });
+
+  it('Create another task saves the form as it is', async () => {
+    await submit(await openForm());
+    await user.click(within(question()).getByRole('button', { name: 'Create another task' }));
+    await screen.findByText('Task created');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(requestsTo('POST', '/tasks').map(({ body }) => body)).toEqual([
+      { ...makeJiraImport().task, title: 'From Jira edited', projectId: null },
+    ]);
+  });
+
+  it('Open existing task goes to that task and creates nothing', async () => {
+    await submit(await openForm());
+    await user.click(within(question()).getByRole('button', { name: 'Open existing task' }));
+    expect(router.push.mock.calls).toEqual([[`/tasks?taskId=${existing.id}`]]);
+    expect(question()).toBeNull();
+    expect(requestsTo('POST', '/tasks')).toEqual([]);
+  });
+
+  it('checks the form before it asks', async () => {
+    const panel = await openForm();
+    const title = within(panel).getByLabelText(/Title/);
+    await user.clear(title);
+    await submit(panel);
+    expect(question()).toBeNull();
+    expect(title.getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('shows a failed save in the form', async () => {
+    const panel = await openForm();
+    await submit(panel);
+    api.failNext('POST', /^\/tasks$/, { status: 500, code: 'INTERNAL_ERROR' });
+    await user.click(within(question()).getByRole('button', { name: 'Create another task' }));
+    expect((await within(panel).findByRole('alert')).textContent).toContain('The task was not saved');
+    expect(question()).toBeNull();
+    expect(within(panel).getByLabelText(/Title/).value).toBe('From Jira edited');
+  });
+
+  it('does not ask when the task of that import is edited', async () => {
+    const panel = await openForm();
+    await user.click(within(panel).getByRole('button', { name: 'Cancel' }));
+    await user.click(screen.getByRole('button', { name: 'Earlier' }));
+    const edit = screen.getByRole('dialog', { name: 'Edit task' });
+    await user.type(within(edit).getByLabelText(/Title/), ' v2');
+    await user.click(within(edit).getByRole('button', { name: 'Save changes' }));
+    await screen.findByText('Task saved');
+    expect(question()).toBeNull();
+  });
+});
+
 it('the panel of an imported task links its Jira issue', async () => {
   const task = makeTask({ title: 'Imported', jiraUrl: 'https://example.atlassian.net/browse/ABC-5' });
   api = createFakeTasksApi({ tasks: [task] });

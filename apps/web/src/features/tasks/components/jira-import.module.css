@@ -22,6 +22,7 @@
 
 .notice a {
   color: var(--color-accent-text);
+  text-decoration: underline; /* in running text, color alone is not enough */
 }
 
 .warning {
