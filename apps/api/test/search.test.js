@@ -221,6 +221,19 @@ describe.skipIf(!TEST_DATABASE_URL)('Search API', () => {
     expect(await found('nebula')).toEqual([['projects', created.projects.id]]);
   });
 
+  it('no longer finds a task deleted through the API', async () => {
+    const deleted = await task({ title: 'Comet report' });
+    const kept = await task({ title: 'Comet plan' });
+    expect(idsOf(await search({ q: 'comet' })).toSorted()).toEqual([deleted.id, kept.id].toSorted());
+
+    const response = await app.inject({ method: 'DELETE', url: `/api/v1/tasks/${deleted.id}` });
+    expect(response.statusCode, response.body).toBe(204);
+
+    const body = await search({ q: 'comet' });
+    expect(idsOf(body)).toEqual([kept.id]);
+    expect(body.meta.totalItems).toBe(1);
+  });
+
   it('shows only the actor’s records', async () => {
     const own = await project({ name: 'Pulsar' });
     await project({ ownerId: OTHER_OWNER, name: 'Pulsar' });
