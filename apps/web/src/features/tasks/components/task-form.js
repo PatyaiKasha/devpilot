@@ -52,8 +52,9 @@ const saveNow = (save) => save();
  *   it runs `save` now, later or not at all. The form stays editable until then.
  * - `requireChanges`: Save stays disabled until a value differs from
  *   `initialValues` (edit form).
+ * - `onDelete`: adds a Delete button (edit form); it asks before it deletes.
  */
-export function TaskForm({ initialValues, projects, submitLabel, requireChanges = false, confirmSubmit = saveNow, onSubmit, onCancel }) {
+export function TaskForm({ initialValues, projects, submitLabel, requireChanges = false, confirmSubmit = saveNow, onSubmit, onCancel, onDelete }) {
   const formRef = useRef(null);
   const [values, setValues] = useState(initialValues);
   const [errors, setErrors] = useState({});
@@ -163,6 +164,11 @@ export function TaskForm({ initialValues, projects, submitLabel, requireChanges 
         <Button onClick={onCancel} disabled={pending}>
           Cancel
         </Button>
+        {onDelete ? (
+          <Button variant="danger" className={styles.delete} onClick={onDelete} disabled={pending}>
+            Delete
+          </Button>
+        ) : null}
       </div>
     </form>
   );

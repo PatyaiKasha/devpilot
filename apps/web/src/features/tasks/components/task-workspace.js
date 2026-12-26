@@ -161,6 +161,7 @@ export function TaskWorkspace({ pathname, projectId, canCreate = true, header })
           setPanel(null);
           list.reload();
         }}
+        onDelete={setDeleting}
       />
       <TaskArchiveDialog
         task={archiving}
@@ -175,6 +176,7 @@ export function TaskWorkspace({ pathname, projectId, canCreate = true, header })
         onClose={() => setDeleting(null)}
         onDeleted={() => {
           setDeleting(null);
+          setPanel(null); // open when the task was deleted from its panel
           list.reload();
         }}
       />

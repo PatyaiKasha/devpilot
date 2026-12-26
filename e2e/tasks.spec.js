@@ -139,3 +139,38 @@ test('a task is deleted for good after a confirmation', async ({ page, request }
   expect((await request.get(`${API_BASE_URL}/tasks/${task.id}`)).status()).toBe(404);
   expect(errors).toEqual([]);
 });
+
+test('a task is deleted from its panel', async ({ page, request }) => {
+  const errors = collectErrors(page);
+  const stamp = Date.now();
+  const title = `E2E panel delete ${stamp}`;
+  const task = await createRecord(request, 'tasks', { title });
+  await createRecord(request, 'tasks', { title: `E2E panel keep ${stamp}` });
+
+  await page.goto(`/tasks?q=${stamp}`);
+  const open = page.getByRole('button', { name: title, exact: true });
+  await open.click();
+  const panel = page.getByRole('dialog', { name: 'Edit task' });
+  const remove = panel.getByRole('button', { name: 'Delete', exact: true });
+  const dialog = page.getByRole('dialog', { name: `Delete “${title}”?` });
+  await panel.getByLabel('Title').fill(`${title} edited`);
+  await remove.click();
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await expectAccessible(page);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(remove).toBeFocused();
+  await expect(panel.getByLabel('Title')).toHaveValue(`${title} edited`);
+
+  await remove.click();
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Notifications' }).getByText('Task deleted')).toBeVisible();
+  await expect(panel).toBeHidden();
+  await expect(open).toHaveCount(0);
+
+  await page.reload();
+  await expect(page.getByRole('button', { name: `E2E panel keep ${stamp}`, exact: true })).toBeVisible();
+  await expect(open).toHaveCount(0);
+  expect((await request.get(`${API_BASE_URL}/tasks/${task.id}`)).status()).toBe(404);
+  expect(errors).toEqual([]);
+});
