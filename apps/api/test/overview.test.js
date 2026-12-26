@@ -136,6 +136,23 @@ describe.skipIf(!TEST_DATABASE_URL)('Overview API', () => {
     return overview;
   }
 
+  it('leaves out a task deleted through the API: counts, recent and focus tasks', async () => {
+    const deleted = await task({ status: 'in_progress', updatedAt: at(2) });
+    const kept = await task({ status: 'todo', updatedAt: at(1) });
+    const idsIn = ({ recentTasks, myFocusTasks }) => [recentTasks, myFocusTasks].map((list) => list.map(({ id }) => id));
+    const before = await getOverview();
+    expect(before.metrics.openTaskCount).toBe(2);
+    expect(idsIn(before)).toEqual([[deleted.id, kept.id], [deleted.id, kept.id]]);
+
+    const response = await app.inject({ method: 'DELETE', url: `/api/v1/tasks/${deleted.id}` });
+    expect(response.statusCode, response.body).toBe(204);
+
+    const after = await getOverview();
+    expect(after.metrics.openTaskCount).toBe(1);
+    expect(countsOf(after)).toMatchObject({ in_progress: 0, todo: 1 });
+    expect(idsIn(after)).toEqual([[kept.id], [kept.id]]);
+  });
+
   it('agrees with the filtered lists it links to, through API writes and archives', async () => {
     const alpha = await send('POST', '/projects', { name: 'Alpha' });
     const beta = await send('POST', '/projects', { name: 'Beta' });
