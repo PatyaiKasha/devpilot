@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import {
+  COMMIT_SUGGESTION_STATES,
   EXECUTION_COMMIT_FAILURE_CODES,
   EXECUTION_COMMIT_STATES,
   EXECUTION_EVENT_TYPES,
@@ -50,7 +51,7 @@ const execution = {
   timeoutSeconds: 900,
   result: 'Fixed three typos.',
   changedFiles: [{ path: 'README.md', change: 'modified', ignored: false }],
-  commit: { state: 'available', message: null, hash: null, failure: null, requestedAt: null, finishedAt: null },
+  commit: { state: 'available', message: null, hash: null, failure: null, requestedAt: null, finishedAt: null, suggestion: { state: 'none', message: null } },
   failure: null,
   cancelRequestedAt: null,
   startedAt: at(1),
@@ -116,6 +117,20 @@ describe('the commit of an execution (contract §7.8, D-018)', () => {
     const other = { message: 'x', hash, failure: byState.failed.failure, requestedAt: at(3), finishedAt: at(4) };
     for (const [field, value] of Object.entries(other)) {
       expect(ok(executionCommitSchema, { ...commit, [field]: commit[field] === null ? value : null }), field).toBe(false);
+    }
+  });
+
+  it('has a suggested message only when it is ready, and none when there is nothing to commit', () => {
+    expect(COMMIT_SUGGESTION_STATES).toEqual(['none', 'writing', 'ready']);
+    const accepts = (state, suggestion) => ok(executionCommitSchema, { ...byState[state], suggestion });
+    const ready = { state: 'ready', message: 'Fix two typos' };
+    const writing = { state: 'writing', message: null };
+    for (const state of ['available', 'requested', 'committed', 'failed']) {
+      expect(accepts(state, ready) && accepts(state, writing)).toBe(true);
+    }
+    expect(accepts('unavailable', ready) || accepts('unavailable', writing)).toBe(false);
+    for (const wrong of [{ ...ready, message: null }, { ...writing, message: 'x' }, { state: 'none', message: 'x' }, { ...ready, message: '' }]) {
+      expect(accepts('available', wrong)).toBe(false);
     }
   });
 

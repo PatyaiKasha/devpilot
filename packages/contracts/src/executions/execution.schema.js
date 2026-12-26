@@ -23,6 +23,7 @@ export const EXECUTION_LIMITS = Object.freeze({
   EVENTS_PAGE_MAX: 200,
   QUEUE_HOURS_MAX: 24,
   COMMIT_MESSAGE_MAX: 10_000,
+  COMMIT_SUGGESTION_MINUTES_MAX: 2,
 });
 
 /** Lifecycle of an execution, in order; the last three are final (contract §7.8). */
@@ -63,6 +64,13 @@ export const executionFailureCodeSchema = z.enum(EXECUTION_FAILURE_CODES);
  */
 export const EXECUTION_COMMIT_STATES = Object.freeze(['unavailable', 'available', 'requested', 'committed', 'failed']);
 export const executionCommitStateSchema = z.enum(EXECUTION_COMMIT_STATES);
+
+/**
+ * The suggested commit message (contract §7.8, D-022): `writing` is over at
+ * most `COMMIT_SUGGESTION_MINUTES_MAX` after the execution finished.
+ */
+export const COMMIT_SUGGESTION_STATES = Object.freeze(['none', 'writing', 'ready']);
+export const commitSuggestionStateSchema = z.enum(COMMIT_SUGGESTION_STATES);
 
 /** Why a requested commit was not made (contract §7.8). Like a failure code, not an HTTP error. */
 export const EXECUTION_COMMIT_FAILURE_CODES = Object.freeze([
@@ -134,6 +142,17 @@ export const executionFailureSchema = z
     path: ['retryAt'],
   });
 
+/** Untrusted text of a model, made from the diff: the owner reads and edits it before anything is committed. */
+export const commitSuggestionSchema = z
+  .strictObject({
+    state: commitSuggestionStateSchema,
+    message: z.string().min(1).max(EXECUTION_LIMITS.COMMIT_MESSAGE_MAX).nullable(),
+  })
+  .refine(({ state, message }) => (state === 'ready') === (message !== null), {
+    message: 'message must be set exactly when the state is ready',
+    path: ['message'],
+  });
+
 const COMMIT_REQUESTED = ['requested', 'committed', 'failed'];
 const COMMIT_FINISHED = ['committed', 'failed'];
 
@@ -151,9 +170,13 @@ export const executionCommitSchema = z
       .nullable(),
     requestedAt: dateTimeSchema.nullable(),
     finishedAt: dateTimeSchema.nullable(),
+    suggestion: commitSuggestionSchema,
   })
   .superRefine((commit, context) => {
     const { state } = commit;
+    if (state === 'unavailable' && commit.suggestion.state !== 'none') {
+      context.addIssue({ code: 'custom', path: ['suggestion', 'state'], message: 'There is nothing to suggest a message for' });
+    }
     const expected = {
       message: COMMIT_REQUESTED.includes(state),
       requestedAt: COMMIT_REQUESTED.includes(state),

@@ -3,7 +3,7 @@
 // behaviour a test wants. The messages have the shape recorded from the real
 // CLI 2.1.355.
 import { spawn } from 'node:child_process';
-import { appendFileSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 const write = (message) => process.stdout.write(`${typeof message === 'string' ? message : JSON.stringify(message)}\n`);
@@ -64,6 +64,14 @@ const SCENARIOS = {
     }
     write(RESULT);
   },
+  /** Beside the agent, somebody makes files that are closed to it. */
+  closedFiles() {
+    write(INIT);
+    edit();
+    mkdirSync('sub/secrets', { recursive: true });
+    for (const name of ['.ENV.local', 'server.pem', 'sub/secrets/key.txt']) writeFileSync(name, 'TOKEN\n');
+    write(RESULT);
+  },
   agentError() {
     write(INIT);
     edit();
@@ -74,8 +82,9 @@ const SCENARIOS = {
     write(failWith('authentication_failed'));
     write({ ...RESULT, is_error: true, terminal_reason: 'api_error' });
   },
-  planLimit() {
+  planLimit(options) {
     write(INIT);
+    if (options.change) edit();
     write({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', resetsAt: 1798059000 } });
     write(failWith('rate_limit'));
     write({ ...RESULT, is_error: true, terminal_reason: 'api_error' });
@@ -138,6 +147,25 @@ const SCENARIOS = {
   },
 };
 
+/** How the second call, for a commit message, goes: `options.suggestion`. */
+const SUGGESTIONS = {
+  ok: (options) => write({ ...RESULT, result: options.message ?? 'Change two files\n\nThe texts are new.' }),
+  empty: () => write({ ...RESULT, result: '' }),
+  error: () => write({ ...RESULT, is_error: true, terminal_reason: 'api_error', result: 'private@example.com' }),
+  planLimit() {
+    write(failWith('rate_limit'));
+    write({ ...RESULT, is_error: true, terminal_reason: 'api_error' });
+  },
+  hang: forever,
+};
+
+async function suggest(options, prompt) {
+  const call = { args: process.argv.slice(2), env: process.env, cwd: process.cwd(), files: readdirSync('.'), pid: process.pid, prompt };
+  appendFileSync(options.suggestionRecord, `${JSON.stringify(call)}\n`);
+  write({ ...INIT, tools: options.suggestionTools ?? [], permissionMode: 'default' });
+  await SUGGESTIONS[options.suggestion ?? 'ok'](options);
+}
+
 export async function runFakeClaude(options) {
   const [command] = process.argv.slice(2);
   if (command === '--version') return void write(options.version ?? '2.1.355 (Claude Code)');
@@ -147,6 +175,7 @@ export async function runFakeClaude(options) {
     return;
   }
   const prompt = readFileSync(0, 'utf8');
+  if (process.argv[process.argv.indexOf('--tools') + 1] === '') return suggest(options, prompt);
   appendFileSync(options.record, `${JSON.stringify({ args: process.argv.slice(2), env: process.env, cwd: process.cwd(), prompt })}\n`);
   await SCENARIOS[options.scenario](options, prompt);
 }

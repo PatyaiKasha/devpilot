@@ -25,6 +25,8 @@ import { toExecutionDto, toExecutionEventDto, toExecutionSummaryDto, toInputSnap
  *   now?: () => Date }} deps
  */
 export function createExecutionService({ repository, now = () => new Date() }) {
+  const toDto = (record) => toExecutionDto(record, now());
+
   /** `find(id)`, or 404 for a malformed, unknown or foreign ID. */
   async function orNotFound(executionId, find) {
     const found = isUuid(executionId) ? await find(executionId) : null;
@@ -96,12 +98,12 @@ export function createExecutionService({ repository, now = () => new Date() }) {
           timeoutSeconds: input.timeoutSeconds,
           inputSnapshot: toInputSnapshot({ profile, project, documents, task }),
         });
-        return toExecutionDto(execution);
+        return toDto(execution);
       });
     },
 
     async getExecutionById(actor, executionId) {
-      return toExecutionDto(await orNotFound(executionId, (id) => repository.findById(actor.id, id)));
+      return toDto(await orNotFound(executionId, (id) => repository.findById(actor.id, id)));
     },
 
     /** One poll: the events after `after`, and the value to send next time. */
@@ -127,14 +129,14 @@ export function createExecutionService({ repository, now = () => new Date() }) {
       return repository.transaction(async (repo) => {
         const execution = await orNotFound(executionId, (id) => repo.lockExecution(actor.id, id));
         if (isFinalExecutionStatus(execution.status)) throw executionFinished();
-        if (execution.cancelRequestedAt) return toExecutionDto(execution);
+        if (execution.cancelRequestedAt) return toDto(execution);
 
         const cancelRequestedAt = now();
         if (execution.status !== 'queued') {
-          return toExecutionDto(await repo.update(execution.id, { cancelRequestedAt }));
+          return toDto(await repo.update(execution.id, { cancelRequestedAt }));
         }
         await repo.appendEvent(execution.id, 'status_changed', { status: 'cancelled' }, cancelRequestedAt);
-        return toExecutionDto(
+        return toDto(
           await repo.update(execution.id, {
             status: 'cancelled',
             cancelRequestedAt,
@@ -154,7 +156,7 @@ export function createExecutionService({ repository, now = () => new Date() }) {
         if (!isFinalExecutionStatus(execution.status)) throw executionNotFinished();
         if (['requested', 'committed'].includes(execution.commitState)) throw executionAlreadyCommitted();
         if (execution.changesTree === null) throw executionNotCommittable();
-        return toExecutionDto(
+        return toDto(
           await repo.update(execution.id, {
             commitState: 'requested',
             commitMessage: message,

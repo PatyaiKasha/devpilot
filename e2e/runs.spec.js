@@ -206,7 +206,8 @@ test('commit the changes of the run from its page', async ({ page }) => {
   const dialog = page.getByRole('dialog', { name: 'Commit these changes?' });
   await expect(dialog).toContainText('3 files in one commit');
   await expect(dialog.getByRole('list', { name: 'Files that run later' })).toHaveText('package.json');
-  await expect(dialog.getByRole('textbox', { name: 'Commit message' })).toHaveValue('E2E: change the files.');
+  await expect(dialog.getByRole('textbox', { name: 'Commit message' })).toHaveValue('Change two files\n\nThe texts are new.');
+  await expect(dialog.getByRole('status')).toContainText('wrote this message from the changes');
   await expectAccessible(page);
   await dialog.getByRole('textbox', { name: 'Commit message' }).fill('Reviewed <b>changes</b>');
   await dialog.getByRole('button', { name: 'Commit', exact: true }).click();

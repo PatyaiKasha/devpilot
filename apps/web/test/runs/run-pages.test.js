@@ -645,6 +645,46 @@ describe('Run page', () => {
       expect(dialog.textContent).toContain('The status of this run is Cancelled');
     });
 
+    it('starts with the suggested message, and sends what the owner made of it', async () => {
+      withClock();
+      const suggestion = { state: 'ready', message: 'Correct two typos\n\nIn <b>README</b>.' };
+      const run = committable({ commit: makeCommit('available', { suggestion }) });
+      serve({ runs: [run] });
+      open(run);
+      await tick(0);
+      const dialog = await openDialog();
+      expect(messageField(dialog).value).toBe(suggestion.message);
+      expect(within(dialog).getByRole('status').textContent).toMatch(/wrote this message from the changes. Check it/);
+      fireEvent.change(messageField(dialog), { target: { value: 'Correct typos' } });
+      expect(within(dialog).getByRole('status').textContent).toBe('');
+      await press(within(dialog).getByRole('button', { name: 'Commit' }));
+      expect(requests().map((r) => r.body)).toEqual([{ message: 'Correct typos' }]);
+    });
+
+    it.each([
+      ['takes the place of the default message', null, 'Correct two typos'],
+      ['never replaces what the owner typed', 'My own', 'My own'],
+      ['never fills a field the owner emptied', '', ''],
+    ])('a suggestion that arrives while the dialog is open %s', async (_name, typed, expected) => {
+      withClock();
+      const run = committable({ commit: makeCommit('available', { suggestion: { state: 'writing', message: null } }) });
+      serve({ runs: [run] });
+      open(run);
+      await tick(0);
+      const dialog = await openDialog();
+      expect(messageField(dialog).value).toBe('Fix the typos.');
+      expect(within(dialog).getByRole('status').textContent).toMatch(/is writing a message.*not have to wait/);
+      expect(within(dialog).getByRole('button', { name: 'Commit' }).disabled).toBe(false);
+      if (typed !== null) fireEvent.change(messageField(dialog), { target: { value: typed } });
+
+      api.advance(run, { commit: makeCommit('available', { suggestion: { state: 'ready', message: 'Correct two typos' } }) });
+      await tick();
+      expect(messageField(dialog).value).toBe(expected);
+      const polls = requestsTo('GET', `/executions/${run.id}`).length;
+      await tick(POLL_MS * 5);
+      expect(requestsTo('GET', `/executions/${run.id}`)).toHaveLength(polls);
+    });
+
     it('keeps a failed request in the dialog, and shows a commit that another tab asked for', async () => {
       withClock();
       const run = committable();

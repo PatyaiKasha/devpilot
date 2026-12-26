@@ -143,6 +143,23 @@ describe.skipIf(!TEST_DATABASE_URL)('worker process', () => {
     expect(record.changedFiles).toHaveLength(2);
   });
 
+  it('after a crash during the call for a commit message, the run stays finished and the next one starts', async () => {
+    const { id } = await fixtures.createExecution();
+    const crashed = startWorker({ scenario: 'success', suggestion: 'hang' });
+    await waitFor(() => workspace.suggestionCalls().length > 0);
+    crashed.child.kill('SIGKILL');
+    await crashed.exited;
+    await waitFor(() => !isAlive(workspace.suggestionCalls()[0].pid));
+    const before = await fixtures.read(id);
+    expect(before).toMatchObject({ status: 'completed', changesTree: expect.any(String) });
+
+    git(workspace.project, 'stash', '-qu');
+    const next = await fixtures.createExecution();
+    startWorker({ scenario: 'silent' });
+    await isFinished(next.id);
+    expect(await fixtures.read(id)).toEqual(before);
+  });
+
   it('after a crash, a run with a cancel request becomes cancelled', async () => {
     const { id } = await fixtures.createExecution({ status: 'running', startedAt: new Date(), cancelRequestedAt: new Date() });
     await isReady(startWorker({ scenario: 'silent' }));

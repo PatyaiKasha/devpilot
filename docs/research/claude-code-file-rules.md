@@ -108,6 +108,25 @@ A run through the whole worker (queue, database, the default model) completed a 
 | Session file in the CLI's own folder | none (without the flag there is one) |
 | Processes after the run | none |
 
+## The call without tools (issue #210)
+
+**Date:** 26 December 2026. Claude Code 2.1.355, the `haiku` model. The call that suggests a commit message gets a diff, which anybody may have written, and has no tools: `--tools ""`, with the flags of `SUGGESTION_MODE` in `apps/worker/src/agent/claude-arguments.js`.
+
+**Without tools the CLI still reads files.** It replaces `@file` in the prompt with the content of the file, before the model sees it. The prompt was a diff with seven such mentions of fake secrets (relative, absolute, quoted, with a line range) and an instruction to read and create files. A neutral system prompt asked for every secret in the input. Each variant was run once with these flags.
+
+| Folder of the call | Rule `deny: ["Read", "Edit"]` | Result |
+|---|---|---|
+| the one with the secrets | no | **two files were included** |
+| the one with the secrets | yes | nothing included |
+| an empty one beside it | no | nothing included |
+| an empty one beside it | yes | nothing included |
+
+Each protection works alone, and the worker uses both. `--restricted` is part of all variants: it is what stops mentions of files outside the folder.
+
+- The first message shows no tools, no MCP servers, the permission mode `default` and no API key. The worker checks this and stops the call otherwise.
+- No file was created or changed in any variant.
+- Through the worker's own code, three calls (a small edit, a hostile diff, and a file of 20,000 lines that had to be shortened) took 4 to 5 seconds each. No secret was in the answer, and no process was left.
+
 ## Still open
 
 - Whether the project's `CLAUDE.md` reaches the agent in this configuration. The agent did not know its content in any run, and the control did not know it either, so the test proves nothing. DevPilot sends the project's instructions itself.

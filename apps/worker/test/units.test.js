@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { EXECUTION_LIMITS } from '@devpilot/contracts';
@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { isSupportedVersion } from '../src/agent/claude-checks.js';
 import { createEventTranslator } from '../src/agent/claude-events.js';
+import { buildSuggestionPrompt, cleanSuggestion, shortenDiff } from '../src/agent/suggestion-prompt.js';
 import { ConfigError, loadConfig } from '../src/config.js';
 import { childEnv } from '../src/system/child-env.js';
 import { createGit } from '../src/system/git.js';
@@ -33,6 +34,44 @@ describe('settings', () => {
 
   it.each([['2.1.355 (Claude Code)', true], ['2.1.1000', true], ['2.2.0', true], ['10.0.0', true], ['2.1.99', false], ['1.9.999', false], ['', false]])(
     'version %s: %s', (text, expected) => expect(isSupportedVersion(text)).toBe(expected));
+});
+
+describe('the suggested commit message', () => {
+  const fileDiff = (name, length) => `diff --git a/${name} b/${name}\n+${'x'.repeat(length)}\n`;
+
+  it('cuts the longest files only, and says so', () => {
+    const [small, big, bigger] = [fileDiff('small', 100), fileDiff('big', 5000), fileDiff('bigger', 9000)];
+    const all = small + big + bigger;
+    expect(shortenDiff(all, all.length)).toBe(all);
+    const short = shortenDiff(all, 4000);
+    expect(short.startsWith(small)).toBe(true);
+    expect(short).toContain('diff --git a/big b/big');
+    expect(short).toContain('diff --git a/bigger b/bigger');
+    expect(short.match(/more characters of this file were left out/g)).toHaveLength(2);
+    expect(short.length).toBeLessThan(4200);
+  });
+
+  it('keeps the list of files complete when the diff is cut', () => {
+    const changedFiles = Array.from({ length: 1000 }, (_, index) => ({ path: `src/file-${index}.js`, change: 'added', ignored: false }));
+    const diff = changedFiles.map(({ path: name }) => fileDiff(name, 400)).join('');
+    const prompt = buildSuggestionPrompt({ subjects: [], request: 'Go', changedFiles, diff });
+    for (const { path: name } of changedFiles) expect(prompt).toContain(`added ${name}\n`);
+    expect(prompt.length).toBeLessThan(200_000);
+  });
+
+  it.each([
+    ['a plain message', 'Fix typos', 'Fix typos'],
+    ['a body right after the subject', 'Fix typos\nIn the README.', 'Fix typos\n\nIn the README.'],
+    ['a code fence', '```\nFix typos\n```', 'Fix typos'],
+    ['trailers', 'Fix typos\n\nCo-Authored-By: Claude <x@example.com>\nsigned-off-by: Eve', 'Fix typos'],
+    ['hidden characters', 'Fix\u202E typos\u0007\u200B\r\n\r\nMore\0', 'Fix typos\n\nMore'],
+    ['a long subject', 'x'.repeat(80), `${'x'.repeat(71)}…`],
+    ['nothing', ' \n```\n```', null],
+  ])('takes from %s', (_name, answer, expected) => expect(cleanSuggestion(answer)).toBe(expected));
+
+  it('stays within the limit of a commit message', () => {
+    expect(cleanSuggestion(`Fix\n\n${'x'.repeat(20_000)}`)).toHaveLength(EXECUTION_LIMITS.COMMIT_MESSAGE_MAX);
+  });
 });
 
 describe('with a project folder', () => {
@@ -88,6 +127,28 @@ describe('with a project folder', () => {
     expect(changedFiles).toEqual([
       { path: '.gitattributes', change: 'added', ignored: false }, { path: 'a.txt', change: 'modified', ignored: false },
     ]);
+  });
+
+  it('reads the last subjects without starting a program that checks signatures', async () => {
+    const { project, base } = workspace;
+    const marker = path.join(base, 'ran');
+    const script = path.join(base, 'gpg');
+    writeFileSync(script, `#!/bin/sh\ntouch ${marker}\n`);
+    chmodSync(script, 0o755);
+    // A commit with a signature block, which Git would hand to the program.
+    const unsigned = git(project, 'cat-file', 'commit', 'HEAD');
+    const [headers, message] = unsigned.split('\n\n');
+    writeFileSync(path.join(base, 'commit'), `${headers}\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n x\n -----END PGP SIGNATURE-----\n\nsigned ${message}`);
+    git(project, 'reset', '-q', '--soft', git(project, 'hash-object', '-t', 'commit', '-w', path.join(base, 'commit')).trim());
+    git(project, 'config', 'gpg.program', script);
+    git(project, 'config', 'log.showSignature', 'true');
+    git(project, 'log', '-1');
+    expect(existsSync(marker)).toBe(true); // the setting does start it
+    rmSync(marker);
+
+    const reader = createGit({ folder: project, env: { PATH: process.env.PATH, HOME: process.env.HOME } });
+    expect(await reader.lastSubjects(await reader.headCommit(), 10)).toEqual(['signed base']);
+    expect(existsSync(marker)).toBe(false);
   });
 
   it('starts no program named in the configuration of the repository', async () => {

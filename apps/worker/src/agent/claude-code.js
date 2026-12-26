@@ -7,7 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { ExecutionFailure } from '../execution/failure.js';
 import { findRunProcesses, killRunProcesses, RUN_MARKER } from '../system/processes.js';
 
-import { CLAUDE_ARGUMENTS } from './claude-arguments.js';
+import { AGENT_MODE } from './claude-arguments.js';
 import { checkFirstMessage, createEventTranslator } from './claude-events.js';
 
 /**
@@ -47,7 +47,8 @@ function parseLine(line) {
 }
 
 /**
- * Runs the agent and returns when no process of the run is left.
+ * Runs the agent and returns when no process of the run is left. `mode`
+ * (claude-arguments.js) is what it is started with and allowed to use.
  *
  * `onStart(model)` is called once the first message has been checked, `onEvent`
  * for every translated event, one at a time. An error thrown by either stops
@@ -58,13 +59,13 @@ function parseLine(line) {
  *   result: string | null }>} `stopped`: `signal` ended the run before the agent had finished.
  */
 export async function runClaudeCode({
-  command, folder, env, prompt, executionId, signal, onStart, onEvent, graceMs = STOP_GRACE_MS,
+  command, folder, env, prompt, executionId, signal, onStart, onEvent, graceMs = STOP_GRACE_MS, mode = AGENT_MODE,
 }) {
   if (signal.aborted) return { status: 'stopped', failure: null, result: null };
 
   // `detached`: Ctrl+C in the worker's terminal must not reach the CLI; the worker stops it itself.
   const [launcher, ...launcherArguments] = DIE_WITH_WORKER;
-  const child = spawn(launcher, [...launcherArguments, command, ...CLAUDE_ARGUMENTS], {
+  const child = spawn(launcher, [...launcherArguments, command, ...mode.args], {
     cwd: folder,
     env: { ...env, [RUN_MARKER]: executionId },
     stdio: ['pipe', 'pipe', 'ignore'],
@@ -117,7 +118,7 @@ export async function runClaudeCode({
       if (line.trim() === '') continue;
       const message = parseLine(line);
       if (!isStarted) {
-        failure = checkFirstMessage(message);
+        failure = checkFirstMessage(message, mode);
         if (failure) {
           stop(0); // at once, before the agent acts
           continue;

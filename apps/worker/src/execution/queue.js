@@ -127,10 +127,11 @@ export function createExecutionQueue(db, { ownerId, now = () => new Date() }) {
      *
      * @param {string} id
      * @param {{ status: 'completed' | 'failed' | 'stopped', failure?: object | null, result: string | null,
-     *   changedFiles?: object[], diff?: string, diffTruncated?: boolean, changesTree?: string | null }} outcome
+     *   changedFiles?: object[], diff?: string, diffTruncated?: boolean, changesTree?: string | null,
+     *   suggestionPending?: boolean }} outcome `suggestionPending`: `finishSuggestion` follows
      * @returns {Promise<string>} the final status
      */
-    finish: (id, { status, failure, result, changedFiles = [], diff = '', diffTruncated = false, changesTree = null }) =>
+    finish: (id, { status, failure, result, changedFiles = [], diff = '', diffTruncated = false, changesTree = null, suggestionPending = false }) =>
       withLocked(id, async (tx, row) => {
         if (!row) throw new ExecutionLostError(`Execution ${id} does not exist`);
         if (isFinalExecutionStatus(row.status)) return row.status;
@@ -143,10 +144,24 @@ export function createExecutionQueue(db, { ownerId, now = () => new Date() }) {
           diff,
           diffTruncated,
           changesTree,
+          suggestionPending,
           finishedAt: now(),
         });
         return final;
       }),
+
+    /** Ends the wait for a suggested commit message: with a `message`, or with null for none. */
+    async finishSuggestion(id, message) {
+      await db.agentExecution.updateMany({
+        where: { id, ownerId, suggestionPending: true },
+        data: { suggestionPending: false, commitSuggestion: message },
+      });
+    },
+
+    async isCommitRequested(id) {
+      const row = await db.agentExecution.findFirst({ where: { id, ownerId }, select: { commitRequestedAt: true } });
+      return row?.commitRequestedAt != null;
+    },
 
     /** The oldest commit the owner asked for that is not finished, or null. */
     findCommitRequest: () =>

@@ -146,6 +146,8 @@ describe.skipIf(!url)('agent execution tables', () => {
     ['about to be made', { ...requested, commitHash: 'c'.repeat(40) }],
     ['made', committed],
     ['refused', refused],
+    ['with a suggested message', { ...requested, commitSuggestion: 'Fix' }],
+    ['with a suggestion being written', { ...committable, suggestionPending: true }],
   ])('accepts a consistent commit: %s', async (_case, data) => {
     await expect(create(data)).resolves.toBeTruthy();
   });
@@ -166,6 +168,9 @@ describe.skipIf(!url)('agent execution tables', () => {
     ['a made commit that did not finish', { ...committed, commitFinishedAt: null }, /commit_finished_at_check/],
     ['a made commit without a hash', { ...committed, commitHash: null }, /commit_hash_check/],
     ['a refused commit with a hash', { ...refused, commitHash: 'c' }, /commit_hash_check/],
+    ['a suggestion without a tree', { ...valid.completed, commitSuggestion: 'Fix' }, /commit_suggestion_check/],
+    ['a pending suggestion without a tree', { suggestionPending: true }, /commit_suggestion_check/],
+    ['a pending suggestion with a text', { ...committable, suggestionPending: true, commitSuggestion: 'Fix' }, /commit_suggestion_check/],
     ['a hash without a request', { ...committable, commitHash: 'c' }, /commit_hash_check/],
   ])('rejects %s', async (_case, data, constraint) => {
     await expect(create(data)).rejects.toThrow(constraint);

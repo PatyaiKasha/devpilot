@@ -266,7 +266,10 @@ model AgentProfileKnowledgeDocument {
 // started from. `changesTree` is the Git tree of the changes, set only when
 // DevPilot may commit them (contract §7.8); `commitState` is null until the
 // owner asks for the commit. `commitHash` is written before the branch moves,
-// so that a crash cannot lead to a second commit. Lengths are validated by
+// so that a crash cannot lead to a second commit. `commitSuggestion` is the
+// message a model suggested from the changes (D-022); `suggestionPending` is
+// true while the worker waits for it, and stays true if the worker crashes
+// then: the API stops believing it after a while. Lengths are validated by
 // @devpilot/contracts.
 // CHECK constraints in the migration SQL:
 // - status IN EXECUTION_STATUSES, adapter IN EXECUTION_ADAPTERS,
@@ -276,6 +279,7 @@ model AgentProfileKnowledgeDocument {
 // - timeout_seconds within EXECUTION_LIMITS;
 // - commit_state, commit_failure_code: values, and the other commit_* columns
 //   against the state;
+// - a suggestion, or a pending one, needs changes_tree, and never both;
 // - input_snapshot is a JSON object and changed_files a JSON array.
 model AgentExecution {
   id                   String           @id @default(uuid()) @db.Uuid
@@ -311,6 +315,8 @@ model AgentExecution {
   commitFailureMessage String?          @map("commit_failure_message") @db.VarChar(500)
   commitRequestedAt    DateTime?        @map("commit_requested_at") @db.Timestamptz(3)
   commitFinishedAt     DateTime?        @map("commit_finished_at") @db.Timestamptz(3)
+  commitSuggestion     String?          @map("commit_suggestion")
+  suggestionPending    Boolean          @default(false) @map("suggestion_pending")
   startedAt            DateTime?        @map("started_at") @db.Timestamptz(3)
   finishedAt           DateTime?        @map("finished_at") @db.Timestamptz(3)
   createdAt            DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
