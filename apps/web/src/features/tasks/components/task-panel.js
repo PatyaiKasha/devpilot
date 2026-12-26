@@ -8,15 +8,21 @@ import { newRunHref } from '../../runs/run-display.js';
 import { changedFields, emptyTaskFormValues, taskToFormValues } from '../task-form-values.js';
 import { createTask, updateTask } from '../tasks-api.js';
 
+import { JiraImportNotice, JiraLink } from './jira-import-notice.js';
 import { TaskForm } from './task-form.js';
 import styles from './task-panel.module.css';
 import { TaskStatus } from './task-status.js';
 
+function initialValuesOf({ mode, task, projectId, jiraImport }) {
+  if (mode === 'edit') return taskToFormValues(task);
+  return jiraImport ? taskToFormValues({ ...jiraImport.task, projectId }) : emptyTaskFormValues({ projectId });
+}
+
 /**
  * The side panel that creates a task or edits one (contract §8.2).
  *
- * - `panel`: `null` (closed), `{ mode: 'create', projectId }` (the project
- *   preselected, or null) or `{ mode: 'edit', task }`.
+ * - `panel`: `null` (closed), `{ mode: 'create', projectId, jiraImport }`
+ *   (the project preselected, or null; the values of a Jira issue, if any) or `{ mode: 'edit', task }`.
  * - `onSaved(task)` gets the task the API returned; the panel then closes.
  *   Failures stay in the panel (a toast behind a modal is inert).
  */
@@ -24,6 +30,7 @@ export function TaskPanel({ panel, projects, onClose, onSaved }) {
   const toast = useToast();
   const confirmLeave = useConfirmLeave();
   const editing = panel?.mode === 'edit';
+  const jiraImport = panel?.jiraImport ?? null;
 
   async function submit(input) {
     const changes = editing ? changedFields(panel.task, input) : null;
@@ -32,7 +39,7 @@ export function TaskPanel({ panel, projects, onClose, onSaved }) {
       onClose();
       return;
     }
-    const saved = editing ? await updateTask(panel.task.id, changes) : await createTask(input);
+    const saved = editing ? await updateTask(panel.task.id, changes) : await createTask({ ...input, jiraUrl: jiraImport?.task.jiraUrl ?? null });
     toast.show({ title: editing ? 'Task saved' : 'Task created', description: saved.title, tone: 'success' });
     onSaved(saved);
   }
@@ -57,6 +64,14 @@ export function TaskPanel({ panel, projects, onClose, onSaved }) {
               <dd>
                 <time dateTime={panel.task.updatedAt}>{formatDateTime(panel.task.updatedAt)}</time>
               </dd>
+              {panel.task.jiraUrl ? (
+                <>
+                  <dt>Jira</dt>
+                  <dd className={styles.links}>
+                    <JiraLink url={panel.task.jiraUrl} />
+                  </dd>
+                </>
+              ) : null}
               <dt>Agent runs</dt>
               <dd className={styles.links}>
                 <Link href={newRunHref({ projectId: panel.task.projectId, taskId: panel.task.id })}>New run</Link>
@@ -64,9 +79,10 @@ export function TaskPanel({ panel, projects, onClose, onSaved }) {
               </dd>
             </dl>
           ) : null}
+          {jiraImport ? <JiraImportNotice jiraImport={jiraImport} /> : null}
           <TaskForm
             key={editing ? panel.task.id : 'create'}
-            initialValues={editing ? taskToFormValues(panel.task) : emptyTaskFormValues({ projectId: panel.projectId })}
+            initialValues={initialValuesOf(panel)}
             projects={projects}
             submitLabel={editing ? 'Save changes' : 'Create task'}
             requireChanges={editing}

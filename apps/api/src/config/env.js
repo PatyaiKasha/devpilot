@@ -152,6 +152,15 @@ const envSchema = z
       .trim()
       .regex(/^[\w-]+$/, 'must be a GitHub token')
       .optional(),
+    // Jira (ADR-007). Each may be missing: the import then names it, and the rest of the API works.
+    DEVPILOT_JIRA_SITE: z
+      .string()
+      .trim()
+      .regex(/^https:\/\/[a-z0-9][a-z0-9-]*\.atlassian\.net$/, 'must be the address of a Jira Cloud site such as https://example.atlassian.net')
+      .optional(),
+    DEVPILOT_JIRA_CLOUD_ID: z.string().trim().regex(UUID_PATTERN, 'must be the cloud ID of the site (a UUID)').optional(),
+    DEVPILOT_JIRA_EMAIL: z.string().trim().regex(/^[^\s:@]+@[^\s:@]+$/, 'must be the email of an Atlassian account').optional(),
+    DEVPILOT_JIRA_TOKEN: z.string().trim().regex(/^[\x21-\x7E]+$/, 'must be an Atlassian API token').optional(),
   })
   .refine(
     (env) => env.NODE_ENV !== 'production' || env.WEB_ORIGIN.every((origin) => origin.startsWith('https:') || isLoopbackOrigin(origin)),
@@ -169,6 +178,12 @@ const envSchema = z
     projectRoots: Object.freeze(env.PROJECT_ROOTS),
     databaseUrl: env.DATABASE_URL,
     gitHubToken: env.DEVPILOT_GITHUB_TOKEN ?? null,
+    jira: Object.freeze({
+      site: env.DEVPILOT_JIRA_SITE ?? null,
+      cloudId: env.DEVPILOT_JIRA_CLOUD_ID ?? null,
+      email: env.DEVPILOT_JIRA_EMAIL ?? null,
+      token: env.DEVPILOT_JIRA_TOKEN ?? null,
+    }),
     auth: Object.freeze({
       // Production defaults to the Supabase adapter (ADR-002); `local` is only ever chosen explicitly (ADR-003).
       adapter: env.AUTH_ADAPTER ?? (env.NODE_ENV === 'production' ? 'supabase' : 'dev'),
@@ -194,6 +209,10 @@ const ENV_KEYS = [
   'AUTH_ISSUER_URL',
   'AUTH_AUDIENCE',
   'DEVPILOT_GITHUB_TOKEN',
+  'DEVPILOT_JIRA_SITE',
+  'DEVPILOT_JIRA_CLOUD_ID',
+  'DEVPILOT_JIRA_EMAIL',
+  'DEVPILOT_JIRA_TOKEN',
 ];
 
 export class ConfigError extends Error {

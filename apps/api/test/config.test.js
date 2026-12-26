@@ -19,6 +19,7 @@ describe('loadConfig', () => {
       projectRoots: [],
       databaseUrl: DATABASE_URL,
       gitHubToken: null,
+      jira: { site: null, cloudId: null, email: null, token: null },
       auth: { adapter: 'dev', devActorId: null, issuer: null, audience: null },
     });
     expect(Object.isFrozen(config)).toBe(true);
@@ -69,6 +70,33 @@ describe('loadConfig', () => {
     ]);
     for (const PROJECT_ROOTS of ['work', '~/work', '/', '//', '/srv/..', '/srv/work,.']) {
       expect(() => loadConfig({ PROJECT_ROOTS, DATABASE_URL }), PROJECT_ROOTS).toThrow(/PROJECT_ROOTS\S*: must list absolute paths/);
+    }
+  });
+
+  it('reads the Jira settings one by one, and never repeats a wrong value', () => {
+    const settings = {
+      DEVPILOT_JIRA_SITE: 'https://example.atlassian.net',
+      DEVPILOT_JIRA_CLOUD_ID: '11111111-2222-4333-8444-555555555555',
+      DEVPILOT_JIRA_EMAIL: 'owner@example.org',
+      DEVPILOT_JIRA_TOKEN: ' ATATTinvented-_=0A ',
+    };
+    expect(loadConfig({ ...settings, DATABASE_URL }).jira).toEqual({
+      site: settings.DEVPILOT_JIRA_SITE,
+      cloudId: settings.DEVPILOT_JIRA_CLOUD_ID,
+      email: settings.DEVPILOT_JIRA_EMAIL,
+      token: 'ATATTinvented-_=0A',
+    });
+    expect(loadConfig({ DEVPILOT_JIRA_TOKEN: 'x', DATABASE_URL }).jira).toEqual({ site: null, cloudId: null, email: null, token: 'x' });
+    for (const [name, value] of [
+      ['DEVPILOT_JIRA_SITE', 'https://example.atlassian.net/wrong'],
+      ['DEVPILOT_JIRA_SITE', 'https://wrong.example.org'],
+      ['DEVPILOT_JIRA_CLOUD_ID', '../wrong'],
+      ['DEVPILOT_JIRA_EMAIL', 'wrong:x@example.org'],
+      ['DEVPILOT_JIRA_TOKEN', 'wrong value'],
+    ]) {
+      const load = () => loadConfig({ ...settings, [name]: value, DATABASE_URL });
+      expect(load).toThrow(`${name}: must be`);
+      expect(load).not.toThrow('wrong');
     }
   });
 

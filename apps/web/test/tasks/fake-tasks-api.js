@@ -4,6 +4,7 @@
 // client and the shared response schemas.
 import {
   createTaskInputSchema,
+  jiraImportQuerySchema,
   listTasksQuerySchema,
   TASK_PRIORITIES,
   updateTaskInputSchema,
@@ -40,11 +41,29 @@ export function makeTask(overrides = {}) {
     priority: 'medium',
     dueDate: null,
     labels: [],
+    jiraUrl: null,
     position: 1000,
     createdAt,
     updatedAt: createdAt,
     archivedAt: null,
     ...overrides,
+  };
+}
+
+/** The answer of `GET /tasks/jira-import`; `overrides` are values of its task. */
+export function makeJiraImport(overrides = {}) {
+  return {
+    task: {
+      title: 'From Jira',
+      description: 'Text',
+      priority: 'medium',
+      dueDate: null,
+      labels: [],
+      jiraUrl: 'https://example.atlassian.net/browse/ABC-123',
+      ...overrides,
+    },
+    notes: [],
+    existingTask: null,
   };
 }
 
@@ -54,14 +73,14 @@ function compare(sortBy, a, b) {
 }
 
 /**
- * `createFakeTasksApi({ projects, tasks })` returns
+ * `createFakeTasksApi({ projects, tasks, jiraImport })` returns
  * `{ fetch, tasks, projects, requests, failNext, hold, release }`.
  * - `requests`: every request, tasks and projects, `[{ method, path, query, body }]` in order.
  * - `failNext(method, pathPattern, { status, code, details })`: the next
  *   matching request answers with that error envelope instead.
  * - `hold()`: task requests wait until `release()` (to see loading states).
  */
-export function createFakeTasksApi({ projects: initialProjects = [], tasks: initialTasks = [] } = {}) {
+export function createFakeTasksApi({ projects: initialProjects = [], tasks: initialTasks = [], jiraImport } = {}) {
   const projectsApi = createFakeProjectsApi(initialProjects);
   const tasks = initialTasks.map((task) => ({ ...task }));
   const requests = [];
@@ -120,6 +139,11 @@ export function createFakeTasksApi({ projects: initialProjects = [], tasks: init
       const task = makeTask(parsed.data);
       tasks.push(task);
       return json(201, { data: task });
+    }
+
+    if (path === '/tasks/jira-import' && method === 'GET') {
+      const parsed = jiraImportQuerySchema.safeParse(query);
+      return parsed.success ? json(200, { data: jiraImport }) : validationError(parsed.error);
     }
 
     const match = path.match(/^\/tasks\/([^/]+)(\/status|\/archive)?$/);

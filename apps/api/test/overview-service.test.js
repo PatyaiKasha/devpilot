@@ -34,6 +34,7 @@ const taskRecord = {
   priority: 'high',
   dueDate: new Date('2026-12-20T00:00:00.000Z'),
   labels: [],
+  jiraUrl: null,
   position: 1000,
   createdAt: new Date('2026-12-01T10:00:00.000Z'),
   updatedAt: new Date('2026-12-02T10:00:00.000Z'),

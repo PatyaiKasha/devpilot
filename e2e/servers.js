@@ -34,4 +34,8 @@ export const SERVER_SECRET_CANARIES = {
   DEV_AUTH_ACTOR_ID: 'canary-dev-auth-actor-id',
   SEED_OWNER_ID: 'canary-seed-owner-id',
   DEVPILOT_GITHUB_TOKEN: 'canary-github-token',
+  DEVPILOT_JIRA_SITE: 'https://canary-jira-site.atlassian.net',
+  DEVPILOT_JIRA_CLOUD_ID: 'canary-jira-cloud-id',
+  DEVPILOT_JIRA_EMAIL: 'canary-jira-email@example.org',
+  DEVPILOT_JIRA_TOKEN: 'canary-jira-token',
 };

@@ -14,6 +14,7 @@ import { clearFilters, DEFAULT_LIST_PARAMS, hasFilters, parseListParams, toRoute
 import { changeTaskStatus, getTask, listTasks, updateTask } from '../tasks-api.js';
 import { useProjectChoices } from '../../projects/use-project-choices.js';
 
+import { JiraImportDialog } from './jira-import-dialog.js';
 import { TaskArchiveDialog } from './task-archive-dialog.js';
 import { TaskListToolbar } from './task-list-toolbar.js';
 import { TaskPanel } from './task-panel.js';
@@ -27,8 +28,9 @@ import styles from './task-workspace.module.css';
  * - `pathname`: the page pattern the list state is kept in (its URL query).
  * - `projectId`: set on a project's tab: the list shows that project only and
  *   a new task starts in it; leave it out for every task.
- * - `canCreate`: false hides "New task" (an archived project, contract §7.2).
- * - `header(newTaskButton)` renders the page header with the button.
+ * - `canCreate`: false hides "New task" and "Import from Jira" (an archived
+ *   project, contract §7.2).
+ * - `header(actions)` renders the page header with these buttons.
  */
 export function TaskWorkspace({ pathname, projectId, canCreate = true, header }) {
   const router = useRouter();
@@ -40,6 +42,7 @@ export function TaskWorkspace({ pathname, projectId, canCreate = true, header })
   const list = useApiResource(key, (signal) => listTasks(params, { signal }));
   const projects = useProjectChoices();
   const [panel, setPanel] = useState(null);
+  const [importing, setImporting] = useState(false);
   const [archiving, setArchiving] = useState(null);
   const [pendingIds, setPendingIds] = useState(() => new Set());
   // A search result links here as `/tasks?taskId=…` (G-21): open that task.
@@ -98,15 +101,18 @@ export function TaskWorkspace({ pathname, projectId, canCreate = true, header })
   }
 
   const filtered = hasFilters(params, scope);
-  const newTaskButton = canCreate ? (
-    <Button variant="primary" onClick={() => setPanel({ mode: 'create', projectId: projectId ?? null })}>
-      New task
-    </Button>
+  const actions = canCreate ? (
+    <>
+      <Button onClick={() => setImporting(true)}>Import from Jira</Button>
+      <Button variant="primary" onClick={() => setPanel({ mode: 'create', projectId: projectId ?? null })}>
+        New task
+      </Button>
+    </>
   ) : null;
 
   return (
     <>
-      {header(newTaskButton)}
+      {header(actions)}
       <TaskListToolbar
         params={params}
         projects={projectId === undefined ? projects.projects : null}
@@ -136,6 +142,14 @@ export function TaskWorkspace({ pathname, projectId, canCreate = true, header })
           />
         )}
       </TaskListContent>
+      <JiraImportDialog
+        open={importing}
+        onClose={() => setImporting(false)}
+        onImported={(jiraImport) => {
+          setImporting(false);
+          setPanel({ mode: 'create', projectId: projectId ?? null, jiraImport });
+        }}
+      />
       <TaskPanel
         panel={panel}
         projects={projects.projects}

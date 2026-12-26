@@ -5,7 +5,7 @@
  * characters of its ISO form are the calendar date, whatever the local zone.
  *
  * @param {{ id: string, projectId: string | null, title: string, description: string | null,
- *   status: string, priority: string, dueDate: Date | null, labels: string[], position: number,
+ *   status: string, priority: string, dueDate: Date | null, labels: string[], jiraUrl: string | null, position: number,
  *   createdAt: Date, updatedAt: Date, archivedAt: Date | null }} record
  */
 export function toTaskDto(record) {
@@ -18,6 +18,7 @@ export function toTaskDto(record) {
     priority: record.priority,
     dueDate: record.dueDate ? record.dueDate.toISOString().slice(0, 10) : null,
     labels: [...record.labels],
+    jiraUrl: record.jiraUrl,
     position: record.position,
     createdAt: record.createdAt.toISOString(),
     updatedAt: record.updatedAt.toISOString(),

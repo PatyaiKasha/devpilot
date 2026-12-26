@@ -126,6 +126,24 @@ DEVPILOT_GITHUB_TOKEN=
 
 Only the API gets the token, and it sends it to `api.github.com` only. It is not in the backups. When it expires, the panel says that GitHub refused the access: create a new one.
 
+**Jira.** **Import from Jira** on the tasks pages fills in a new task from an issue of Jira Cloud. It needs four settings:
+
+1. **Site:** the address of your Jira, `https://<name>.atlassian.net`.
+2. **Cloud ID:** open `https://<name>.atlassian.net/_edge/tenant_info` in the browser and copy `cloudId`.
+3. **Token:** on [the page of your API tokens](https://id.atlassian.com/manage-profile/security/api-tokens) choose **Create API token with scopes**, the app **Jira** and the scope `read:jira-work` only. A token without scopes does not work here.
+4. **Email:** the one of the Atlassian account that created the token. DevPilot sees the issues that this account sees.
+
+Put them into `.env.production` and restart DevPilot:
+
+```dotenv
+DEVPILOT_JIRA_SITE=
+DEVPILOT_JIRA_CLOUD_ID=
+DEVPILOT_JIRA_EMAIL=
+DEVPILOT_JIRA_TOKEN=
+```
+
+Only the API gets them, and it sends the token to `api.atlassian.com` only. They are not in the backups. A token lives for at most 365 days; when it has expired, the import says that Jira refused the access: create a new one.
+
 ## Security
 
 - PostgreSQL, the API and the web app listen on `127.0.0.1` only. The API refuses to start without sign-in on any other address or behind a proxy.

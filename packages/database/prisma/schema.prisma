@@ -72,6 +72,8 @@ model Task {
   priority    String           @default("medium") @db.VarChar(16)
   dueDate     DateTime?        @map("due_date") @db.Date
   labels      String[]         @default([])
+  // The Jira issue an imported task came from (ADR-007). CHECK in the migration SQL: a page of atlassian.net.
+  jiraUrl     String?          @map("jira_url")
   position    Float
   createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)

@@ -81,6 +81,14 @@ describe('settings', () => {
     });
   });
 
+  it('gives the Jira settings to the API only', () => {
+    const jira = Object.fromEntries(['SITE', 'CLOUD_ID', 'EMAIL', 'TOKEN'].map((name) => [`DEVPILOT_JIRA_${name}`, `invented-${name}`]));
+    const settings = settingsWith(jira);
+    expect(installationEnv(settings, { shell: {}, forApi: true })).toMatchObject(jira);
+    const others = installationEnv(settings, { shell: {} });
+    for (const name of Object.keys(jira)) expect(others[name]).toBe('');
+  });
+
   it('gives the GitHub token to the API only', () => {
     const settings = settingsWith({ DEVPILOT_GITHUB_TOKEN: 'invented-token' });
     const shell = { DEVPILOT_GITHUB_TOKEN: 'from-the-shell' };
