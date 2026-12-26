@@ -14,7 +14,7 @@ const LONG_FIELDS = new Set(['prompt', 'timeoutSeconds', 'result', 'changedFiles
 
 /** The `commit` of a run in this state. */
 export function makeCommit(state = 'unavailable', overrides = {}) {
-  return { state, message: null, hash: null, failure: null, requestedAt: null, finishedAt: null, ...overrides };
+  return { state, message: null, hash: null, failure: null, requestedAt: null, finishedAt: null, suggestion: { state: 'none', message: null }, ...overrides };
 }
 
 function json(status, body) {
@@ -147,7 +147,7 @@ export function createFakeRunsApi({ runs: initial = [], events = {}, diffs = {},
       const { message } = commitExecutionInputSchema.parse(body);
       if (['requested', 'committed'].includes(run.commit.state)) return json(409, errorBody('EXECUTION_ALREADY_COMMITTED'));
       if (run.commit.state === 'unavailable') return json(409, errorBody('EXECUTION_NOT_COMMITTABLE'));
-      advance(run, { commit: makeCommit('requested', { message, requestedAt: nextTimestamp() }) });
+      advance(run, { commit: makeCommit('requested', { message, requestedAt: nextTimestamp(), suggestion: run.commit.suggestion }) });
       return json(200, { data: run });
     }
     return json(200, { data: run });

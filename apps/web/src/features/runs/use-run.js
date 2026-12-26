@@ -34,7 +34,7 @@ const retryDelay = (failures) => Math.min(POLL_MS * 2 ** failures, MAX_RETRY_MS)
 
 /**
  * One run and its events, polled until the run is final (contract §8.10), and
- * again while the worker has a commit to make.
+ * again while the worker has a commit to make or a message to suggest for one.
  * Use it in a component with `key={runId}`: the state belongs to one run.
  *
  * One request at a time: the next poll starts after the previous answer, so
@@ -100,9 +100,10 @@ export function useRun(runId) {
     return () => controller.abort();
   }, [runId, attempt]);
 
-  const isCommitting = state.run?.commit.state === 'requested';
+  const commit = state.run?.commit;
+  const isWaiting = commit?.state === 'requested' || commit?.suggestion.state === 'writing';
   useEffect(() => {
-    if (!isCommitting) return undefined;
+    if (!isWaiting) return undefined;
     const controller = new AbortController();
     const { signal } = controller;
 
@@ -125,7 +126,7 @@ export function useRun(runId) {
 
     followCommit().catch(() => {});
     return () => controller.abort();
-  }, [runId, isCommitting]);
+  }, [runId, isWaiting]);
 
   const reload = useCallback(() => {
     setState(INITIAL);

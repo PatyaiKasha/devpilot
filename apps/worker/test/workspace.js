@@ -26,6 +26,8 @@ export function createWorkspace() {
   git(project, 'add', '.');
   git(project, 'commit', '-qm', 'base');
   const record = path.join(base, 'record.jsonl');
+  const suggestionRecord = path.join(base, 'suggestions.jsonl');
+  const readRecord = (file) => (existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : []);
   let fakes = 0;
   return {
     base,
@@ -34,14 +36,16 @@ export function createWorkspace() {
     /** Writes an executable that behaves like `options.scenario` of fake-claude.js. */
     fakeClaude(options) {
       const file = path.join(base, `claude-${(fakes += 1)}`);
-      const data = { module: new URL('fake-claude.js', import.meta.url).href, options: { record, ...options } };
+      const data = { module: new URL('fake-claude.js', import.meta.url).href, options: { record, suggestionRecord, ...options } };
       writeFileSync(`${file}.json`, JSON.stringify(data));
       writeFileSync(file, `#!${process.execPath}\n${FAKE_LAUNCHER}\n`);
       chmodSync(file, 0o755);
       return file;
     },
-    /** What the fake CLI wrote down about its starts. */
-    records: () => (existsSync(record) ? readFileSync(record, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : []),
+    /** What the fake CLI wrote down about its starts as an agent. */
+    records: () => readRecord(record),
+    /** The same for its calls for a commit message. */
+    suggestionCalls: () => readRecord(suggestionRecord),
     remove: () => rmSync(base, { recursive: true, force: true }),
   };
 }

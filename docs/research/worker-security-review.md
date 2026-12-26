@@ -35,6 +35,18 @@ Since D-018 the worker can write to the repository of a project: one commit, whe
 - **A crash leaves no commit or exactly one.** The hash is stored before the branch moves, and the next worker looks for it.
 - **Not covered:** checks in a `pre-commit` hook do not run, and the commit is not signed. An agent can edit a project file that the Git settings include (`include.path`), and so change the author name; the edit is part of the diff.
 
+## Suggested commit message (issue #210)
+
+Since D-022 the worker calls Claude Code a second time after a run, to suggest a commit message. Reviewed on 26 December 2026 with Claude Code 2.1.355.
+
+- **The call cannot read or change files.** It has no tools, and it is stopped if its first message shows any. The CLI replaces `@file` in a prompt with the content of the file even then, and a diff can hold such a text. This was found with the real CLI. The call starts in an empty temporary folder and with a rule against reading; each of the two is enough alone ([probe](claude-code-file-rules.md#the-call-without-tools-issue-210)).
+- **What is sent:** the diff of exactly the files a commit would contain, so nothing that Git ignores. The content of files that are closed to the agent is left out too, because the owner may have made one during the run. Also the names of the changed files, the request, the title of the task and the last ten commit subjects.
+- **Instructions inside the diff** can change the wording of the suggestion and nothing else. The owner reads it in a text field. Control and invisible characters and trailers such as `Co-authored-by` are removed.
+- **The run is stored first.** An error, a timeout, a crash or a shutdown during the call leaves the run and its changes as they are. The CLI ends with the worker, as in a run.
+- **The same rules as for a run:** an allowlisted environment without vendor keys, no saved session, no CLI output in the logs.
+- **No program of the project starts.** Reading the last commit subjects could start the program that checks signatures (`log.showSignature`); this is off, and tested.
+- **Not covered:** a misleading suggestion. A changed file can ask for a harmless-sounding message, so the diff is what to review.
+
 ## Formatted result (issue #191)
 
 Since 24 December 2026 the page of a run formats the final answer of the agent. The answer is untrusted: it can repeat what the agent has read, and a file of the project can tell the agent what to write.

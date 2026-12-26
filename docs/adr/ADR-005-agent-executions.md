@@ -4,7 +4,7 @@
 **Date:** 23 December 2026  
 **Decided by:** project owner (issue #162, E-00…E-08)  
 **Recorded as:** D-016  
-**Amended:** 23 December 2026, files with keys and passwords (issue #170); 23 December 2026, commit on request (issue #187, D-018)  
+**Amended:** 23 December 2026, files with keys and passwords (issue #170); 23 December 2026, commit on request (issue #187, D-018); 24 December 2026, suggested commit message (issue #210, D-022)  
 **Builds on:** ADR-003 (local, one user), ADR-004 (the vendor's CLI on the owner's subscription)  
 **Affects:** `04-API_CONTRACTS.md` §21; `03-BACKEND_ARCHITECTURE.md` §3, §11, §12, §14 and Phase 7
 
@@ -48,6 +48,20 @@ Accepted by the owner on 23 December 2026 (issue #187). It changes decision 3:
 5. When the diff was cut or the list of files is full, there is no button, because the owner has not seen everything. The page points to `git diff`.
 
 The worker makes the commit, between runs. What is committed is what was shown: if a file, the index or `HEAD` changed after the run, nothing is committed. No hook, editor, signing program or filter of the project starts, so checks that the owner keeps in a `pre-commit` hook do not run either.
+
+## Addition: suggested commit message
+
+Accepted by the owner on 24 December 2026 (issue #210). The message of the commit dialog starts with a description of what the run changed. The owner still reads, edits and confirms it.
+
+1. **Source.** A second, short call of Claude Code after the run. It gets the diff and has no tools.
+2. **When.** By itself, once, after a run whose changes can be committed. The use of the plan limit for runs that are never committed is accepted.
+3. **What is sent.** The diff without the files that Git ignores, the request, and the title of the task.
+4. **Format.** In English: a subject of at most 72 characters and, when useful, a short body, in the style of the last commit subjects of the project. Those subjects are sent too.
+5. **Model.** A small, fast one, set in the worker and not in the agent profile.
+
+The run is stored as finished before the call. A failure, a timeout (one minute), a plan limit or a stopped worker leaves no suggestion, changes nothing else, and is not repeated. The call ends as soon as the owner asks for the commit. The content of files that decision 7 closes to the agent is left out as well; only their names are sent. A long diff is shortened, the list of files is not.
+
+The diff is untrusted, and the CLI replaces `@file` in a prompt with the content of that file even without tools. The call therefore starts in an empty temporary folder, with a rule against reading (`docs/research/claude-code-file-rules.md`).
 
 ## Conditions before the worker is used on real projects
 

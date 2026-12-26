@@ -8,8 +8,6 @@ import { EXECUTION_LIMITS, projectRelativePathSchema } from '@devpilot/contracts
 import { ExecutionFailure } from '../execution/failure.js';
 import { storableText } from '../system/text.js';
 
-import { AGENT_TOOLS, PERMISSION_MODE } from './claude-arguments.js';
-
 const TOOLS = Object.freeze({ Read: 'read', Grep: 'search', Glob: 'search', Edit: 'edit', Write: 'write' });
 const SIGN_IN_ERRORS = new Set(['authentication_failed', 'oauth_org_not_allowed']);
 
@@ -18,10 +16,10 @@ const objects = (value) => (Array.isArray(value) ? value.filter(isObject) : []);
 
 /**
  * Why the first message does not allow the run to go on, or null. It must be
- * `system:init` with exactly the tools we asked for: this also catches a CLI
- * update that changes the meaning of a flag.
+ * `system:init` with exactly the tools of `mode` (claude-arguments.js): this
+ * also catches a CLI update that changes the meaning of a flag.
  */
-export function checkFirstMessage(message) {
+export function checkFirstMessage(message, mode) {
   if (!isObject(message) || message.type !== 'system' || message.subtype !== 'init') {
     return new ExecutionFailure('agent_failed', 'Claude Code started with unexpected output, so the run was stopped.');
   }
@@ -29,8 +27,8 @@ export function checkFirstMessage(message) {
     return new ExecutionFailure('vendor_key_in_use', 'Claude Code would use an API key, so the run was stopped.');
   }
   const { tools, mcp_servers: servers, permissionMode } = message;
-  const sameTools = Array.isArray(tools) && tools.length === AGENT_TOOLS.length && AGENT_TOOLS.every((tool) => tools.includes(tool));
-  if (!sameTools || !Array.isArray(servers) || servers.length > 0 || permissionMode !== PERMISSION_MODE) {
+  const sameTools = Array.isArray(tools) && tools.length === mode.tools.length && mode.tools.every((tool) => tools.includes(tool));
+  if (!sameTools || !Array.isArray(servers) || servers.length > 0 || permissionMode !== mode.permissionMode) {
     return new ExecutionFailure('agent_failed', 'Claude Code offered other tools than allowed, so the run was stopped.');
   }
   return null;

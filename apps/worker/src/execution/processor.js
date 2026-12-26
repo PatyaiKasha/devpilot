@@ -1,6 +1,7 @@
 // One execution from `starting` to its final status (contract §7.8, §8.10).
 import { setTimeout as sleep } from 'node:timers/promises';
 
+import { CLOSED } from '../agent/claude-arguments.js';
 import { runClaudeCode } from '../agent/claude-code.js';
 import { checkClaude } from '../agent/claude-checks.js';
 import { buildPrompt } from '../agent/prompt.js';
@@ -11,6 +12,7 @@ import { killRunProcesses } from '../system/processes.js';
 import { ExecutionFailure } from './failure.js';
 import { persist } from './persist.js';
 import { requireProjectFolder } from './project-folder.js';
+import { canSuggest, createSuggester } from './suggester.js';
 
 const SNAPSHOT_VERSION = 1;
 
@@ -26,10 +28,13 @@ const stopFailure = (reason) => new ExecutionFailure(reason === 'cancelled' ? 'a
 /**
  * @param {{ queue: ReturnType<typeof import('./queue.js').createExecutionQueue>,
  *   config: { projectRoots: readonly string[], claudeCommand: string }, logger: object,
- *   env?: object, watchMs?: number, graceMs?: number }} deps
+ *   env?: object, watchMs?: number, graceMs?: number, suggestionTimeoutMs?: number }} deps
  */
-export function createProcessor({ queue, config, logger, env: source = process.env, watchMs = 1000, graceMs }) {
+export function createProcessor({ queue, config, logger, env: source = process.env, watchMs = 1000, graceMs, suggestionTimeoutMs }) {
   const env = childEnv(source, config.projectRoots);
+  const suggester = createSuggester({
+    queue, claudeCommand: config.claudeCommand, logger, env, watchMs, graceMs, timeoutMs: suggestionTimeoutMs,
+  });
 
   /**
    * Aborts `controller` when the time is up or a cancel was requested. The
@@ -87,7 +92,11 @@ export function createProcessor({ queue, config, logger, env: source = process.e
   async function withChanges(outcome, { folder, baseCommit, executionId }) {
     try {
       if (folder === null) throw new Error('the project folder is gone');
-      const { omittedFiles, ...changes } = await createGit({ folder, env }).changesSince(baseCommit, await queue.findWrittenPaths(executionId));
+      const { omittedFiles, ...changes } = await createGit({ folder, env }).changesSince(
+        baseCommit,
+        await queue.findWrittenPaths(executionId),
+        { closed: CLOSED },
+      );
       if (omittedFiles > 0) logger.warn('changed files left out of the list', { executionId, omittedFiles });
       return { ...outcome, ...changes };
     } catch {
@@ -155,7 +164,10 @@ export function createProcessor({ queue, config, logger, env: source = process.e
 
       if (outcome.status === 'stopped') outcome.failure = stopFailure(signal.reason);
       if (prepared) outcome = await withChanges(outcome, { ...prepared, executionId });
-      await finish(executionId, outcome);
+      // Not after a shutdown: nothing would be left to write the suggestion.
+      const suggestionPending = !workerSignal.aborted && canSuggest(outcome);
+      await finish(executionId, { ...outcome, suggestionPending });
+      if (suggestionPending) await suggester.run(execution, { ...prepared, ...outcome }, workerSignal);
     },
 
     /**

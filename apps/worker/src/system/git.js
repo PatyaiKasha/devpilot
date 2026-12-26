@@ -185,6 +185,17 @@ export function createGit({ folder, env, signal }) {
    */
   const attributesOf = (baseCommit) => `--attr-source=${baseCommit}`;
 
+  /**
+   * Ignored files are not in `tree`, so their content cannot be in this diff,
+   * whatever their names are. Null when it cannot be read: a run must not fail for it.
+   */
+  async function committableDiff(diff, { baseCommit, tree, extraEnv, closed }) {
+    const args = diff.filter((arg) => arg !== '--cached');
+    const exclude = closed.map((pattern) => `:(top,exclude,icase,glob)**/${pattern}`);
+    const command = [...args, '--src-prefix=a/', '--dst-prefix=b/', baseCommit, tree, '--', ':(top)', ...exclude];
+    return git(command, { extraEnv, maxBytes: DIFF_MAX_BYTES }).then(({ text }) => text, () => null);
+  }
+
   /** Moves an index from the base commit to `target`; false when it holds something else, which stays as it is. */
   const moveIndex = (baseCommit, target, options) => succeeds(['read-tree', '-i', '-m', baseCommit, target], options);
 
@@ -193,6 +204,12 @@ export function createGit({ folder, env, signal }) {
     headCommit: () => line(['rev-parse', '--verify', 'HEAD^{commit}']),
 
     hasSubmodules: () => hasSubmodules(),
+
+    /** The first lines of the last messages up to `commit`, newest first. A configured signature check would start a program. */
+    async lastSubjects(commit, count) {
+      const text = await line(['log', `--max-count=${count}`, '--no-show-signature', '--no-color', '--format=%s', commit, '--']);
+      return text.split('\n').filter(Boolean);
+    },
 
     /** No changed, staged or new files; ignored files do not count. */
     async isClean() {
@@ -209,9 +226,10 @@ export function createGit({ folder, env, signal }) {
      * file of `writtenPaths`, even one that Git ignores: those are `ignored`.
      * `changesTree` is the Git tree with the changes, without ignored files. It
      * is null when there is nothing to commit, or when the list or the diff
-     * does not show everything.
+     * does not show everything. `committableDiff` is the diff of that tree,
+     * without the content of files that match a pattern of `closed`.
      */
-    changesSince: (baseCommit, writtenPaths = []) =>
+    changesSince: (baseCommit, writtenPaths = [], { closed = [] } = {}) =>
       withTemporaryIndex(async ({ extraEnv }) => {
         const attributes = attributesOf(baseCommit);
         const written = await locate(writtenPaths);
@@ -242,12 +260,14 @@ export function createGit({ folder, env, signal }) {
         const isShownInFull = !diffTruncated && omittedFiles === 0 && files.length < EXECUTION_LIMITS.CHANGED_FILES_MAX;
         const canCommit =
           isShownInFull && tree !== (await line(['rev-parse', `${baseCommit}^{tree}`])) && !(await hasSubmodules({ extraEnv }));
+        const changesTree = canCommit ? tree : null;
         return {
           changedFiles,
           omittedFiles,
           diff: storableText(patch.text, EXECUTION_LIMITS.DIFF_MAX),
           diffTruncated,
-          changesTree: canCommit ? tree : null,
+          changesTree,
+          committableDiff: canCommit ? await committableDiff(diff, { baseCommit, tree, extraEnv, closed }) : null,
         };
       }),
 

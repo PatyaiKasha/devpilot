@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "DevPilot API",
-    "version": "1.8.0",
+    "version": "1.9.0",
     "description": "Generated from the shared Zod schemas (@devpilot/contracts). The authoritative contract is docs/04-API_CONTRACTS.md. A local installation needs no token and answers 403 FORBIDDEN to a foreign Host or Origin (contract §11)."
   },
   "components": {
@@ -8710,6 +8710,36 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "suggestion": {
+                              "type": "object",
+                              "properties": {
+                                "state": {
+                                  "type": "string",
+                                  "enum": [
+                                    "none",
+                                    "writing",
+                                    "ready"
+                                  ]
+                                },
+                                "message": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 10000
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "state",
+                                "message"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -8718,7 +8748,8 @@
                             "hash",
                             "failure",
                             "requestedAt",
-                            "finishedAt"
+                            "finishedAt",
+                            "suggestion"
                           ],
                           "additionalProperties": false
                         }
@@ -9151,6 +9182,36 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "suggestion": {
+                              "type": "object",
+                              "properties": {
+                                "state": {
+                                  "type": "string",
+                                  "enum": [
+                                    "none",
+                                    "writing",
+                                    "ready"
+                                  ]
+                                },
+                                "message": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 10000
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "state",
+                                "message"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -9159,7 +9220,8 @@
                             "hash",
                             "failure",
                             "requestedAt",
-                            "finishedAt"
+                            "finishedAt",
+                            "suggestion"
                           ],
                           "additionalProperties": false
                         }
@@ -9904,6 +9966,36 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "suggestion": {
+                              "type": "object",
+                              "properties": {
+                                "state": {
+                                  "type": "string",
+                                  "enum": [
+                                    "none",
+                                    "writing",
+                                    "ready"
+                                  ]
+                                },
+                                "message": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 10000
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "state",
+                                "message"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -9912,7 +10004,8 @@
                             "hash",
                             "failure",
                             "requestedAt",
-                            "finishedAt"
+                            "finishedAt",
+                            "suggestion"
                           ],
                           "additionalProperties": false
                         }
@@ -10321,6 +10414,36 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "suggestion": {
+                              "type": "object",
+                              "properties": {
+                                "state": {
+                                  "type": "string",
+                                  "enum": [
+                                    "none",
+                                    "writing",
+                                    "ready"
+                                  ]
+                                },
+                                "message": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 10000
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "state",
+                                "message"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -10329,7 +10452,8 @@
                             "hash",
                             "failure",
                             "requestedAt",
-                            "finishedAt"
+                            "finishedAt",
+                            "suggestion"
                           ],
                           "additionalProperties": false
                         }

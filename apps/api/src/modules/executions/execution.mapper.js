@@ -1,3 +1,7 @@
+import { EXECUTION_LIMITS } from '@devpilot/contracts';
+
+const SUGGESTION_LIMIT_MS = EXECUTION_LIMITS.COMMIT_SUGGESTION_MINUTES_MAX * 60_000;
+
 const toIso = (date) => (date ? date.toISOString() : null);
 
 /**
@@ -27,8 +31,14 @@ export function toExecutionSummaryDto(record) {
   };
 }
 
+/** After a crash of the worker nobody ends a pending suggestion, so it counts only for a while. */
+function toSuggestionDto({ commitSuggestion, suggestionPending, finishedAt }, now) {
+  if (commitSuggestion !== null) return { state: 'ready', message: commitSuggestion };
+  return { state: suggestionPending && now - finishedAt < SUGGESTION_LIMIT_MS ? 'writing' : 'none', message: null };
+}
+
 /** The commit of the changes. The hash of one that is only being made is not returned. */
-function toCommitDto(record) {
+function toCommitDto(record, now) {
   const state = record.commitState ?? (record.changesTree === null ? 'unavailable' : 'available');
   return {
     state,
@@ -40,18 +50,19 @@ function toCommitDto(record) {
         : { code: record.commitFailureCode, message: record.commitFailureMessage },
     requestedAt: toIso(record.commitRequestedAt),
     finishedAt: toIso(record.commitFinishedAt),
+    suggestion: toSuggestionDto(record, now),
   };
 }
 
 /** Persistence record → Execution DTO (contract §7.8). Older rows have no `ignored`. */
-export function toExecutionDto(record) {
+export function toExecutionDto(record, now) {
   return {
     ...toExecutionSummaryDto(record),
     prompt: record.prompt,
     timeoutSeconds: record.timeoutSeconds,
     result: record.result,
     changedFiles: record.changedFiles.map(({ path, change, ignored = false }) => ({ path, change, ignored })),
-    commit: toCommitDto(record),
+    commit: toCommitDto(record, now),
   };
 }
 

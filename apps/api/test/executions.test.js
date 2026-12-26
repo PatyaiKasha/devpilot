@@ -129,7 +129,7 @@ describe.skipIf(!TEST_DATABASE_URL)('Agent Executions API', () => {
         timeoutSeconds: 900,
         result: null,
         changedFiles: [],
-        commit: { state: 'unavailable', message: null, hash: null, failure: null, requestedAt: null, finishedAt: null },
+        commit: { state: 'unavailable', message: null, hash: null, failure: null, requestedAt: null, finishedAt: null, suggestion: { state: 'none', message: null } },
         failure: null,
         cancelRequestedAt: null,
         startedAt: null,
@@ -482,6 +482,7 @@ describe.skipIf(!TEST_DATABASE_URL)('Agent Executions API', () => {
       expect(data.status).toBe(state);
       expect(data.commit).toEqual({
         state: 'requested', message: 'Fix the typos\n\nMore', hash: null, failure: null, requestedAt: expect.any(String), finishedAt: null,
+        suggestion: { state: 'none', message: null },
       });
       expect(expectResponse(await call('GET', `/${id}`), 200, executionResponseSchema).data).toEqual(data);
     });
@@ -513,6 +514,17 @@ describe.skipIf(!TEST_DATABASE_URL)('Agent Executions API', () => {
       };
       expect(await read(COMMITTED)).toMatchObject({ state: 'committed', hash: COMMITTED.commitHash });
       expect(await read({ ...REQUESTED, commitHash: COMMITTED.commitHash })).toMatchObject({ state: 'requested', hash: null });
+    });
+
+    it('returns the suggested message, and stops believing one that nobody finished', async () => {
+      const read = async (data) => {
+        const { id } = await store({ ...STATES.completed, ...CHANGES, ...data });
+        return expectResponse(await call('GET', `/${id}`), 200, executionResponseSchema).data.commit.suggestion;
+      };
+      const ago = (seconds) => new Date(Date.now() - seconds * 1000);
+      expect(await read({ commitSuggestion: 'Fix two typos' })).toEqual({ state: 'ready', message: 'Fix two typos' });
+      expect(await read({ suggestionPending: true, finishedAt: ago(90) })).toEqual({ state: 'writing', message: null });
+      expect(await read({ suggestionPending: true, finishedAt: ago(121) })).toEqual({ state: 'none', message: null });
     });
 
     it('two requests at the same time: one succeeds, one is refused', async () => {

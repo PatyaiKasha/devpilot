@@ -118,6 +118,16 @@ function RequestedText() {
   );
 }
 
+/** Where the message in the field comes from, while that is not the owner. */
+function suggestionText(suggestion, edited) {
+  if (suggestion.state === 'writing') {
+    return 'Claude Code is writing a message from the changes. You do not have to wait for it.';
+  }
+  return suggestion.state === 'ready' && edited === null
+    ? 'Claude Code wrote this message from the changes. Check it before you commit.'
+    : null;
+}
+
 function CommitDialog({ open, run, filesThatRunLater, onClose, onRequested }) {
   const toast = useToast();
   // Without the task, for example when it cannot be loaded, the request gives the message.
@@ -126,7 +136,9 @@ function CommitDialog({ open, run, filesThatRunLater, onClose, onRequested }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(null);
   const [isEmpty, setIsEmpty] = useState(false);
-  const message = edited ?? defaultCommitMessage(run, task.data);
+  const { suggestion } = run.commit;
+  // A suggestion that arrives late takes the place of the default only: `edited` is what the owner typed.
+  const message = edited ?? suggestion.message ?? defaultCommitMessage(run, task.data);
 
   const committed = run.changedFiles.filter((file) => !file.ignored).length;
   const ignored = run.changedFiles.length - committed;
@@ -207,6 +219,9 @@ function CommitDialog({ open, run, filesThatRunLater, onClose, onRequested }) {
             setIsEmpty(false);
           }}
         />
+        <p role="status" className={styles.muted}>
+          {suggestionText(suggestion, edited)}
+        </p>
         {error ? <ErrorState title="The commit was not requested" error={error} headingLevel={3} /> : null}
       </div>
     </ConfirmationDialog>

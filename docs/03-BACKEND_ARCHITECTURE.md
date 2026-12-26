@@ -992,6 +992,8 @@ mapper.
   commit_failure_message VARCHAR(500)  Nullable
   commit_requested_at   TIMESTAMPTZ    Nullable
   commit_finished_at    TIMESTAMPTZ    Nullable
+  commit_suggestion     TEXT           Nullable, max 10,000 (validated); written by a model
+  suggestion_pending    BOOLEAN        Default false; true while the worker waits for it
   started_at            TIMESTAMPTZ    Nullable; null while `queued`
   finished_at           TIMESTAMPTZ    Nullable; set exactly when the status is final
   created_at            TIMESTAMPTZ    Required
@@ -1005,6 +1007,9 @@ knowledgeDocuments, task }`, written by the API at creation.
 The API also stores commit requests (`commit_*`), and the worker answers
 them between runs. It writes `commit_hash` before the branch moves: after a
 crash the next worker looks for that commit and does not make a second one.
+After a run whose changes can be committed, the worker asks for a commit
+message (D-022). `suggestion_pending` can stay true after a crash, so the
+API reports it for two minutes after `finished_at` only.
 
 The API tells whether a worker is running (`GET /executions/worker`,
 D-020). It looks in `pg_locks` for the lock of the worker and never takes
@@ -1724,6 +1729,7 @@ in the first version.
 -   [x] Pass the security review of ADR-005 before use on real projects
     (`docs/research/worker-security-review.md`).
 -   [x] Commit the changes of a run when the owner asks for it (D-018).
+-   [x] Suggest a commit message from the changes of a run (D-022).
 -   [ ] Add operational metrics and audit events.
 
 ### Phase 8 --- Workflow engine

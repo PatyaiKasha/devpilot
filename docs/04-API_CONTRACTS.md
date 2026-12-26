@@ -1,6 +1,6 @@
 # DevPilot — API Contracts
 
-**Version:** 1.8.0  
+**Version:** 1.9.0  
 **Status:** Proposed MVP contract baseline (authoritative)  
 **Date:** 24 December 2026  
 **Related documents:** `BACKEND_ARCHITECTURE.md`, `MVP_IMPLEMENTATION_PLAN.md`
@@ -243,6 +243,7 @@ AI model capabilities and agent capabilities are string tags in v1. They are met
 - **FileChange:** `added`, `modified`, `deleted`.
 - **ExecutionCommitState:** `unavailable`, `available`, `requested`, `committed`, `failed`.
 - **ExecutionCommitFailureCode:** see §7.8.
+- **CommitSuggestionState:** `none`, `writing`, `ready`.
 
 ## 7. Resource DTOs
 
@@ -442,7 +443,8 @@ An execution is one run of an agent profile on one project (ADR-005, D-016). The
     "hash": null,
     "failure": null,
     "requestedAt": null,
-    "finishedAt": null
+    "finishedAt": null,
+    "suggestion": { "state": "ready", "message": "Fix three typos in the README" }
   },
   "failure": null,
   "cancelRequestedAt": null,
@@ -508,6 +510,16 @@ DevPilot commits the changes of a run only when the owner asks for it on the pag
 | `changes_differ` | The files or the staged changes are not the ones the run left |
 | `author_unknown` | Git has no name or email for the project |
 | `commit_failed` | Any other reason, such as an unfinished merge |
+
+`suggestion` is a commit message that a model wrote from the changes, for the owner to read and edit (ADR-005, D-022). It is never committed by itself: a commit always uses the `message` of the request.
+
+| `suggestion.state` | Meaning |
+|---|---|
+| `none` | There is no suggestion: nothing to commit, the call failed or was given up, or an execution from before version 1.9.0 |
+| `writing` | The worker is waiting for it. At most 2 minutes after `finishedAt`, then the state is `none` |
+| `ready` | `message` holds it (1–10,000 chars); in the other states `message` is null |
+
+The suggestion comes after the execution is final and changes neither its status nor its changes. `commit.state` does not depend on it: a commit can be requested while the state is `writing`. The text is untrusted: show it as plain text.
 
 #### Execution events
 
@@ -788,7 +800,7 @@ Search result fields: `type`, `id`, `title`, nullable `excerpt`, frontend `url`,
 - **Cancel.** A queued execution is cancelled at once. For a started one, `cancelRequestedAt` is set and the status changes when the process has stopped. Repeating the request before that returns the same execution. A finished execution returns `409 EXECUTION_FINISHED`.
 - **Events.** The client sends the last `nextAfter` as `after`. It asks again at once while `hasMore` is true, and stops when the status is final and `hasMore` is false.
 - **Diff.** A unified diff against the commit the run started from, taken when the run ended, at most 500,000 characters. Empty while the execution is not finished.
-- **Commit.** Allowed for every finished execution whose `commit.state` is `available` or `failed`, whatever its status. The API stores the request; the worker answers it between runs, before the next one. The client polls the execution while the state is `requested`. Before the end: `409 EXECUTION_NOT_FINISHED`; `unavailable`: `409 EXECUTION_NOT_COMMITTABLE`; `requested` or `committed`: `409 EXECUTION_ALREADY_COMMITTED`.
+- **Commit.** Allowed for every finished execution whose `commit.state` is `available` or `failed`, whatever its status. The API stores the request; the worker answers it between runs, before the next one. The client polls the execution while the state is `requested` or `suggestion.state` is `writing`. Before the end: `409 EXECUTION_NOT_FINISHED`; `unavailable`: `409 EXECUTION_NOT_COMMITTABLE`; `requested` or `committed`: `409 EXECUTION_ALREADY_COMMITTED`.
 - **What a commit contains.** All changes of the execution that Git does not ignore, exactly as they were when it ended, or nothing: if a file, the index or `HEAD` changed since then, the commit fails and the folder stays as it is. The author is the one in the Git settings of the project. Hooks, editors and signing programs do not run. The commit goes to the branch that is checked out, and nothing is pushed.
 - Executions cannot be edited or deleted in this version.
 
@@ -1056,6 +1068,7 @@ G-01…G-15 were accepted by the project owner on 13 December 2026 (GitHub issue
 | 1.6.0 | 2026-12-24 | Additive: `GET /project-folders` (§7.9, §8.1) to choose a project's `localPath` by browsing, accepted by the owner in issue #192 (D-019). |
 | 1.7.0 | 2026-12-24 | Additive: `GET /executions/worker` (§7.8, §8.10) tells whether the worker is running, accepted by the owner in issue #196 (D-020). |
 | 1.8.0 | 2026-12-24 | Additive: `GET /projects/:projectId/github` (§7.10, §8.1) reads pull requests, issues and commits from GitHub, with five error codes (§10) and the statuses 502 and 503 (§3), accepted by the owner in issue #207 (ADR-006, D-021). |
+| 1.9.0 | 2026-12-26 | Additive: `commit.suggestion` (§6, §7.8), a commit message suggested from the changes of an execution, accepted by the owner in issue #210 (ADR-005 addition, D-022). |
 
 ## 21. Agent executions (moved)
 
