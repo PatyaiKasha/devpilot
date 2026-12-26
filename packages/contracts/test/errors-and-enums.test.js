@@ -25,6 +25,7 @@ describe('error codes match contract §10 exactly', () => {
       RESOURCE_NOT_FOUND: 404,
       PROJECT_NOT_FOUND: 404,
       PROVIDER_NOT_FOUND: 404,
+      GITHUB_REPOSITORY_NOT_FOUND: 404,
       ALREADY_ARCHIVED: 409,
       NOT_ARCHIVED: 409,
       CONFLICT: 409,
@@ -40,8 +41,12 @@ describe('error codes match contract §10 exactly', () => {
       INVALID_PROJECT_PATH: 422,
       PROJECT_PATH_REQUIRED: 422,
       AGENT_PROFILE_DISABLED: 422,
+      GITHUB_REPOSITORY_REQUIRED: 422,
       RATE_LIMITED: 429,
       INTERNAL_ERROR: 500,
+      GITHUB_ACCESS_REFUSED: 502,
+      GITHUB_UNAVAILABLE: 502,
+      GITHUB_RATE_LIMITED: 503,
     });
   });
 

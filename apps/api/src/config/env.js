@@ -146,6 +146,12 @@ const envSchema = z
     AUTH_ADAPTER: z.enum(AUTH_ADAPTERS).optional(),
     AUTH_ISSUER_URL: issuerSchema.optional(),
     AUTH_AUDIENCE: z.string().trim().min(1).optional(),
+    // Not `GITHUB_TOKEN`: that name is common in shells and CI, for tokens with wider rights (ADR-006).
+    DEVPILOT_GITHUB_TOKEN: z
+      .string()
+      .trim()
+      .regex(/^[\w-]+$/, 'must be a GitHub token')
+      .optional(),
   })
   .refine(
     (env) => env.NODE_ENV !== 'production' || env.WEB_ORIGIN.every((origin) => origin.startsWith('https:') || isLoopbackOrigin(origin)),
@@ -162,6 +168,7 @@ const envSchema = z
     rateLimit: Object.freeze({ max: env.RATE_LIMIT_MAX, searchMax: env.RATE_LIMIT_SEARCH_MAX }),
     projectRoots: Object.freeze(env.PROJECT_ROOTS),
     databaseUrl: env.DATABASE_URL,
+    gitHubToken: env.DEVPILOT_GITHUB_TOKEN ?? null,
     auth: Object.freeze({
       // Production defaults to the Supabase adapter (ADR-002); `local` is only ever chosen explicitly (ADR-003).
       adapter: env.AUTH_ADAPTER ?? (env.NODE_ENV === 'production' ? 'supabase' : 'dev'),
@@ -186,6 +193,7 @@ const ENV_KEYS = [
   'AUTH_ADAPTER',
   'AUTH_ISSUER_URL',
   'AUTH_AUDIENCE',
+  'DEVPILOT_GITHUB_TOKEN',
 ];
 
 export class ConfigError extends Error {

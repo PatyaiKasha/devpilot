@@ -81,6 +81,14 @@ describe('settings', () => {
     });
   });
 
+  it('gives the GitHub token to the API only', () => {
+    const settings = settingsWith({ DEVPILOT_GITHUB_TOKEN: 'invented-token' });
+    const shell = { DEVPILOT_GITHUB_TOKEN: 'from-the-shell' };
+    expect(installationEnv(settings, { shell, forApi: true }).DEVPILOT_GITHUB_TOKEN).toBe('invented-token');
+    expect(installationEnv(settings, { shell }).DEVPILOT_GITHUB_TOKEN).toBe('');
+    expect(installationEnv(settingsWith(), { shell, forApi: true }).DEVPILOT_GITHUB_TOKEN).toBe('');
+  });
+
   it('setEnvValue changes one line only', () => {
     expect(setEnvValue('# A=1\nA=\nB=2\n', 'A', 'x$&')).toBe('# A=1\nA=x$&\nB=2\n');
     expect(setEnvValue('B=2', 'A', '1')).toBe('B=2\nA=1\n');

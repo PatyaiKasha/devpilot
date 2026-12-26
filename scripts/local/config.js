@@ -96,18 +96,23 @@ export function loadSettings() {
   return parseSettings(parseEnv(readFileSync(ENV_FILE, 'utf8')));
 }
 
+/** Settings that only the API gets (ADR-006); the other processes see them empty. */
+const API_ONLY = ['DEVPILOT_GITHUB_TOKEN'];
+
 /**
  * The environment of every process of the installation: the shell's, with all
  * DevPilot variables (those of `.env.example`) taken from the settings. One
  * that the settings do not have becomes empty, which counts as unset and keeps
- * the loaders of the root `.env` from filling it in.
+ * the loaders of the root `.env` from filling it in. `forApi` keeps the
+ * settings that only the API gets.
  */
-export function installationEnv(settings, { shell = process.env, template } = {}) {
+export function installationEnv(settings, { shell = process.env, template, forApi = false } = {}) {
   const known = Object.keys(parseEnv(template ?? readFileSync(path.join(ROOT, '.env.example'), 'utf8')));
   return {
     ...shell,
     ...Object.fromEntries(known.map((key) => [key, ''])),
     ...settings.values,
+    ...(forApi ? {} : Object.fromEntries(API_ONLY.map((key) => [key, '']))),
     // Migrations use the same database; prisma.config.js prefers DIRECT_URL.
     DIRECT_URL: settings.values.DATABASE_URL,
     NODE_ENV: 'production',

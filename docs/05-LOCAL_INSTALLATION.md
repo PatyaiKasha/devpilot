@@ -114,6 +114,18 @@ Once in a while, check that it works: restore the latest dump from the external 
 PROJECT_ROOTS=/path/to/projects
 ```
 
+**GitHub.** A project with an address on `github.com` shows its open pull requests, issues and latest commits. Public repositories need no setting. For private ones, and when GitHub's limit of 60 requests per hour is too low, create a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new):
+
+1. **Repository access:** only the repositories you need.
+2. **Permissions → Repository permissions:** **Contents**, **Issues** and **Pull requests**, each **Read-only** (**Metadata** is added by itself). Nothing else.
+3. Put the token into `.env.production` and restart DevPilot:
+
+```dotenv
+DEVPILOT_GITHUB_TOKEN=
+```
+
+Only the API gets the token, and it sends it to `api.github.com` only. It is not in the backups. When it expires, the panel says that GitHub refused the access: create a new one.
+
 ## Security
 
 - PostgreSQL, the API and the web app listen on `127.0.0.1` only. The API refuses to start without sign-in on any other address or behind a proxy.

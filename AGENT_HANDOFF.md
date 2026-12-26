@@ -6,7 +6,7 @@ You are continuing the DevPilot project from a planning handoff package.
 
 - Begin with `README.md`, `PROJECT_CONTEXT.md` and `DECISIONS_AND_OPEN_QUESTIONS.md`.
 - `docs/04-API_CONTRACTS.md` is the authoritative API specification. The user explicitly confirmed this.
-- Preserve the MVP boundary. Do not implement workflows or provider inference as if they are available features. Agent executions are the one exception: after the MVP, limited to ADR-005 (files only, local installation).
+- Preserve the MVP boundary. Do not implement workflows or provider inference as if they are available features. Two exceptions after the MVP: agent executions, limited to ADR-005 (files only, local installation), and GitHub data on the project page, limited to ADR-006 (read-only, on request).
 - Implementation is authorized as of 13 December 2026 and follows `ROADMAP.md` slice by slice. Work is tracked in GitHub issues (one per slice layer, epics #60–#68) and in the GitHub Project “DevPilot MVP”. One branch and one PR per issue, with `Closes #N`.
 - The package contains source documents as snapshots. Reconcile known drift before coding.
 

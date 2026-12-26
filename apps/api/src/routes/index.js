@@ -6,6 +6,7 @@ import aiModelRoutes from '../modules/ai-models/ai-model.routes.js';
 import aiProviderRoutes from '../modules/ai-providers/ai-provider.routes.js';
 import aiToolRoutes from '../modules/ai-tools/ai-tool.routes.js';
 import executionRoutes from '../modules/executions/execution.routes.js';
+import gitHubRoutes from '../modules/github/github.routes.js';
 import knowledgeRoutes from '../modules/knowledge/knowledge.routes.js';
 import projectRoutes from '../modules/projects/project.routes.js';
 import overviewRoutes from '../modules/overview/overview.routes.js';
@@ -18,7 +19,7 @@ import { requireResponseSchema } from '../plugins/zod-plugin.js';
 export const API_PREFIX = '/api/v1';
 
 /** Route modules of the business API (projects, tasks, …), added as their slices land. */
-export const API_MODULES = Object.freeze([projectRoutes, taskRoutes, overviewRoutes, aiToolRoutes, aiProviderRoutes, aiModelRoutes, knowledgeRoutes, agentProfileRoutes, executionRoutes, searchRoutes]);
+export const API_MODULES = Object.freeze([projectRoutes, gitHubRoutes, taskRoutes, overviewRoutes, aiToolRoutes, aiProviderRoutes, aiModelRoutes, knowledgeRoutes, agentProfileRoutes, executionRoutes, searchRoutes]);
 
 /**
  * Registers the versioned business API under `/api/v1` (contract §3).
@@ -32,16 +33,17 @@ export const API_MODULES = Object.freeze([projectRoutes, taskRoutes, overviewRou
  *   authAdapter: import('../auth/auth-adapter.js').AuthAdapter,
  *   rateLimit: { max: number, searchMax: number },
  *   projectRoots?: readonly string[],
+ *   gitHubClient?: ReturnType<typeof import('../modules/github/github.client.js').createGitHubClient>,
  *   modules?: ReadonlyArray<import('fastify').FastifyPluginAsync>,
  * }} options
  */
-export default async function apiV1Routes(app, { authAdapter, rateLimit, projectRoots, modules = API_MODULES }) {
+export default async function apiV1Routes(app, { authAdapter, rateLimit, projectRoots, gitHubClient, modules = API_MODULES }) {
   app.addHook('onRoute', requireResponseSchema);
   await app.register(rateLimitPlugin, rateLimit);
   await app.register(authPlugin, { adapter: authAdapter });
 
   for (const routeModule of modules) {
-    await app.register(routeModule, { projectRoots });
+    await app.register(routeModule, { projectRoots, gitHubClient });
   }
 
   app.setNotFoundHandler(() => {

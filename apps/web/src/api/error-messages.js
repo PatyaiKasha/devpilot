@@ -27,6 +27,12 @@ export const ERROR_CODE_MESSAGES = Object.freeze({
   [ERROR_CODES.INVALID_PROJECT_PATH]: 'This folder cannot be used. Choose a Git project inside an allowed folder.',
   [ERROR_CODES.PROJECT_PATH_REQUIRED]: 'The project has no local folder. Add one first.',
   [ERROR_CODES.AGENT_PROFILE_DISABLED]: 'The agent profile is disabled. Enable it first.',
+  [ERROR_CODES.GITHUB_REPOSITORY_REQUIRED]: 'The project has no address of a GitHub repository. Add one first.',
+  [ERROR_CODES.GITHUB_REPOSITORY_NOT_FOUND]:
+    'GitHub has no such repository, or it is private. A private repository needs a GitHub token that can read it.',
+  [ERROR_CODES.GITHUB_ACCESS_REFUSED]: 'GitHub refused the access. Check the GitHub token in the settings of the API: it may have expired.',
+  [ERROR_CODES.GITHUB_UNAVAILABLE]: 'GitHub could not be reached or gave an unexpected answer. Try again later.',
+  [ERROR_CODES.GITHUB_RATE_LIMITED]: 'The request limit of GitHub is reached. Try again later, or add a GitHub token for a higher limit.',
   [ERROR_CODES.RATE_LIMITED]: 'Too many requests. Wait a moment and try again.',
   [ERROR_CODES.INTERNAL_ERROR]: 'The server could not complete the request. Try again later.',
 });

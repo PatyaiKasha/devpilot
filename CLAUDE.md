@@ -31,7 +31,7 @@ Database tests need PostgreSQL with a `devpilot_test` database (`DATABASE_URL` i
 - JavaScript ESM only: no TypeScript, TSX or CommonJS. kebab-case file names (ESLint enforces it). No Prettier.
 - Zod schemas use `z.strictObject`; query parsing is strict. No Prisma types leak into `packages/contracts`.
 - Web: Next.js **Pages Router** only, React function components, CSS Modules only.
-- MVP boundary: deferred capabilities (workflows, provider inference, sessions, live integrations) never appear as working features. Agent executions are the one exception: after the MVP, limited to ADR-005 (files only, local installation).
+- MVP boundary: deferred capabilities (workflows, provider inference, sessions, live integrations) never appear as working features. Two exceptions after the MVP: agent executions, limited to ADR-005 (files only, local installation), and GitHub data on the project page, limited to ADR-006 (read-only, on request).
 - A contract change follows contract §15: document, schemas, backend, frontend, OpenAPI and tests in one change.
 - Pin exact versions when `latest` on npm is a pre-release (see `packages/database` and Prisma).
 

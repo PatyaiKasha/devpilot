@@ -33,4 +33,5 @@ export const SERVER_SECRET_CANARIES = {
   SUPABASE_SERVICE_ROLE_KEY: 'canary-service-role-key',
   DEV_AUTH_ACTOR_ID: 'canary-dev-auth-actor-id',
   SEED_OWNER_ID: 'canary-seed-owner-id',
+  DEVPILOT_GITHUB_TOKEN: 'canary-github-token',
 };

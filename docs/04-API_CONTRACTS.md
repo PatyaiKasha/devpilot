@@ -1,6 +1,6 @@
 # DevPilot — API Contracts
 
-**Version:** 1.7.0  
+**Version:** 1.8.0  
 **Status:** Proposed MVP contract baseline (authoritative)  
 **Date:** 24 December 2026  
 **Related documents:** `BACKEND_ARCHITECTURE.md`, `MVP_IMPLEMENTATION_PLAN.md`
@@ -32,10 +32,11 @@ Any contract change must update this document, shared schemas, backend implement
 - Overview: read-only dashboard aggregation.
 - Search: search supported persisted records.
 - Agent Executions (after the MVP, ADR-005): queue, read and cancel runs, and commit their changes on request. A separate worker process does the work.
+- GitHub data of a project (after the MVP, ADR-006): open pull requests, open issues and latest commits, read on request.
 
 ### Explicitly excluded
 
-No AI provider inference calls, workflow engine, execution sessions, IDE control/telemetry, GitHub synchronization, live pricing synchronization, Redis/BullMQ, SSE/WebSockets, multi-user collaboration, or enterprise permissions.
+No AI provider inference calls, workflow engine, execution sessions, IDE control/telemetry, GitHub synchronization (storing GitHub data or writing to GitHub), live pricing synchronization, Redis/BullMQ, SSE/WebSockets, multi-user collaboration, or enterprise permissions.
 
 Do not create placeholder endpoints that simulate success for deferred capabilities. AI Tools, AI Models, AI Providers, and Agent Profiles are configuration/reference data only. An enabled agent profile is not a running agent.
 
@@ -131,6 +132,8 @@ Every non-2xx response uses:
 | 422 | Input violates a domain/business rule |
 | 429 | Rate limit exceeded |
 | 500 | Unexpected server failure |
+| 502 | GitHub refused the access or did not answer as expected |
+| 503 | The request limit of GitHub is reached |
 
 Where resource existence must not be disclosed, return `404` for inaccessible IDs.
 
@@ -549,6 +552,61 @@ One level of the folders that a Project `localPath` can be chosen from. It is re
 
 Only folders inside those that the server configuration allows are listed, after resolving symbolic links in the requested path. Files, hidden folders (a name that starts with `.`) and symbolic links are left out. Being listed does not make a folder valid as `localPath`: that is checked when the project is saved (§7.1).
 
+### 7.10 GitHub data of a project
+
+What GitHub says about the repository of a Project `repositoryUrl` (ADR-006). It is read from GitHub on request, kept in memory for up to a minute and never stored.
+
+```json
+{
+  "repository": {
+    "fullName": "example/devpilot",
+    "url": "https://github.com/example/devpilot",
+    "isPrivate": false
+  },
+  "pullRequests": {
+    "items": [
+      {
+        "number": 12,
+        "title": "Add a panel",
+        "url": "https://github.com/example/devpilot/pull/12",
+        "author": "octocat",
+        "updatedAt": "2026-12-24T10:00:00Z",
+        "isDraft": false
+      }
+    ],
+    "hasMore": false
+  },
+  "issues": { "items": [], "hasMore": false },
+  "commits": {
+    "items": [
+      {
+        "sha": "0123456789abcdef0123456789abcdef01234567",
+        "title": "feat: add a panel",
+        "url": "https://github.com/example/devpilot/commit/0123456789abcdef0123456789abcdef01234567",
+        "author": "octocat",
+        "committedAt": "2026-12-24T10:00:00Z"
+      }
+    ],
+    "hasMore": true
+  },
+  "fetchedAt": "2026-12-24T10:05:00.000Z"
+}
+```
+
+| Field | Type | Rules |
+|---|---|---|
+| `repository.fullName` | string | The current `owner/name`, also when `repositoryUrl` has an old one |
+| `pullRequests`, `issues`, `commits` | object/null | Null when GitHub does not give the list: turned off in the repository, or not allowed for the token. This is not an empty list |
+| `*.items` | array | At most 5. Open pull requests and open issues, the latest updated first; the latest commits of the default branch. Pull requests are not listed among the issues |
+| `*.hasMore` | boolean | GitHub has, or may have, more entries than listed |
+| `title` | string | Plain text, cut to 300 characters; for a commit the first line of its message |
+| `url` | string | Always on `https://github.com/` |
+| `author` | string/null | Login; for a commit without a GitHub account the name in the commit. Null when unknown |
+| `committedAt` | datetime/null | UTC |
+| `fetchedAt` | datetime | When GitHub was asked |
+
+The repository is taken from an `http(s)` address on `github.com` or `www.github.com` whose path begins with the owner and the name (`.git` at the end and further path segments are accepted). Any other address has no GitHub data.
+
 ## 8. Endpoint inventory and behavior
 
 All paths are relative to `/api/v1`. Unless specified otherwise, success uses `{ "data": ... }`.
@@ -564,10 +622,13 @@ All paths are relative to `/api/v1`. Unless specified otherwise, success uses `{
 | `PATCH /projects/:projectId` | Partial editable Project fields; at least one | 200 Project |
 | `POST /projects/:projectId/archive` | No body | 200 archived Project |
 | `POST /projects/:projectId/restore` | No body | 200 active Project |
+| `GET /projects/:projectId/github` | Path ID | 200 GitHub data (§7.10) |
 
 Archive does not cascade-delete tasks or knowledge. Archived projects are excluded from default lists. New tasks/documents cannot be created under archived projects. Existing related records remain persisted. Errors include `404 RESOURCE_NOT_FOUND`, `409 ALREADY_ARCHIVED`, `409 NOT_ARCHIVED`, and `422 INVALID_PROJECT_PATH` (§7.1).
 
 `GET /project-folders` without `path` lists the allowed folders; the list is empty when none is configured. A `path` that is missing, outside the allowed folders, hidden, unreadable or not a folder gives the same `422 INVALID_PROJECT_PATH`, which does not say whether it exists.
+
+`GET /projects/:projectId/github` works for archived projects too. Errors: `404 RESOURCE_NOT_FOUND` (the project), `422 GITHUB_REPOSITORY_REQUIRED`, `404 GITHUB_REPOSITORY_NOT_FOUND`, `502 GITHUB_ACCESS_REFUSED`, `502 GITHUB_UNAVAILABLE` and `503 GITHUB_RATE_LIMITED`. An optional token is part of the server configuration (ADR-006) and never appears in a response.
 
 ### 8.2 Tasks
 
@@ -757,6 +818,7 @@ Search result fields: `type`, `id`, `title`, nullable `excerpt`, frontend `url`,
 | `RESOURCE_NOT_FOUND` | 404 | Resource missing or inaccessible |
 | `PROJECT_NOT_FOUND` | 404 | Referenced project unavailable |
 | `PROVIDER_NOT_FOUND` | 404 | Referenced provider unavailable |
+| `GITHUB_REPOSITORY_NOT_FOUND` | 404 | GitHub has no such repository, or it is private and not open to DevPilot (§8.1) |
 | `ALREADY_ARCHIVED` | 409 | Resource already archived |
 | `NOT_ARCHIVED` | 409 | Resource is not archived |
 | `CONFLICT` | 409 | General state/uniqueness conflict |
@@ -772,8 +834,12 @@ Search result fields: `type`, `id`, `title`, nullable `excerpt`, frontend `url`,
 | `INVALID_PROJECT_PATH` | 422 | `localPath` is not a Git working tree in an allowed folder (§7.1), or the folder cannot be listed (§8.1) |
 | `PROJECT_PATH_REQUIRED` | 422 | The project has no `localPath` (§8.10) |
 | `AGENT_PROFILE_DISABLED` | 422 | The agent profile is not enabled (§8.10) |
+| `GITHUB_REPOSITORY_REQUIRED` | 422 | The project has no address of a repository on `github.com` (§8.1) |
 | `RATE_LIMITED` | 429 | Rate limit exceeded |
 | `INTERNAL_ERROR` | 500 | Unexpected server failure |
+| `GITHUB_ACCESS_REFUSED` | 502 | GitHub refused the access, for example because the token has expired (§8.1) |
+| `GITHUB_UNAVAILABLE` | 502 | GitHub could not be reached or gave an unexpected answer (§8.1) |
+| `GITHUB_RATE_LIMITED` | 503 | The request limit of GitHub is reached (§8.1) |
 
 Clients must branch on codes, not parse message text.
 
@@ -989,6 +1055,7 @@ G-01…G-15 were accepted by the project owner on 13 December 2026 (GitHub issue
 | 1.5.0 | 2026-12-23 | Additive: the owner can commit the changes of an execution (`POST /executions/:executionId/commit`, `commit` and `changedFiles[].ignored` in §7.8, three error codes in §10), accepted by the owner in issue #187 (ADR-005 addition, D-018). |
 | 1.6.0 | 2026-12-24 | Additive: `GET /project-folders` (§7.9, §8.1) to choose a project's `localPath` by browsing, accepted by the owner in issue #192 (D-019). |
 | 1.7.0 | 2026-12-24 | Additive: `GET /executions/worker` (§7.8, §8.10) tells whether the worker is running, accepted by the owner in issue #196 (D-020). |
+| 1.8.0 | 2026-12-24 | Additive: `GET /projects/:projectId/github` (§7.10, §8.1) reads pull requests, issues and commits from GitHub, with five error codes (§10) and the statuses 502 and 503 (§3), accepted by the owner in issue #207 (ADR-006, D-021). |
 
 ## 21. Agent executions (moved)
 

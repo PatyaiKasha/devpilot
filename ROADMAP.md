@@ -31,7 +31,7 @@ Rules:
 2. A slice is not done until its **Definition of Done** (§5) holds.
 3. Seed data for a slice's entities is added in that slice.
 4. A slice may start only when its **decision gates** (§3) are closed.
-5. Deferred capabilities (workflows, providers' inference, sessions, live integrations) never appear as working UI in any slice. Agent executions are the one exception: after the MVP, limited to ADR-005 (files only, local installation). (D-017)
+5. Deferred capabilities (workflows, providers' inference, sessions, live integrations) never appear as working UI in any slice. There are two exceptions after the MVP: agent executions, limited to ADR-005 (files only, local installation), and GitHub data on the project page, limited to ADR-006 (read-only, on request). (D-017, D-021)
 
 ## 2. Overview
 
@@ -225,6 +225,6 @@ Goal: an empty but real system. The shell is navigable, the API answers with doc
 
 ## 7. After the MVP
 
-In order, and only after S8: execution foundation: worker, queue, one agent CLI adapter (Claude Code first), file access only (architecture Phase 7; D-015, D-016, D-017, ADR-004, ADR-005; built, with its screens under `/runs`, #182, and commit on request, #187, D-018) → workflow templates and session records (MVP plan release 1.1) → GitHub read integration (1.2) → usage/analytics foundation (1.3) → workflow engine (Phase 8). Each one starts with a contract change and an ADR.
+In order, and only after S8: execution foundation: worker, queue, one agent CLI adapter (Claude Code first), file access only (architecture Phase 7; D-015, D-016, D-017, ADR-004, ADR-005; built, with its screens under `/runs`, #182, and commit on request, #187, D-018) → workflow templates and session records (MVP plan release 1.1) → GitHub read integration (1.2; its first part, a read-only panel on the project page, was built earlier, #207, D-021, ADR-006) → usage/analytics foundation (1.3) → workflow engine (Phase 8). Each one starts with a contract change and an ADR.
 
 Estimates are added after DG-1…DG-3 and DG-6 are closed (MVP plan §3).

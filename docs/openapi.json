@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "DevPilot API",
-    "version": "1.7.0",
+    "version": "1.8.0",
     "description": "Generated from the shared Zod schemas (@devpilot/contracts). The authoritative contract is docs/04-API_CONTRACTS.md. A local installation needs no token and answers 403 FORBIDDEN to a foreign Host or Origin (contract §11)."
   },
   "components": {
@@ -35,6 +35,7 @@
                         "RESOURCE_NOT_FOUND",
                         "PROJECT_NOT_FOUND",
                         "PROVIDER_NOT_FOUND",
+                        "GITHUB_REPOSITORY_NOT_FOUND",
                         "ALREADY_ARCHIVED",
                         "NOT_ARCHIVED",
                         "CONFLICT",
@@ -50,8 +51,12 @@
                         "INVALID_PROJECT_PATH",
                         "PROJECT_PATH_REQUIRED",
                         "AGENT_PROFILE_DISABLED",
+                        "GITHUB_REPOSITORY_REQUIRED",
                         "RATE_LIMITED",
-                        "INTERNAL_ERROR"
+                        "INTERNAL_ERROR",
+                        "GITHUB_ACCESS_REFUSED",
+                        "GITHUB_UNAVAILABLE",
+                        "GITHUB_RATE_LIMITED"
                       ]
                     },
                     "message": {
@@ -1462,6 +1467,323 @@
             "$ref": "#/components/responses/Error"
           },
           "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/github": {
+      "get": {
+        "summary": "Get the pull requests, issues and commits of a project from GitHub",
+        "tags": [
+          "Projects"
+        ],
+        "description": "Read from GitHub on request and kept for up to a minute; never stored. Without an address on github.com: `422 GITHUB_REPOSITORY_REQUIRED`. A list that GitHub does not give is null.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "in": "path",
+            "name": "projectId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "repository": {
+                          "type": "object",
+                          "properties": {
+                            "fullName": {
+                              "type": "string",
+                              "minLength": 3
+                            },
+                            "url": {
+                              "type": "string",
+                              "format": "starts_with",
+                              "pattern": "^https:\\/\\/github\\.com\\/.*"
+                            },
+                            "isPrivate": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "fullName",
+                            "url",
+                            "isPrivate"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "pullRequests": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "items": {
+                                  "maxItems": 5,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "number": {
+                                        "type": "integer",
+                                        "exclusiveMinimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "title": {
+                                        "type": "string",
+                                        "maxLength": 300
+                                      },
+                                      "url": {
+                                        "type": "string",
+                                        "format": "starts_with",
+                                        "pattern": "^https:\\/\\/github\\.com\\/.*"
+                                      },
+                                      "author": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 100
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "updatedAt": {
+                                        "type": "string",
+                                        "format": "date-time",
+                                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                      },
+                                      "isDraft": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "number",
+                                      "title",
+                                      "url",
+                                      "author",
+                                      "updatedAt",
+                                      "isDraft"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "hasMore": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "items",
+                                "hasMore"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "issues": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "items": {
+                                  "maxItems": 5,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "number": {
+                                        "type": "integer",
+                                        "exclusiveMinimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "title": {
+                                        "type": "string",
+                                        "maxLength": 300
+                                      },
+                                      "url": {
+                                        "type": "string",
+                                        "format": "starts_with",
+                                        "pattern": "^https:\\/\\/github\\.com\\/.*"
+                                      },
+                                      "author": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 100
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "updatedAt": {
+                                        "type": "string",
+                                        "format": "date-time",
+                                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                      }
+                                    },
+                                    "required": [
+                                      "number",
+                                      "title",
+                                      "url",
+                                      "author",
+                                      "updatedAt"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "hasMore": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "items",
+                                "hasMore"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "commits": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "items": {
+                                  "maxItems": 5,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "sha": {
+                                        "type": "string",
+                                        "pattern": "^[0-9a-f]{40,64}$"
+                                      },
+                                      "title": {
+                                        "type": "string",
+                                        "maxLength": 300
+                                      },
+                                      "url": {
+                                        "type": "string",
+                                        "format": "starts_with",
+                                        "pattern": "^https:\\/\\/github\\.com\\/.*"
+                                      },
+                                      "author": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 100
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "committedAt": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "date-time",
+                                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "sha",
+                                      "title",
+                                      "url",
+                                      "author",
+                                      "committedAt"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "hasMore": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "items",
+                                "hasMore"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "fetchedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        }
+                      },
+                      "required": [
+                        "repository",
+                        "pullRequests",
+                        "issues",
+                        "commits",
+                        "fetchedAt"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "502": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
             "$ref": "#/components/responses/Error"
           }
         }
