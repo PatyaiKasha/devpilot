@@ -171,6 +171,11 @@ export function createTaskRepository(db) {
       return db.task.findFirst({ where: { id, ownerId } });
     },
 
+    /** The latest non-archived task imported from this Jira issue, or null (ADR-007). */
+    findByJiraUrl(ownerId, jiraUrl) {
+      return db.task.findFirst({ where: { ownerId, jiraUrl, archivedAt: null }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] });
+    },
+
     /** Whether the actor has this project, active or archived (the list filter). */
     async projectExists(ownerId, projectId) {
       return (await db.project.count({ where: { id: projectId, ownerId } })) > 0;

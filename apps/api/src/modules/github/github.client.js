@@ -1,6 +1,8 @@
 import { dateTimeSchema } from '@devpilot/contracts';
 import { z } from 'zod';
 
+import { readJson } from '../../common/read-json.js';
+
 import { gitHubAccessRefused, gitHubRateLimited, gitHubRepositoryNotFound, gitHubUnavailable } from './github.errors.js';
 
 /** The only address this client calls, and the only one that gets the token (ADR-006). */
@@ -34,17 +36,6 @@ const commitsSchema = z.array(
 function isRateLimited({ status, headers }) {
   if (status === 429) return true;
   return status === 403 && (headers.get('x-ratelimit-remaining') === '0' || headers.has('retry-after'));
-}
-
-async function readJson(response) {
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of response.body) {
-    size += chunk.length;
-    if (size > MAX_BODY_BYTES) throw new Error('The answer of GitHub is too large');
-    chunks.push(chunk);
-  }
-  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
 
 /**
@@ -83,7 +74,7 @@ export function createGitHubClient({ token = null, fetch = globalThis.fetch, tim
     let failure;
     try {
       const response = await request(path);
-      if (response.ok) return schema.parse(await readJson(response));
+      if (response.ok) return schema.parse(await readJson(response, MAX_BODY_BYTES));
       await response.body?.cancel();
       if (isRateLimited(response)) failure = gitHubRateLimited();
       else if (Object.hasOwn(otherwise, response.status)) return otherwise[response.status]();

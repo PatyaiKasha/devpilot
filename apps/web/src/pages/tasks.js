@@ -11,8 +11,8 @@ export default function TasksPage() {
       </Head>
       <TaskWorkspace
         pathname="/tasks"
-        header={(newTaskButton) => (
-          <PageHeader title="Tasks" description="Tasks across all projects." actions={newTaskButton} />
+        header={(actions) => (
+          <PageHeader title="Tasks" description="Tasks across all projects." actions={actions} />
         )}
       />
     </>

@@ -96,8 +96,14 @@ export function loadSettings() {
   return parseSettings(parseEnv(readFileSync(ENV_FILE, 'utf8')));
 }
 
-/** Settings that only the API gets (ADR-006); the other processes see them empty. */
-const API_ONLY = ['DEVPILOT_GITHUB_TOKEN'];
+/** Settings that only the API gets (ADR-006, ADR-007); the other processes see them empty. */
+const API_ONLY = [
+  'DEVPILOT_GITHUB_TOKEN',
+  'DEVPILOT_JIRA_SITE',
+  'DEVPILOT_JIRA_CLOUD_ID',
+  'DEVPILOT_JIRA_EMAIL',
+  'DEVPILOT_JIRA_TOKEN',
+];
 
 /**
  * The environment of every process of the installation: the shell's, with all

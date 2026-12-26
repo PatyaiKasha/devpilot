@@ -37,12 +37,12 @@ describe('sample tasks', () => {
 
   it.each(SAMPLE_TASKS.map((t) => [t.title, t]))('%s is already a normalized create payload', (_title, task) => {
     const input = pick(task, EDITABLE);
-    expect(createTaskInputSchema.parse(input)).toEqual(input);
+    expect(createTaskInputSchema.parse(input)).toEqual({ ...input, jiraUrl: null });
   });
 
   it.each(SAMPLE_TASKS.map((t) => [t.title, t]))('%s maps to a valid Task DTO', (_title, task) => {
     const now = '2026-12-16T00:00:00.000Z';
-    const dto = { ...task, createdAt: now, updatedAt: now, archivedAt: task.archivedAt?.toISOString() ?? null };
+    const dto = { ...task, jiraUrl: null, createdAt: now, updatedAt: now, archivedAt: task.archivedAt?.toISOString() ?? null };
     expect(taskSchema.parse(dto)).toEqual(dto);
   });
 

@@ -33,6 +33,13 @@ export const ERROR_CODE_MESSAGES = Object.freeze({
   [ERROR_CODES.GITHUB_ACCESS_REFUSED]: 'GitHub refused the access. Check the GitHub token in the settings of the API: it may have expired.',
   [ERROR_CODES.GITHUB_UNAVAILABLE]: 'GitHub could not be reached or gave an unexpected answer. Try again later.',
   [ERROR_CODES.GITHUB_RATE_LIMITED]: 'The request limit of GitHub is reached. Try again later, or add a GitHub token for a higher limit.',
+  [ERROR_CODES.JIRA_NOT_CONFIGURED]: 'The import from Jira needs settings that are missing. Add them to the settings of the API and restart DevPilot.',
+  [ERROR_CODES.INVALID_JIRA_ISSUE]: 'Enter an issue key such as ABC-123, or a link to an issue of your Jira site.',
+  [ERROR_CODES.JIRA_ISSUE_NOT_FOUND]: 'Jira has no such issue, or the account of the Jira token cannot see it.',
+  [ERROR_CODES.JIRA_ACCESS_REFUSED]:
+    'Jira refused the access. Check the Jira email and token in the settings of the API: the token may have expired, or it lacks the scope read:jira-work.',
+  [ERROR_CODES.JIRA_UNAVAILABLE]: 'Jira could not be reached or gave an unexpected answer. Check the cloud ID in the settings of the API, or try again later.',
+  [ERROR_CODES.JIRA_RATE_LIMITED]: 'The request limit of Jira is reached. Try again later.',
   [ERROR_CODES.RATE_LIMITED]: 'Too many requests. Wait a moment and try again.',
   [ERROR_CODES.INTERNAL_ERROR]: 'The server could not complete the request. Try again later.',
 });

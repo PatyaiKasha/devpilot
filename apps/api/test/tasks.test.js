@@ -73,6 +73,7 @@ describe.skipIf(!TEST_DATABASE_URL)('Tasks API', () => {
         priority: 'medium',
         dueDate: null,
         labels: [],
+        jiraUrl: null,
         position: 1000,
         createdAt: expect.any(String),
         updatedAt: expect.any(String),

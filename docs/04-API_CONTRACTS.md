@@ -1,8 +1,8 @@
 # DevPilot — API Contracts
 
-**Version:** 1.9.0  
+**Version:** 1.10.0  
 **Status:** Proposed MVP contract baseline (authoritative)  
-**Date:** 24 December 2026  
+**Date:** 26 December 2026  
 **Related documents:** `BACKEND_ARCHITECTURE.md`, `MVP_IMPLEMENTATION_PLAN.md`
 
 ## 1. Purpose and source of truth
@@ -33,10 +33,11 @@ Any contract change must update this document, shared schemas, backend implement
 - Search: search supported persisted records.
 - Agent Executions (after the MVP, ADR-005): queue, read and cancel runs, and commit their changes on request. A separate worker process does the work.
 - GitHub data of a project (after the MVP, ADR-006): open pull requests, open issues and latest commits, read on request.
+- Import of a task from Jira (after the MVP, ADR-007): the values of one issue for the form of a new task, read on request.
 
 ### Explicitly excluded
 
-No AI provider inference calls, workflow engine, execution sessions, IDE control/telemetry, GitHub synchronization (storing GitHub data or writing to GitHub), live pricing synchronization, Redis/BullMQ, SSE/WebSockets, multi-user collaboration, or enterprise permissions.
+No AI provider inference calls, workflow engine, execution sessions, IDE control/telemetry, GitHub synchronization (storing GitHub data or writing to GitHub), Jira synchronization (updating tasks from Jira or writing to Jira), live pricing synchronization, Redis/BullMQ, SSE/WebSockets, multi-user collaboration, or enterprise permissions.
 
 Do not create placeholder endpoints that simulate success for deferred capabilities. AI Tools, AI Models, AI Providers, and Agent Profiles are configuration/reference data only. An enabled agent profile is not a running agent.
 
@@ -132,8 +133,8 @@ Every non-2xx response uses:
 | 422 | Input violates a domain/business rule |
 | 429 | Rate limit exceeded |
 | 500 | Unexpected server failure |
-| 502 | GitHub refused the access or did not answer as expected |
-| 503 | The request limit of GitHub is reached |
+| 502 | GitHub or Jira refused the access or did not answer as expected |
+| 503 | The request limit of GitHub or Jira is reached |
 
 Where resource existence must not be disclosed, return `404` for inaccessible IDs.
 
@@ -296,6 +297,7 @@ Create requires `name`; other fields are optional and default to null or an empt
   "priority": "high",
   "dueDate": "2026-12-20",
   "labels": ["backend", "architecture"],
+  "jiraUrl": null,
   "position": 1000,
   "createdAt": "2026-12-13T10:00:00.000Z",
   "updatedAt": "2026-12-13T11:00:00.000Z",
@@ -313,11 +315,12 @@ Create requires `name`; other fields are optional and default to null or an empt
 | `priority` | TaskPriority | Defaults `medium` |
 | `dueDate` | date/null | `YYYY-MM-DD` |
 | `labels` | string[] | Defaults `[]` |
+| `jiraUrl` | string/null | The Jira issue the task was imported from: `https://<name>.atlassian.net/browse/<KEY>`. Accepted on create only, defaults null |
 | `position` | number | Server-managed |
 | `createdAt`, `updatedAt` | datetime | UTC |
 | `archivedAt` | datetime/null | Null while active |
 
-Create requires `title`; `projectId` may be null or omitted. A supplied project must exist, be accessible, and be active. General PATCH cannot modify `status`, `position`, or lifecycle timestamps.
+Create requires `title`; `projectId` may be null or omitted. A supplied project must exist, be accessible, and be active. General PATCH cannot modify `status`, `jiraUrl`, `position`, or lifecycle timestamps. `jiraUrl` is not unique: importing an issue twice is allowed.
 
 ### 7.3 AI Tool
 
@@ -619,6 +622,40 @@ What GitHub says about the repository of a Project `repositoryUrl` (ADR-006). It
 
 The repository is taken from an `http(s)` address on `github.com` or `www.github.com` whose path begins with the owner and the name (`.git` at the end and further path segments are accepted). Any other address has no GitHub data.
 
+### 7.11 Jira import
+
+The values of one Jira issue for the form of a new Task (ADR-007). They are read from Jira on request and never stored; the task is created with `POST /tasks` like any other.
+
+```json
+{
+  "task": {
+    "title": "Add a panel",
+    "description": "Show **open** items.",
+    "priority": "high",
+    "dueDate": "2026-12-31",
+    "labels": ["backend"],
+    "jiraUrl": "https://example.atlassian.net/browse/ABC-123"
+  },
+  "notes": [{ "code": "description_incomplete", "details": ["image or attachment"] }],
+  "existingTask": { "id": "tsk_01J...", "title": "Add a panel" }
+}
+```
+
+| Field | Type | Rules |
+|---|---|---|
+| `task` | object | Valid as input of `POST /tasks` (§7.2) |
+| `task.jiraUrl` | string | Built from the configured site and the current key of the issue, never copied from the answer |
+| `notes` | array | What was changed or left out; each code at most once |
+| `notes[].details` | string[] | At most 20 entries, each cut to 100 characters |
+| `existingTask` | object/null | The latest task of the actor that is not archived and has the same `jiraUrl` |
+
+Mapping:
+
+- **`title`** is cut to 200 characters (`title_cut`), **`description`** to 10,000 (`description_cut`).
+- **`description`** becomes Markdown. Formatting that Markdown does not have, such as colors, becomes plain text. Content without a text form, such as pictures and macros, is left out and named in `description_incomplete`. Markdown characters in the text are not escaped.
+- **`priority`** goes by the name in Jira, ignoring case: `Highest`, `Blocker`, `Critical`, `Urgent` → `urgent`; `High`, `Major` → `high`; `Medium`, `Normal` → `medium`; `Low`, `Lowest`, `Minor`, `Trivial` → `low`. Any other name gives `medium` and `priority_unknown` with that name. An issue without a priority gives `medium`.
+- **`labels`**: the first 20 that have at most 50 characters and no comma. The others are named in `labels_left_out`.
+
 ## 8. Endpoint inventory and behavior
 
 All paths are relative to `/api/v1`. Unless specified otherwise, success uses `{ "data": ... }`.
@@ -648,12 +685,15 @@ Archive does not cascade-delete tasks or knowledge. Archived projects are exclud
 |---|---|---|
 | `GET /tasks` | Query: pagination, `projectId`, `status`, `priority`, `q`, `dueBefore`, `dueAfter`, `sortBy=createdAt\|updatedAt\|dueDate\|priority\|position`, `sortOrder` | 200 paginated Task |
 | `POST /tasks` | CreateTaskInput | 201 Task |
+| `GET /tasks/jira-import` | Query: `issue` (required, 1–2,048 chars) | 200 Jira import (§7.11) |
 | `GET /tasks/:taskId` | Path ID | 200 Task |
 | `PATCH /tasks/:taskId` | Partial editable fields; at least one | 200 Task |
 | `PATCH /tasks/:taskId/status` | `{ "status": TaskStatus }` | 200 Task |
 | `POST /tasks/:taskId/archive` | No body | 200 archived Task |
 
 `projectId=null` filters global tasks; omitted `projectId` means all projects and global tasks. Archived tasks are excluded by default. Status changes validate domain transitions and update `updatedAt`. Initial policy may allow transitions between all non-archived states; stricter rules require a contract update. No hard-delete endpoint in v1.
+
+`issue` of `GET /tasks/jira-import` is an issue key (any case), or a link to an issue of the configured site: `/browse/<KEY>`, or a page with `?selectedIssue=<KEY>`. A link gives only the key; anything else, a link to another site included, answers `422 INVALID_JIRA_ISSUE`, and nobody is asked. Other errors: `422 JIRA_NOT_CONFIGURED` (one `details[]` entry per missing setting, with its name in `field`), `404 JIRA_ISSUE_NOT_FOUND`, `502 JIRA_ACCESS_REFUSED`, `502 JIRA_UNAVAILABLE` and `503 JIRA_RATE_LIMITED`. The token is part of the server configuration (ADR-007) and never appears in a response.
 
 ### 8.3 AI Tools
 
@@ -831,6 +871,7 @@ Search result fields: `type`, `id`, `title`, nullable `excerpt`, frontend `url`,
 | `PROJECT_NOT_FOUND` | 404 | Referenced project unavailable |
 | `PROVIDER_NOT_FOUND` | 404 | Referenced provider unavailable |
 | `GITHUB_REPOSITORY_NOT_FOUND` | 404 | GitHub has no such repository, or it is private and not open to DevPilot (§8.1) |
+| `JIRA_ISSUE_NOT_FOUND` | 404 | Jira has no such issue, or the account of the token cannot see it (§8.2) |
 | `ALREADY_ARCHIVED` | 409 | Resource already archived |
 | `NOT_ARCHIVED` | 409 | Resource is not archived |
 | `CONFLICT` | 409 | General state/uniqueness conflict |
@@ -847,11 +888,16 @@ Search result fields: `type`, `id`, `title`, nullable `excerpt`, frontend `url`,
 | `PROJECT_PATH_REQUIRED` | 422 | The project has no `localPath` (§8.10) |
 | `AGENT_PROFILE_DISABLED` | 422 | The agent profile is not enabled (§8.10) |
 | `GITHUB_REPOSITORY_REQUIRED` | 422 | The project has no address of a repository on `github.com` (§8.1) |
+| `JIRA_NOT_CONFIGURED` | 422 | Settings of the import from Jira are missing (§8.2) |
+| `INVALID_JIRA_ISSUE` | 422 | Neither an issue key nor a link to an issue of the configured Jira site (§8.2) |
 | `RATE_LIMITED` | 429 | Rate limit exceeded |
 | `INTERNAL_ERROR` | 500 | Unexpected server failure |
 | `GITHUB_ACCESS_REFUSED` | 502 | GitHub refused the access, for example because the token has expired (§8.1) |
 | `GITHUB_UNAVAILABLE` | 502 | GitHub could not be reached or gave an unexpected answer (§8.1) |
+| `JIRA_ACCESS_REFUSED` | 502 | Jira refused the access, for example because the token has expired (§8.2) |
+| `JIRA_UNAVAILABLE` | 502 | Jira could not be reached or gave an unexpected answer (§8.2) |
 | `GITHUB_RATE_LIMITED` | 503 | The request limit of GitHub is reached (§8.1) |
+| `JIRA_RATE_LIMITED` | 503 | The request limit of Jira is reached (§8.2) |
 
 Clients must branch on codes, not parse message text.
 
@@ -1069,6 +1115,7 @@ G-01…G-15 were accepted by the project owner on 13 December 2026 (GitHub issue
 | 1.7.0 | 2026-12-24 | Additive: `GET /executions/worker` (§7.8, §8.10) tells whether the worker is running, accepted by the owner in issue #196 (D-020). |
 | 1.8.0 | 2026-12-24 | Additive: `GET /projects/:projectId/github` (§7.10, §8.1) reads pull requests, issues and commits from GitHub, with five error codes (§10) and the statuses 502 and 503 (§3), accepted by the owner in issue #207 (ADR-006, D-021). |
 | 1.9.0 | 2026-12-26 | Additive: `commit.suggestion` (§6, §7.8), a commit message suggested from the changes of an execution, accepted by the owner in issue #210 (ADR-005 addition, D-022). |
+| 1.10.0 | 2026-12-26 | Additive: `GET /tasks/jira-import` (§7.11, §8.2) reads a Jira issue for the form of a new task, the task field `jiraUrl` (§7.2), and six error codes (§10), accepted by the owner in issue #205 (ADR-007, D-023). |
 
 ## 21. Agent executions (moved)
 

@@ -44,6 +44,7 @@ describe('task form values', () => {
         priority: 'high',
         dueDate: null,
         labels: ['docs', 'backend'],
+        jiraUrl: null,
       },
     });
   });

@@ -6,6 +6,7 @@ import { idSchema } from '../common/id.schema.js';
 import { paginationQueryShape } from '../common/pagination.schema.js';
 import { queryNullableIdSchema, sortQueryShape } from '../common/query.schema.js';
 import {
+  MAX_URL_LENGTH,
   nullableTextInputSchema,
   querySearchTextSchema,
   requiredTextInputSchema,
@@ -21,6 +22,15 @@ export const TASK_LIMITS = Object.freeze({
 });
 
 /**
+ * The address of a Jira Cloud issue, as the import builds it (contract §7.2,
+ * ADR-007): always a page of `atlassian.net`, never another site.
+ */
+export const jiraUrlSchema = z
+  .string()
+  .max(MAX_URL_LENGTH)
+  .regex(/^https:\/\/[a-z0-9][a-z0-9-]*\.atlassian\.net\/browse\/[A-Z][A-Z0-9_]*-[1-9][0-9]*$/);
+
+/**
  * Task DTO (contract §7.2), as the API returns it. `projectId: null` is a
  * global task. `status` changes only through the status endpoint; `position`
  * and the timestamps are server-managed. `archivedAt` is null while active.
@@ -34,6 +44,7 @@ export const taskSchema = z.strictObject({
   priority: taskPrioritySchema,
   dueDate: dateOnlySchema.nullable(),
   labels: stringArraySchema,
+  jiraUrl: jiraUrlSchema.nullable(),
   position: z.number(),
   createdAt: dateTimeSchema,
   updatedAt: dateTimeSchema,
@@ -57,6 +68,7 @@ const editableTaskShape = {
 /**
  * `POST /tasks` body: `title` required; `projectId` null or omitted makes a
  * global task. New tasks start as `todo` (contract §7.2): status is not accepted here.
+ * `jiraUrl` says where an imported task came from; it cannot be changed later.
  */
 export const createTaskInputSchema = z.strictObject({
   projectId: editableTaskShape.projectId.default(null),
@@ -65,6 +77,7 @@ export const createTaskInputSchema = z.strictObject({
   priority: editableTaskShape.priority.default('medium'),
   dueDate: editableTaskShape.dueDate.default(null),
   labels: editableTaskShape.labels.default([]),
+  jiraUrl: jiraUrlSchema.nullable().default(null),
 });
 
 /**

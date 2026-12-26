@@ -28,6 +28,12 @@ What the MVP does not do, or does with a catch. Features that are out of the MVP
 - **Without a token** only public repositories work, and GitHub allows about 15 loadings per hour ([token](05-LOCAL_INSTALLATION.md#settings)).
 - **`github.com` only.** Addresses of GitHub Enterprise and other hosts stay plain links.
 
+## Jira
+
+- **A copy, not a link between the two.** The import fills in the form of a new task once ([ADR-007](adr/ADR-007-jira-task-import.md)). Later changes in Jira do not reach the task, and DevPilot never writes to Jira.
+- **One issue at a time, Jira Cloud only.** Comments, attachments, subtasks, people and custom fields are not taken. Pictures and macros of the description are left out; the form names what is missing.
+- **An earlier import is recognized by the address of the issue.** After the issue moved to another project, or when the task is archived, there is no warning.
+
 ## Agent runs
 
 - **Files only.** The agent reads and changes files of one project. It cannot run commands or tests, asks no questions, and a finished run cannot be continued. Runs need Linux and Claude Code signed in with a subscription ([worker](../apps/worker/README.md#run)).

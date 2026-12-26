@@ -67,6 +67,15 @@ describe.skipIf(!url)('tasks table', () => {
     expect(task).toMatchObject({ projectId: project.id, labels: ['backend', 'api'], position: 1500.5, archivedAt });
   });
 
+  it('stores the address of a Jira issue, and no other address', async () => {
+    const jiraUrl = 'https://example.atlassian.net/browse/ABC-123';
+    expect((await create({ jiraUrl })).jiraUrl).toBe(jiraUrl);
+    expect((await create({})).jiraUrl).toBeNull();
+    for (const wrong of ['https://example.org/browse/ABC-1', 'javascript:alert(1)', `${jiraUrl}\nx`, '']) {
+      await expect(create({ jiraUrl: wrong })).rejects.toThrow(/tasks_jira_url_check/);
+    }
+  });
+
   it('stores dueDate as a date without a time or timezone shift', async () => {
     const task = await create({ dueDate: new Date('2026-12-20T00:00:00.000Z') });
     const [{ due }] = await db.$queryRaw`SELECT due_date::text AS due FROM tasks WHERE id = ${task.id}::uuid`;

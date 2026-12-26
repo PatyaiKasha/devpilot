@@ -28,9 +28,9 @@ export default function ProjectTasksPage() {
         pathname={PATHNAME}
         projectId={projectId}
         canCreate={!archived}
-        header={(newTaskButton) => (
+        header={(actions) => (
           <>
-            <PageHeader title={project.name} description={project.description} actions={newTaskButton} />
+            <PageHeader title={project.name} description={project.description} actions={actions} />
             <ProjectTabs projectId={projectId} current={PATHNAME} />
             {archived ? (
               <section className={styles.notice} aria-label="Archived project">

@@ -260,6 +260,7 @@ describe('Tasks page', () => {
       priority: 'high',
       dueDate: '2026-12-24',
       labels: ['docs', 'writing'],
+      jiraUrl: null,
     });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(titles(await screen.findByRole('table'))).toEqual(['Write docs']);

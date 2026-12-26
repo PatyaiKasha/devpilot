@@ -35,6 +35,7 @@ const task = {
   priority: 'high',
   dueDate: '2026-12-20',
   labels: [],
+  jiraUrl: null,
   position: 1000,
   createdAt: '2026-12-13T10:00:00.000Z',
   updatedAt: '2026-12-13T11:00:00.000Z',
