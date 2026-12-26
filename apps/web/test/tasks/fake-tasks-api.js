@@ -152,6 +152,10 @@ export function createFakeTasksApi({ projects: initialProjects = [], tasks: init
     const action = match[2];
 
     if (!action && method === 'GET') return json(200, { data: task });
+    if (!action && method === 'DELETE') {
+      tasks.splice(tasks.indexOf(task), 1);
+      return new Response(null, { status: 204 });
+    }
     if (task.archivedAt !== null) return json(409, errorBody('ALREADY_ARCHIVED'));
     if (!action && method === 'PATCH') {
       const parsed = updateTaskInputSchema.safeParse(body);

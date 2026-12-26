@@ -3,6 +3,7 @@ import {
   createTaskInputSchema,
   errorResponseSchema,
   listTasksQuerySchema,
+  noContentResponseSchema,
   taskIdParamsSchema,
   taskListResponseSchema,
   taskResponseSchema,
@@ -23,7 +24,7 @@ function errors(...statuses) {
 }
 
 /**
- * The six Tasks endpoints (contract §8.2). Handlers only parse, call the
+ * The Tasks endpoints (contract §8.2). Handlers only parse, call the
  * service with the actor and shape the envelope (architecture §5.1).
  *
  * @param {import('fastify').FastifyInstance} app
@@ -138,5 +139,24 @@ export default async function taskRoutes(app, { service } = {}) {
     async (request) => ({
       data: await tasks.archiveTask(getActor(request), request.params.taskId),
     }),
+  );
+
+  app.delete(
+    '/tasks/:taskId',
+    {
+      schema: {
+        tags: TAGS,
+        summary: 'Delete a task',
+        description:
+          'Permanent; archived tasks can be deleted too. Executions of the task stay, with `taskId: null`. ' +
+          'While one of them is `queued`, `starting` or `running`: `409 TASK_IN_USE`.',
+        params: taskIdParamsSchema,
+        response: { 204: noContentResponseSchema, ...errors(400, 404, 409) },
+      },
+    },
+    async (request, reply) => {
+      await tasks.deleteTask(getActor(request), request.params.taskId);
+      return reply.code(204).send();
+    },
   );
 }

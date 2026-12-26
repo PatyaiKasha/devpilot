@@ -416,6 +416,48 @@ describe('Tasks page', () => {
     expect(await screen.findByText(ERROR_CODE_MESSAGES.ALREADY_ARCHIVED)).toBeTruthy();
     expect(await screen.findByRole('heading', { name: 'No tasks yet' })).toBeTruthy();
   });
+
+  it('deletes a task after confirmation', async () => {
+    const [one, two] = [makeTask({ title: 'One' }), makeTask({ title: 'Two' })];
+    useApi({ tasks: [one, two] });
+    renderPage(TasksPage);
+    await screen.findByRole('table');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Delete “One”' }));
+    let dialog = screen.getByRole('dialog', { name: 'Delete “One”?' });
+    expect(within(dialog).getByText(/cannot be undone/)).toBeTruthy();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(api.requests.filter(({ method }) => method === 'DELETE')).toHaveLength(0);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Delete “One”' }));
+    dialog = screen.getByRole('dialog', { name: 'Delete “One”?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    expect(await screen.findByText('Task deleted')).toBeTruthy();
+    await waitFor(() => expect(titles(screen.getByRole('table'))).toEqual(['Two']));
+    expect(requestsTo('DELETE', `/tasks/${one.id}`)).toHaveLength(1);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('says in the dialog why a task was not deleted, and refreshes the list when it was already deleted', async () => {
+    useApi({ tasks: [makeTask({ title: 'One' })] });
+    renderPage(TasksPage);
+    await screen.findByRole('table');
+
+    api.failNext('DELETE', /./, { status: 409, code: 'TASK_IN_USE' });
+    await userEvent.click(screen.getByRole('button', { name: 'Delete “One”' }));
+    const dialog = screen.getByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    const alert = await within(dialog).findByRole('alert');
+    expect(alert.textContent).toContain(ERROR_CODE_MESSAGES.TASK_IN_USE);
+    expect(alert.textContent).toContain('req_fake');
+
+    api.tasks.splice(0);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    expect(await screen.findByText('This task was already deleted.')).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'No tasks yet' })).toBeTruthy();
+  });
 });
 
 describe('Project Tasks tab', () => {

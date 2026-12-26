@@ -1,6 +1,6 @@
 import { isUuid } from '../../common/ids.js';
 
-import { projectArchived, projectNotFound, taskAlreadyArchived, taskNotFound } from './task.errors.js';
+import { projectArchived, projectNotFound, taskAlreadyArchived, taskInUse, taskNotFound } from './task.errors.js';
 import { toTaskData, toTaskDto } from './task.mapper.js';
 
 /**
@@ -17,6 +17,8 @@ import { toTaskData, toTaskDto } from './task.mapper.js';
  * - Archived tasks cannot be edited, re-archived or change status
  *   (`409 ALREADY_ARCHIVED`, G-07); those writes are conditional on
  *   `archivedAt IS NULL`, so a concurrent archive cannot be overwritten.
+ * - Any task can be deleted, archived ones too, unless one of its executions
+ *   is unfinished (`409 TASK_IN_USE`, D-025). Finished executions stay.
  *
  * @param {{ repository: ReturnType<typeof import('./task.repository.js').createTaskRepository>,
  *   now?: () => Date }} deps
@@ -99,6 +101,16 @@ export function createTaskService({ repository, now = () => new Date() }) {
 
     archiveTask(actor, taskId) {
       return writeWhileActive(actor, taskId, { archivedAt: now() });
+    },
+
+    /** Permanent. The lock keeps a new execution of the task out until the transaction ends. */
+    async deleteTask(actor, taskId) {
+      if (!isUuid(taskId)) throw taskNotFound();
+      await repository.transaction(async (repo) => {
+        if (!(await repo.lockTask(actor.id, taskId))) throw taskNotFound();
+        if (await repo.hasUnfinishedExecution(actor.id, taskId)) throw taskInUse();
+        await repo.delete(taskId);
+      });
     },
   };
 }

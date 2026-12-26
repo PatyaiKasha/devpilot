@@ -10,7 +10,8 @@
 // - Enum-like columns are VARCHAR + CHECK constraints (added in the
 //   migration SQL), never Prisma enums. Values come from @devpilot/contracts.
 // - String arrays are `String[] @default([])` (TEXT[]).
-// - Relations toward user content use onDelete: Restrict.
+// - Relations toward user content use onDelete: Restrict. The one exception:
+//   an execution outlives its task (SetNull, D-025).
 
 generator client {
   provider        = "prisma-client-js"
@@ -293,7 +294,7 @@ model AgentExecution {
   project              Project          @relation(fields: [projectId], references: [id], onDelete: Restrict)
   projectName          String           @map("project_name") @db.VarChar(100)
   taskId               String?          @map("task_id") @db.Uuid
-  task                 Task?            @relation(fields: [taskId], references: [id], onDelete: Restrict)
+  task                 Task?            @relation(fields: [taskId], references: [id], onDelete: SetNull)
   adapter              String           @default("claude_code") @db.VarChar(32)
   model                String?
   status               String           @default("queued") @db.VarChar(16)
@@ -335,7 +336,7 @@ model AgentExecution {
   // The commits the owner asked for, which the worker looks for between runs.
   // By the constraints, "requested and not finished" is the state `requested`.
   @@index([ownerId, commitRequestedAt], map: "agent_executions_commit_requested_idx", where: { commitRequestedAt: { not: null }, commitFinishedAt: null })
-  // The foreign keys: RESTRICT checks and the list filters.
+  // The foreign keys: RESTRICT checks, SET NULL of the task, and the list filters.
   @@index([agentProfileId])
   @@index([projectId])
   @@index([taskId])

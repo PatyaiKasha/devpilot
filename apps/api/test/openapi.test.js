@@ -152,13 +152,19 @@ describe('published document (docs/openapi.json)', () => {
     expect(published).toEqual(JSON.parse(JSON.stringify(app.swagger())));
   });
 
+  it('documents 204 without content', async () => {
+    app = await createTestApp();
+    const { responses } = app.swagger().paths['/api/v1/tasks/{taskId}'].delete;
+    expect(responses['204']).toEqual({ description: 'No content' });
+  });
+
   it('has the version, the endpoints and the success statuses of the contract', async () => {
     app = await createTestApp();
     const document = app.swagger();
     const contract = await readFile(path.join(docsDir, '04-API_CONTRACTS.md'), 'utf8');
     expect(document.info.version).toBe(contract.match(/^\*\*Version:\*\* (\S+)/m)[1]);
     const endpoints = contractEndpoints(contract);
-    expect(endpoints).toHaveLength(46);
+    expect(endpoints).toHaveLength(47);
     expect(documentedEndpoints(document).sort()).toEqual(endpoints.sort());
   });
 });

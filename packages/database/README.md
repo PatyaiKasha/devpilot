@@ -61,7 +61,7 @@ installation (`devpilot_production`, see `docs/05-LOCAL_INSTALLATION.md`).
 - Every schema change is a committed migration; never change a schema by hand.
 - IDs: `String @id @default(uuid()) @db.Uuid`. Tables and columns are snake_case (`@@map`/`@map`).
 - Enum-like columns are `VARCHAR` with `CHECK` constraints written in the migration SQL, listing exactly the values from `@devpilot/contracts`. No Prisma enums.
-- Relations toward user content use `onDelete: Restrict`.
+- Relations toward user content use `onDelete: Restrict`. One exception: `agent_executions.task_id` is `SET NULL`, because an execution outlives its deleted task (D-025).
 - Prisma records never leave the persistence layer: mappers produce contract DTOs (§8.5). `@devpilot/contracts` never depends on this package (checked by `test/boundaries.test.js`).
 - Seeds are `{ name, run(db, { ownerId }) }` modules in `src/seed/`: repeatable (upsert by fixed UUIDs; a re-run never overwrites records edited since), starter/reference records only, never real secrets.
 - Seeded records belong to `SEED_OWNER_ID`, else `DEV_AUTH_ACTOR_ID` (the development actor, so the API shows them). The seed refuses to run without a UUID owner.

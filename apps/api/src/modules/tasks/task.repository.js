@@ -47,7 +47,7 @@ function listOrderBy(sortBy, sortOrder) {
 
 /**
  * Writes that run inside one transaction (`tx`): row locks keep the checks
- * and the write consistent with concurrent archive, PATCH and create calls.
+ * and the write consistent with concurrent archive, delete, PATCH and create calls.
  */
 function transactionRepository(tx) {
   return {
@@ -98,6 +98,19 @@ function transactionRepository(tx) {
     /** Updates a task this transaction has locked (owner already checked). */
     update(id, data) {
       return tx.task.update({ where: { id }, data });
+    },
+
+    /**
+     * Whether an execution of this task is queued or being run. The lock on
+     * the task makes a new execution of it wait until the transaction ends.
+     */
+    async hasUnfinishedExecution(ownerId, taskId) {
+      return (await tx.agentExecution.count({ where: { ownerId, taskId, finishedAt: null } })) > 0;
+    },
+
+    /** Deletes a task this transaction has locked; the database clears `taskId` of its executions. */
+    async delete(id) {
+      await tx.task.delete({ where: { id } });
     },
   };
 }

@@ -199,12 +199,17 @@ describe.skipIf(!url)('agent execution tables', () => {
     await expect(create(data)).rejects.toThrow(constraint);
   });
 
-  it('keeps the project, profile and task of an execution (RESTRICT)', async () => {
-    const task = await db.task.create({ data: { ownerId: OWNER_ID, title: 'Task', position: 1000 } });
-    await create({ taskId: task.id });
+  it('keeps the project and profile of an execution (RESTRICT)', async () => {
+    await create();
     await expect(db.project.delete({ where: { id: references.projectId } })).rejects.toThrow(/project_id_fkey/);
     await expect(db.agentProfile.delete({ where: { id: references.agentProfileId } })).rejects.toThrow(/profile_id_fkey/);
-    await expect(db.task.delete({ where: { id: task.id } })).rejects.toThrow(/task_id_fkey/);
+  });
+
+  it('outlives its task (SET NULL, D-025)', async () => {
+    const task = await db.task.create({ data: { ownerId: OWNER_ID, title: 'Task', position: 1000 } });
+    const { id } = await create({ taskId: task.id });
+    await db.task.delete({ where: { id: task.id } });
+    expect(await db.agentExecution.findUnique({ where: { id } })).toMatchObject({ taskId: null, prompt: expect.any(String) });
   });
 
   describe('events', () => {

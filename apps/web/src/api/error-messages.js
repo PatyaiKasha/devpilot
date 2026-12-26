@@ -20,6 +20,7 @@ export const ERROR_CODE_MESSAGES = Object.freeze({
   [ERROR_CODES.EXECUTION_NOT_FINISHED]: 'This run has not finished yet.',
   [ERROR_CODES.EXECUTION_NOT_COMMITTABLE]: 'This run has no changes that DevPilot can commit.',
   [ERROR_CODES.EXECUTION_ALREADY_COMMITTED]: 'The commit of this run was already made or requested.',
+  [ERROR_CODES.TASK_IN_USE]: 'A run of this task has not finished yet. Cancel the run or wait until it ends.',
   [ERROR_CODES.INVALID_REFERENCE]: 'A linked item is not valid or has been archived.',
   [ERROR_CODES.PROJECT_ARCHIVED]: 'The project is archived. Restore it first.',
   [ERROR_CODES.INVALID_STATUS_TRANSITION]: 'This status change is not allowed.',

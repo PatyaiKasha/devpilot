@@ -8,8 +8,8 @@ import { archiveTask } from '../tasks-api.js';
 import styles from './task-archive-dialog.module.css';
 
 /**
- * Confirms archiving `task` (open while `task` is set). There is no delete
- * and no restore in v1 (contract §8.2, G-06): the dialog says so.
+ * Confirms archiving `task` (open while `task` is set). There is no restore
+ * in v1 (contract §8.2, G-06): the dialog says so.
  *
  * - `onArchived(task)` after success, with the archived task.
  * - `ALREADY_ARCHIVED` means the list was out of date: the dialog closes, a

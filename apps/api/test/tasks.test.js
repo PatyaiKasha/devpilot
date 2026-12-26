@@ -190,6 +190,7 @@ describe.skipIf(!TEST_DATABASE_URL)('Tasks API', () => {
       expectError(await call('PATCH', `/tasks/${foreign.id}`, { title: 'Mine' }), 404, 'RESOURCE_NOT_FOUND');
       expectError(await call('PATCH', `/tasks/${foreign.id}/status`, { status: 'done' }), 404, 'RESOURCE_NOT_FOUND');
       expectError(await call('POST', `/tasks/${foreign.id}/archive`), 404, 'RESOURCE_NOT_FOUND');
+      expectError(await call('DELETE', `/tasks/${foreign.id}`), 404, 'RESOURCE_NOT_FOUND');
       expect(await db.task.findUnique({ where: { id: foreign.id } })).toMatchObject({
         title: 'Theirs',
         status: 'todo',
@@ -503,6 +504,35 @@ describe.skipIf(!TEST_DATABASE_URL)('Tasks API', () => {
     });
   });
 
+  // With executions of the task: executions.test.js.
+  describe('DELETE /tasks/:taskId', () => {
+    it('deletes the task for good, without a body, and no other task', async () => {
+      const task = await createTask({ title: 'Gone' });
+      const other = await createTask({ title: 'Stays' });
+      const response = await call('DELETE', `/tasks/${task.id}`);
+      expect(response.statusCode, response.body).toBe(204);
+      expect(response.body).toBe('');
+
+      expect(await db.task.findMany({ where: { ownerId: OWNER }, select: { id: true } })).toEqual([{ id: other.id }]);
+      expectError(await call('GET', `/tasks/${task.id}`), 404, 'RESOURCE_NOT_FOUND');
+      expectError(await call('DELETE', `/tasks/${task.id}`), 404, 'RESOURCE_NOT_FOUND');
+    });
+
+    it('deletes an archived task, also in an archived project', async () => {
+      const project = await archivedProject();
+      const task = await db.task.create({
+        data: { ownerId: OWNER, projectId: project.id, title: 'Old', position: 1000, archivedAt: new Date() },
+      });
+      expect((await call('DELETE', `/tasks/${task.id}`)).statusCode).toBe(204);
+      expect(await db.task.count({ where: { ownerId: OWNER } })).toBe(0);
+    });
+
+    it('answers 404 for an unknown or malformed ID', async () => {
+      expectError(await call('DELETE', `/tasks/${UNKNOWN_ID}`), 404, 'RESOURCE_NOT_FOUND');
+      expectError(await call('DELETE', '/tasks/x'), 404, 'RESOURCE_NOT_FOUND');
+    });
+  });
+
   it('requires an authenticated actor', async () => {
     const anonymous = await createTestApp({ authAdapter: { authenticate: async () => null } });
     try {
@@ -513,6 +543,7 @@ describe.skipIf(!TEST_DATABASE_URL)('Tasks API', () => {
         ['PATCH', `/tasks/${UNKNOWN_ID}`, { title: 'X' }],
         ['PATCH', `/tasks/${UNKNOWN_ID}/status`, { status: 'done' }],
         ['POST', `/tasks/${UNKNOWN_ID}/archive`],
+        ['DELETE', `/tasks/${UNKNOWN_ID}`],
       ]) {
         const response = await anonymous.inject({ method, url: `/api/v1${url}`, ...(payload ? { payload } : {}) });
         expectError(response, 401, 'UNAUTHORIZED');
