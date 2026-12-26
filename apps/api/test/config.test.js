@@ -95,8 +95,8 @@ describe('loadConfig', () => {
       ['DEVPILOT_JIRA_TOKEN', 'wrong value'],
     ]) {
       const load = () => loadConfig({ ...settings, [name]: value, DATABASE_URL });
-      expect(load).toThrow(new RegExp(`${name}: must be`));
-      expect(load).not.toThrow(/wrong/);
+      expect(load).toThrow(`${name}: must be`);
+      expect(load).not.toThrow('wrong');
     }
   });
 
