@@ -4,7 +4,7 @@
 **Date:** 23 December 2026  
 **Decided by:** project owner (issue #162, E-00…E-08)  
 **Recorded as:** D-016  
-**Amended:** 23 December 2026, files with keys and passwords (issue #170); 23 December 2026, commit on request (issue #187, D-018); 24 December 2026, suggested commit message (issue #210, D-022); 27 December 2026, orchestrated runs, not built yet (ADR-008, D-026)  
+**Amended:** 23 December 2026, files with keys and passwords (issue #170); 23 December 2026, commit on request (issue #187, D-018); 24 December 2026, suggested commit message (issue #210, D-022); 27 December 2026, orchestrated runs (ADR-008, D-026)  
 **Builds on:** ADR-003 (local, one user), ADR-004 (the vendor's CLI on the owner's subscription)  
 **Affects:** `04-API_CONTRACTS.md` §21; `03-BACKEND_ARCHITECTURE.md` §3, §11, §12, §14 and Phase 7
 

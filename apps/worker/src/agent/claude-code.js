@@ -67,7 +67,7 @@ export async function runClaudeCode({
   const [launcher, ...launcherArguments] = DIE_WITH_WORKER;
   const child = spawn(launcher, [...launcherArguments, command, ...mode.args], {
     cwd: folder,
-    env: { ...env, [RUN_MARKER]: executionId },
+    env: { ...env, ...mode.env, [RUN_MARKER]: executionId },
     stdio: ['pipe', 'pipe', 'ignore'],
     detached: true,
   });
@@ -109,7 +109,7 @@ export async function runClaudeCode({
   const cleaned = exited.then(() => stopping ?? killRunProcesses(executionId));
   cleaned.catch(() => {});
 
-  const translator = createEventTranslator(folder);
+  const translator = createEventTranslator(folder, mode);
   let failure = null;
   let isStarted = false;
   try {
@@ -128,6 +128,8 @@ export async function runClaudeCode({
         continue;
       }
       for (const event of translator.translate(message)) await onEvent(event);
+      failure = translator.violation();
+      if (failure) stop(0);
     }
   } catch (error) {
     if (error instanceof ExecutionFailure) failure = error;

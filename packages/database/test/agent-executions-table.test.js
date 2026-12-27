@@ -1,5 +1,5 @@
 // The `agent_executions` and `execution_events` tables and
-// `projects.local_path` (architecture §8.1, contract §21, ADR-005) against the
+// `projects.local_path` (architecture §8.1, contract §7.8, ADR-005) against the
 // test database: defaults, CHECK constraints compared with the contract, the
 // one-active rule, foreign keys and indexes.
 import {

@@ -1,5 +1,6 @@
 // Starter agent profiles (issue #45, ROADMAP S6): Architect, Planner,
-// Developer, Code Reviewer, QA Engineer and Researcher. They are saved
+// Developer, Code Reviewer, QA Engineer and Researcher, and the Orchestrator
+// of runs with added agents (issue #231, ADR-008). They are saved
 // configurations to start from, never running agents: `isEnabled` only means
 // "selectable". Each one is marked as a sample in its description.
 //
@@ -22,6 +23,7 @@ export const SAMPLE_AGENT_PROFILE_IDS = Object.freeze({
   codeReviewer: '5a1ea6e0-0000-4000-8000-000000000004',
   qaEngineer: '5a1ea6e0-0000-4000-8000-000000000005',
   researcher: '5a1ea6e0-0000-4000-8000-000000000006',
+  orchestrator: '5a1ea6e0-0000-4000-8000-000000000007',
 });
 
 const sample = (text) => `Sample profile. ${text}`;
@@ -114,6 +116,20 @@ export const SAMPLE_AGENT_PROFILES = Object.freeze([
     projectIds: [],
     knowledgeDocumentIds: [SAMPLE_KNOWLEDGE_DOCUMENT_IDS.readingNotes],
     isEnabled: false,
+  },
+  {
+    id: SAMPLE_AGENT_PROFILE_IDS.orchestrator,
+    name: 'Orchestrator',
+    description: sample('Plans the work and gives it to the other agents of the run.'),
+    role: 'orchestrator',
+    instructions:
+      'Split the goal into steps and give each one to the agent whose role fits it. Say exactly what to change and what done means, and pass on what the earlier steps found. Have every change checked by an agent that did not make it, and send problems back to be fixed.',
+    preferredToolId: SAMPLE_AI_TOOL_IDS.claudeCode,
+    preferredModelId: null,
+    capabilities: ['planning'],
+    projectIds: [],
+    knowledgeDocumentIds: [],
+    isEnabled: true,
   },
 ]);
 

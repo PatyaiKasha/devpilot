@@ -3,7 +3,7 @@
 // behaviour a test wants. The messages have the shape recorded from the real
 // CLI 2.1.355.
 import { spawn } from 'node:child_process';
-import { appendFileSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 const write = (message) => process.stdout.write(`${typeof message === 'string' ? message : JSON.stringify(message)}\n`);
@@ -13,6 +13,8 @@ export const INIT = {
   type: 'system', subtype: 'init', tools: ['Edit', 'Glob', 'Grep', 'Read', 'Write'], mcp_servers: [],
   model: 'claude-fake', permissionMode: 'acceptEdits', apiKeySource: 'none',
 };
+/** The first message of a run with added agents: the tools of the main agent only. */
+export const ORCHESTRATOR_INIT = { ...INIT, tools: ['Task', 'Read', 'Grep', 'Glob'] };
 export const RESULT = { type: 'result', subtype: 'success', is_error: false, terminal_reason: 'completed', result: 'All done.' };
 /** The answer of the E2E journey: Markdown, with what must not be loaded, opened or run. */
 const ANSWER = [
@@ -27,10 +29,11 @@ const ANSWER = [
 const say = (text) => ({ type: 'assistant', message: { content: [{ type: 'text', text }] } });
 const failWith = (error) => ({ type: 'assistant', error, message: { model: '<synthetic>', content: [{ type: 'text', text: 'private@example.com' }] } });
 
-function useTool(id, name, input, { isError = false, meta = {} } = {}) {
-  write({ type: 'assistant', message: { content: [{ type: 'thinking', thinking: 'SECRET-THOUGHT' }, { type: 'tool_use', id, name, input }] } });
+function useTool(id, name, input, { isError = false, meta = {}, parent = null } = {}) {
+  write({ type: 'assistant', parent_tool_use_id: parent, message: { content: [{ type: 'thinking', thinking: 'SECRET-THOUGHT' }, { type: 'tool_use', id, name, input }] } });
   write({
     type: 'user',
+    parent_tool_use_id: parent,
     message: { content: [{ type: 'tool_result', tool_use_id: id, is_error: isError, content: 'SECRET-CONTENT' }] },
     tool_result_meta: [{ id, ...meta }],
   });
@@ -45,7 +48,52 @@ function edit() {
   useTool('t2', 'Write', { file_path: path.join(process.cwd(), 'new.txt') });
 }
 
+/** The steps of `orchestrate`; `call` is the start of the agent that acts, or null for the main agent. */
+const STEPS = {
+  start(call, name, prompt, extra = {}) {
+    const input = { description: 'Work', subagent_type: name, prompt, ...extra };
+    write({ type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'tool_use', id: call, name: 'Agent', input }] } });
+    write({ type: 'system', subtype: 'task_started', tool_use_id: call, subagent_type: name, is_backgrounded: false, task_type: 'local_agent', prompt });
+    write({ type: 'user', parent_tool_use_id: call, message: { content: [{ type: 'text', text: prompt }] } });
+  },
+  /** The CLI does not mark this refusal as one. */
+  refusedStart: (name) => useTool(`refused-${name}`, 'Agent', { subagent_type: name, prompt: 'hi' }, { isError: true, meta: { permission_decision: { decision: 'accept' } } }),
+  tool(call, name, file, options = {}) {
+    const target = path.join(process.cwd(), file);
+    if (['Edit', 'Write'].includes(name) && !options.isError) writeFileSync(target, 'changed\n');
+    useTool(`${call}-${name}-${file}`, name, { file_path: target }, { ...options, parent: call });
+  },
+  say: (call, text) => write({ ...say(text), parent_tool_use_id: call }),
+  error: (call, error) => write({ ...failWith(error), parent_tool_use_id: call }),
+  end(call, report, isError = false) {
+    write({
+      type: 'user',
+      parent_tool_use_id: null,
+      message: { content: [{ type: 'tool_result', tool_use_id: call, is_error: isError, content: [{ type: 'text', text: `[FRAME] ${report}` }] }] },
+      tool_use_result: { status: 'completed', content: [{ type: 'text', text: report }] },
+    });
+  },
+  raw: (message) => write(message),
+  crash: () => process.kill(process.pid, 'SIGKILL'),
+  wait: () => new Promise((resolve) => setTimeout(resolve, 5000)),
+};
+
 const SCENARIOS = {
+  /** `options.steps`, each one a name of `STEPS` and its arguments. */
+  async orchestrate(options) {
+    write(ORCHESTRATOR_INIT);
+    for (const [name, ...values] of options.steps) await STEPS[name](...values);
+    write(RESULT);
+  },
+  /** An added agent works until it is stopped, with a child as in `hang`. */
+  orchestrateHang(options) {
+    const child = spawn('sleep', ['300'], { detached: true, stdio: 'inherit' });
+    appendFileSync(options.record, `${JSON.stringify({ pid: process.pid, childPid: child.pid })}\n`);
+    write(ORCHESTRATOR_INIT);
+    STEPS.start('c1', 'agent_1', 'Work.');
+    STEPS.tool('c1', 'Edit', 'a.txt');
+    return forever();
+  },
   success() {
     write(INIT);
     write(say('Working on it.'));
@@ -166,6 +214,15 @@ async function suggest(options, prompt) {
   await SUGGESTIONS[options.suggestion ?? 'ok'](options);
 }
 
+/** The file of `--agents`, when there is one: where it is, who can open it and what it says. */
+function readAgents() {
+  const index = process.argv.indexOf('--agents');
+  if (index === -1) return {};
+  const file = process.argv[index + 1];
+  const modes = [path.dirname(file), file].map((name) => (statSync(name).mode & 0o777).toString(8));
+  return { agentsFile: file, agentsModes: modes, agents: JSON.parse(readFileSync(file, 'utf8')) };
+}
+
 export async function runFakeClaude(options) {
   const [command] = process.argv.slice(2);
   if (command === '--version') return void write(options.version ?? '2.1.355 (Claude Code)');
@@ -176,6 +233,6 @@ export async function runFakeClaude(options) {
   }
   const prompt = readFileSync(0, 'utf8');
   if (process.argv[process.argv.indexOf('--tools') + 1] === '') return suggest(options, prompt);
-  appendFileSync(options.record, `${JSON.stringify({ args: process.argv.slice(2), env: process.env, cwd: process.cwd(), prompt })}\n`);
+  appendFileSync(options.record, `${JSON.stringify({ args: process.argv.slice(2), env: process.env, cwd: process.cwd(), prompt, ...readAgents() })}\n`);
   await SCENARIOS[options.scenario](options, prompt);
 }

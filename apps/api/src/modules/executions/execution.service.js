@@ -44,7 +44,7 @@ export function createExecutionService({ repository, now = () => new Date() }) {
     const task = input.taskId === null ? null : await lock(repo.lockTask, input.taskId);
     const project = await lock(repo.lockProject, input.projectId);
     const agents = [];
-    for (const { agentProfileId, canEdit } of input.agents ?? []) {
+    for (const { agentProfileId, canEdit } of input.agents) {
       agents.push({ profile: await lock(repo.lockProfile, agentProfileId), canEdit });
     }
 
@@ -90,10 +90,7 @@ export function createExecutionService({ repository, now = () => new Date() }) {
       return { running: await repository.isWorkerRunning(actor.id) };
     },
 
-    /**
-     * Queues a run with a copy of everything the agents will receive. The
-     * endpoint does not accept `agents` yet (contract §21).
-     */
+    /** Queues a run with a copy of everything the agents will receive. */
     createExecution(actor, input) {
       return repository.transaction(async (repo) => {
         const { profile, project, task, agents } = await requireReferences(repo, actor, input);

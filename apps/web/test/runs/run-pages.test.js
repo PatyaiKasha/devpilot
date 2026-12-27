@@ -239,7 +239,7 @@ describe('New run', () => {
     await user.click(screen.getByRole('button', { name: 'Start run' }));
     await waitFor(() => expect(router.push).toHaveBeenCalled());
     expect(requestsTo('POST', '/executions').map((r) => r.body)).toEqual([
-      { projectId: app.id, agentProfileId: writer.id, taskId: typos.id, prompt: 'Fix them.', timeoutSeconds: 900 },
+      { projectId: app.id, agentProfileId: writer.id, taskId: typos.id, prompt: 'Fix them.', agents: [], timeoutSeconds: 900 },
     ]);
     expect(router.push).toHaveBeenCalledWith({ pathname: '/runs/[executionId]', query: { executionId: api.runs[0].id } });
   });

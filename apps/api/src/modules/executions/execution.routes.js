@@ -66,7 +66,8 @@ export default async function executionRoutes(app, { service } = {}) {
         tags: TAGS,
         summary: 'Queue an agent execution',
         description:
-          'Stores the request with a copy of what the agent will receive. Unknown references, an archived task and a ' +
+          'Stores the request with a copy of what the agents will receive. With `agents`, the main agent can start these ' +
+          'profiles and cannot change files itself, and the default time limit is 1,800 seconds. Unknown references, an archived task and a ' +
           'task of another project return `422 INVALID_REFERENCE`, with one `details[]` entry each. A disabled profile ' +
           'returns `422 AGENT_PROFILE_DISABLED`, an archived project `422 PROJECT_ARCHIVED`, a project without ' +
           `\`localPath\` \`422 PROJECT_PATH_REQUIRED\`. ${QUEUE_NOTE}`,

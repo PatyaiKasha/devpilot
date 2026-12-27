@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { createExecutionInputSchema, createOrchestratedExecutionInputSchema } from '../src/index.js';
+import { createExecutionInputSchema } from '../src/index.js';
 
 const ok = (schema, value) => schema.safeParse(value).success;
 const paths = (schema, value) => schema.safeParse(value).error?.issues.map((issue) => issue.path.join('.')) ?? [];
@@ -9,12 +9,12 @@ const agent = (id, canEdit = false) => ({ agentProfileId: `agent_${id}`, canEdit
 const agents = (count) => Array.from({ length: count }, (_, index) => agent(index));
 const input = { agentProfileId: 'agent_main', projectId: 'prj_1', prompt: 'Plan, build and review it.' };
 
-describe('createOrchestratedExecutionInputSchema', () => {
-  const schema = createOrchestratedExecutionInputSchema;
+describe('createExecutionInputSchema with agents (ADR-008)', () => {
+  const schema = createExecutionInputSchema;
 
-  it('gives the same result as today when no agents are added', () => {
-    expect(schema.parse(input)).toEqual({ ...createExecutionInputSchema.parse(input), agents: [] });
-    expect(schema.parse(input).timeoutSeconds).toBe(900);
+  it('has no agents and the usual time limit unless they are sent', () => {
+    expect(schema.parse(input)).toMatchObject({ agents: [], timeoutSeconds: 900 });
+    expect(schema.parse({ ...input, agents: [] })).toEqual(schema.parse(input));
   });
 
   it('keeps the agents and their order, with a longer default time limit', () => {
@@ -45,9 +45,5 @@ describe('createOrchestratedExecutionInputSchema', () => {
     ['no profile', { canEdit: true }],
   ])('rejects an agent with %s', (_, value) => {
     expect(ok(schema, { ...input, agents: [value] })).toBe(false);
-  });
-
-  it('is not part of the endpoint yet', () => {
-    expect(ok(createExecutionInputSchema, { ...input, agents: [] })).toBe(false);
   });
 });

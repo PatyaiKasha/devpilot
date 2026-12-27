@@ -212,7 +212,7 @@ describe('createExecutionInputSchema (contract §7.8)', () => {
 
   it('trims the prompt and applies the defaults', () => {
     expect(createExecutionInputSchema.parse(input)).toEqual({
-      agentProfileId: 'agent_1', projectId: 'prj_1', taskId: null, prompt: 'Fix the typos.', timeoutSeconds: 900,
+      agentProfileId: 'agent_1', projectId: 'prj_1', taskId: null, prompt: 'Fix the typos.', agents: [], timeoutSeconds: 900,
     });
   });
 

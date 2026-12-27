@@ -59,8 +59,8 @@ The MVP must support:
 
 > After the MVP, agent executions were added, limited to ADR-005 (D-017),
 > a read-only GitHub panel, limited to ADR-006 (D-021), and the import of a
-> task from a Jira issue, limited to ADR-007 (D-023). An orchestrator that
-> starts other agents inside a run is accepted but not built yet (ADR-008, D-026).
+> task from a Jira issue, limited to ADR-007 (D-023). One agent of a
+> run can start others that the owner added (ADR-008, D-026).
 
 The MVP does **not** execute autonomous agents or workflows. It does not
 control Cursor, Windsurf, Claude Code, or other IDEs. It does not scrape
@@ -1034,8 +1034,7 @@ it. There is no heartbeat.
   can_edit             BOOLEAN        Whether this agent may change files
 
 Primary key `(execution_id, position)`; a profile at most once per
-execution. `POST /executions` does not accept agents until the worker can
-start them (contract §21).
+execution. The worker lets the main agent start only these (contract §8.10).
 
 #### `execution_events` (post-MVP, ADR-005)
 

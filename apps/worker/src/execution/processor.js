@@ -1,20 +1,22 @@
 // One execution from `starting` to its final status (contract §7.8, §8.10).
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { CLOSED } from '../agent/claude-arguments.js';
+import { AGENT_MODE, agentDefinitions, CLOSED, orchestratorMode } from '../agent/claude-arguments.js';
 import { runClaudeCode } from '../agent/claude-code.js';
 import { checkClaude } from '../agent/claude-checks.js';
-import { buildPrompt } from '../agent/prompt.js';
+import { buildAgents, buildPrompt } from '../agent/prompt.js';
 import { childEnv } from '../system/child-env.js';
 import { createGit } from '../system/git.js';
 import { killRunProcesses } from '../system/processes.js';
 
+import { removeAgentsFiles, writeAgentsFile } from './agents-file.js';
 import { ExecutionFailure } from './failure.js';
 import { persist } from './persist.js';
 import { requireProjectFolder } from './project-folder.js';
 import { canSuggest, createSuggester } from './suggester.js';
 
-const SNAPSHOT_VERSION = 1;
+/** Version 2 has `agents`, the ones the main agent may start (ADR-008). */
+const SNAPSHOT_VERSIONS = [1, 2];
 
 /** Why a run was stopped, when nobody asked to cancel it. */
 const STOP_FAILURES = Object.freeze({
@@ -57,7 +59,7 @@ export function createProcessor({ queue, config, logger, env: source = process.e
 
   async function prepare(execution, signal) {
     const snapshot = execution.inputSnapshot;
-    if (snapshot.version !== SNAPSHOT_VERSION) {
+    if (!SNAPSHOT_VERSIONS.includes(snapshot.version)) {
       throw new ExecutionFailure('agent_failed', 'The execution was created by another version of DevPilot.');
     }
     const folder = await requireFolder(snapshot);
@@ -108,6 +110,37 @@ export function createProcessor({ queue, config, logger, env: source = process.e
     }
   }
 
+  /** A file that stays must not change the outcome of the run. */
+  const cleanUp = (executionId) =>
+    removeAgentsFiles(executionId).catch((error) => {
+      logger.error('the file with the agents could not be removed', { executionId, code: error.code });
+    });
+
+  /** Runs the CLI, with the added agents if there are any, and returns when it is gone. */
+  async function runAgent(execution, folder, signal) {
+    const { id: executionId, inputSnapshot } = execution;
+    const { agents } = inputSnapshot;
+    try {
+      const mode = agents
+        ? orchestratorMode(await writeAgentsFile(executionId, agentDefinitions(buildAgents(inputSnapshot))), agents)
+        : AGENT_MODE;
+      return await runClaudeCode({
+        command: config.claudeCommand,
+        folder,
+        env,
+        prompt: buildPrompt(inputSnapshot, execution.prompt),
+        executionId,
+        signal,
+        graceMs,
+        mode,
+        onStart: (model) => queue.markRunning(executionId, model),
+        onEvent: (event) => queue.addEvent(executionId, event),
+      });
+    } finally {
+      if (agents) await cleanUp(executionId);
+    }
+  }
+
   async function finish(executionId, outcome) {
     const status = await persist(() => queue.finish(executionId, outcome));
     const failureCode = status === 'failed' ? outcome.failure?.code : undefined;
@@ -135,17 +168,7 @@ export function createProcessor({ queue, config, logger, env: source = process.e
       let outcome;
       try {
         prepared = await prepare(execution, signal);
-        outcome = await runClaudeCode({
-          command: config.claudeCommand,
-          folder: prepared.folder,
-          env,
-          prompt: buildPrompt(execution.inputSnapshot, execution.prompt),
-          executionId,
-          signal,
-          graceMs,
-          onStart: (model) => queue.markRunning(executionId, model),
-          onEvent: (event) => queue.addEvent(executionId, event),
-        });
+        outcome = await runAgent(execution, prepared.folder, signal);
       } catch (error) {
         if (signal.aborted) outcome = { status: 'stopped', failure: null, result: null };
         else if (error instanceof ExecutionFailure) outcome = { status: 'failed', failure: error, result: null };
@@ -179,6 +202,7 @@ export function createProcessor({ queue, config, logger, env: source = process.e
         const executionId = execution.id;
         logger.warn('finishing an execution left by an earlier worker', { executionId });
         await killRunProcesses(executionId);
+        await cleanUp(executionId);
         const message =
           execution.baseCommit === null
             ? 'The worker stopped before the agent started.'
