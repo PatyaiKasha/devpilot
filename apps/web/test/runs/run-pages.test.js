@@ -337,6 +337,9 @@ describe('Run page', () => {
       { type: 'tool_used', tool: 'edit', path: 'a', succeeded: true },
       { type: 'action_denied', tool: 'read', path: '.env' },
       { type: 'action_denied', tool: 'write', path: null },
+      { type: 'agent_started', agentCall: 1, agentProfileId: 'agent-2', text: 'Check it.' },
+      { type: 'agent_finished', agentCall: 1, succeeded: true },
+      { type: 'agent_finished', agentCall: 2, succeeded: false },
     ]);
     await tick();
     expect(status()).toBe('Running');
@@ -348,6 +351,9 @@ describe('Run page', () => {
       'Edited a',
       'Denied: read .env',
       'Denied: write (outside the project, or no single file)',
+      'Started an agent: Check it.',
+      'The agent finished',
+      'The agent stopped with an error',
     ]);
     expect(requestsTo('GET', /\/diff$/)).toEqual([]);
 
@@ -358,7 +364,7 @@ describe('Run page', () => {
     expect(screen.getByRole('region', { name: 'Diff' }).textContent).toContain('-old\n+new');
 
     // Each poll asked for what came after the last event, and there are no more of them.
-    expect(polls().map((r) => r.query.after)).toEqual(['0', '0', '5']);
+    expect(polls().map((r) => r.query.after)).toEqual(['0', '0', '8']);
     await tick(POLL_MS * 10);
     expect(polls()).toHaveLength(3);
   });

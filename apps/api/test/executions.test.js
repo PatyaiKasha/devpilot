@@ -13,6 +13,8 @@ import { createDbClient } from '@devpilot/database';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createActor } from '../src/auth/actor.js';
+import { createExecutionRepository } from '../src/modules/executions/execution.repository.js';
+import { createExecutionService } from '../src/modules/executions/execution.service.js';
 
 import { createTestApp, TEST_DATABASE_URL } from './helpers.js';
 
@@ -122,6 +124,7 @@ describe.skipIf(!TEST_DATABASE_URL)('Agent Executions API', () => {
         projectId: project.id,
         projectName: 'App',
         taskId: null,
+        agents: [],
         adapter: 'claude_code',
         model: null,
         status: 'queued',
@@ -239,9 +242,95 @@ describe.skipIf(!TEST_DATABASE_URL)('Agent Executions API', () => {
     });
 
     it('validates the body', async () => {
-      for (const bad of [{ prompt: '   ' }, { timeoutSeconds: 59 }, { status: 'running' }, { localPath: '/etc' }]) {
+      for (const bad of [{ prompt: '   ' }, { timeoutSeconds: 59 }, { status: 'running' }, { localPath: '/etc' }, { agents: [] }]) {
         expectError(await call('POST', '', input(bad)), 400, 'VALIDATION_ERROR');
       }
+    });
+  });
+
+  // The endpoint refuses `agents` until the worker can start them (contract
+  // §21), so these tests create the execution through the service.
+  describe('added agents (ADR-008)', () => {
+    const create = (agents, overrides = {}) =>
+      createExecutionService({ repository: createExecutionRepository(db) }).createExecution(createActor(OWNER), {
+        ...input(overrides),
+        taskId: null,
+        timeoutSeconds: 1800,
+        agents,
+      });
+    const add = ({ id }, canEdit = false) => ({ agentProfileId: id, canEdit });
+
+    it('the endpoint does not accept them yet', async () => {
+      const { details } = expectError(await call('POST', '', input({ agents: [add(await createProfile())] })), 400, 'VALIDATION_ERROR');
+      expect(JSON.stringify(details)).toContain('agents');
+      expect(await count()).toBe(0);
+    });
+
+    it('are returned in the order of the request, everywhere but in lists', async () => {
+      const [developer, tester] = [await createProfile({ name: 'Developer' }), await createProfile({ name: 'Tester' })];
+      const { id } = await create([add(tester), add(developer, true)]);
+      await db.agentProfile.update({ where: { id: tester.id }, data: { name: 'Renamed' } });
+      const agents = [
+        { agentProfileId: tester.id, agentProfileName: 'Tester', canEdit: false },
+        { agentProfileId: developer.id, agentProfileName: 'Developer', canEdit: true },
+      ];
+      expect(expectResponse(await call('GET', `/${id}`), 200, executionResponseSchema).data.agents).toEqual(agents);
+      expect(expectResponse(await call('GET', ''), 200, executionListResponseSchema).data[0]).not.toHaveProperty('agents');
+      const cancelled = expectResponse(await call('POST', `/${id}/cancel`), 200, executionResponseSchema).data;
+      expect(cancelled).toMatchObject({ status: 'cancelled', agents });
+    });
+
+    it('get a snapshot of their own, which an older worker does not accept', async () => {
+      const developer = await createProfile({ name: 'Developer', role: 'developer', instructions: 'Build.', capabilities: [] });
+      const document = (title, data) =>
+        db.knowledgeDocument.create({ data: { ownerId: OWNER, title, category: 'coding_rules', content: title, ...data } });
+      const [main, own, archived] = [await document('Main'), await document('Own'), await document('Old', { archivedAt: NOW })];
+      await db.agentProfileKnowledgeDocument.createMany({
+        data: [[profile, main], [developer, own], [developer, archived]].map(([agent, { id }]) => ({
+          agentProfileId: agent.id,
+          knowledgeDocumentId: id,
+        })),
+      });
+      const { id } = await create([add(developer, true)]);
+      await db.agentProfile.update({ where: { id: developer.id }, data: { instructions: 'Changed.' } });
+
+      const { inputSnapshot } = await db.agentExecution.findUnique({ where: { id } });
+      expect(inputSnapshot).toEqual({
+        version: 2,
+        profile: { name: 'Reviewer', role: 'reviewer', instructions: 'Review.', capabilities: ['docs'] },
+        project: { name: 'App', instructions: 'Use ESM.', localPath: '/srv/projects/app' },
+        knowledgeDocuments: [{ id: main.id, title: 'Main', category: 'coding_rules', content: 'Main' }],
+        task: null,
+        agents: [
+          {
+            agentProfileId: developer.id,
+            canEdit: true,
+            profile: { name: 'Developer', role: 'developer', instructions: 'Build.', capabilities: [] },
+            knowledgeDocuments: [{ id: own.id, title: 'Own', category: 'coding_rules', content: 'Own' }],
+          },
+        ],
+      });
+    });
+
+    it('are reported by their place when they are unknown, with the other bad references', async () => {
+      const foreign = await createProfile({ ownerId: OTHER_OWNER });
+      const agents = [add(await createProfile()), add(foreign), add({ id: UNKNOWN_ID }), add({ id: 'not-a-uuid' })];
+      await expect(create(agents, { projectId: UNKNOWN_ID })).rejects.toMatchObject({
+        code: 'INVALID_REFERENCE',
+        details: [
+          { field: 'projectId', code: 'not_found' },
+          { field: 'agents.1.agentProfileId', code: 'not_found' },
+          { field: 'agents.2.agentProfileId', code: 'not_found' },
+          { field: 'agents.3.agentProfileId', code: 'not_found' },
+        ],
+      });
+      expect(await count()).toBe(0);
+    });
+
+    it('must be enabled', async () => {
+      const agents = [add(await createProfile()), add(await createProfile({ isEnabled: false }))];
+      await expect(create(agents)).rejects.toMatchObject({ code: 'AGENT_PROFILE_DISABLED' });
+      expect(await count()).toBe(0);
     });
   });
 
@@ -372,7 +461,9 @@ describe.skipIf(!TEST_DATABASE_URL)('Agent Executions API', () => {
         [5, 'action_denied', { tool: 'read', path: null }],
         [1, 'status_changed', { status: 'running' }],
         [2, 'message', { text: 'Looking.', raw: 'not for clients' }],
-        [4, 'tool_used', { tool: 'edit', path: 'README.md', succeeded: true }],
+        [4, 'tool_used', { agentCall: 1, tool: 'edit', path: 'README.md', succeeded: true }],
+        [3, 'agent_started', { agentCall: 1, agentProfileId: profile.id, text: 'Fix it.', raw: 'not for clients' }],
+        [6, 'agent_finished', { agentCall: 1, succeeded: false }],
       );
       const first = await poll(id, '?limit=2');
       const createdAt = NOW.toISOString();
@@ -380,18 +471,20 @@ describe.skipIf(!TEST_DATABASE_URL)('Agent Executions API', () => {
         status: 'running',
         events: [
           { sequence: 1, type: 'status_changed', createdAt, status: 'running' },
-          { sequence: 2, type: 'message', createdAt, text: 'Looking.' },
+          { sequence: 2, type: 'message', createdAt, agentCall: null, text: 'Looking.' },
         ],
         nextAfter: 2,
         hasMore: true,
       });
-      expect(await poll(id, `?limit=2&after=${first.nextAfter}`)).toEqual({
+      expect(await poll(id, `?limit=4&after=${first.nextAfter}`)).toEqual({
         status: 'running',
         events: [
-          { sequence: 4, type: 'tool_used', createdAt, tool: 'edit', path: 'README.md', succeeded: true },
-          { sequence: 5, type: 'action_denied', createdAt, tool: 'read', path: null },
+          { sequence: 3, type: 'agent_started', createdAt, agentCall: 1, agentProfileId: profile.id, text: 'Fix it.' },
+          { sequence: 4, type: 'tool_used', createdAt, agentCall: 1, tool: 'edit', path: 'README.md', succeeded: true },
+          { sequence: 5, type: 'action_denied', createdAt, agentCall: null, tool: 'read', path: null },
+          { sequence: 6, type: 'agent_finished', createdAt, agentCall: 1, succeeded: false },
         ],
-        nextAfter: 5,
+        nextAfter: 6,
         hasMore: false,
       });
     });

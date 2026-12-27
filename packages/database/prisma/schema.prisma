@@ -222,6 +222,7 @@ model AgentProfile {
   projects           AgentProfileProject[]
   knowledgeDocuments AgentProfileKnowledgeDocument[]
   executions         AgentExecution[]
+  addedToExecutions  AgentExecutionAgent[]
 
   // Lists: owner scope, `isEnabled` / `role` filters, default sort `updatedAt desc` (G-03).
   @@index([ownerId, updatedAt])
@@ -285,46 +286,47 @@ model AgentProfileKnowledgeDocument {
 // - a suggestion, or a pending one, needs changes_tree, and never both;
 // - input_snapshot is a JSON object and changed_files a JSON array.
 model AgentExecution {
-  id                   String           @id @default(uuid()) @db.Uuid
-  ownerId              String           @map("owner_id") @db.Uuid
-  agentProfileId       String           @map("agent_profile_id") @db.Uuid
-  agentProfile         AgentProfile     @relation(fields: [agentProfileId], references: [id], onDelete: Restrict)
-  agentProfileName     String           @map("agent_profile_name") @db.VarChar(100)
-  projectId            String           @map("project_id") @db.Uuid
-  project              Project          @relation(fields: [projectId], references: [id], onDelete: Restrict)
-  projectName          String           @map("project_name") @db.VarChar(100)
-  taskId               String?          @map("task_id") @db.Uuid
-  task                 Task?            @relation(fields: [taskId], references: [id], onDelete: SetNull)
-  adapter              String           @default("claude_code") @db.VarChar(32)
+  id                   String                @id @default(uuid()) @db.Uuid
+  ownerId              String                @map("owner_id") @db.Uuid
+  agentProfileId       String                @map("agent_profile_id") @db.Uuid
+  agentProfile         AgentProfile          @relation(fields: [agentProfileId], references: [id], onDelete: Restrict)
+  agentProfileName     String                @map("agent_profile_name") @db.VarChar(100)
+  projectId            String                @map("project_id") @db.Uuid
+  project              Project               @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  projectName          String                @map("project_name") @db.VarChar(100)
+  taskId               String?               @map("task_id") @db.Uuid
+  task                 Task?                 @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  adapter              String                @default("claude_code") @db.VarChar(32)
   model                String?
-  status               String           @default("queued") @db.VarChar(16)
+  status               String                @default("queued") @db.VarChar(16)
   prompt               String
-  timeoutSeconds       Int              @default(900) @map("timeout_seconds")
-  inputSnapshot        Json             @map("input_snapshot")
-  baseCommit           String?          @map("base_commit") @db.VarChar(64)
+  timeoutSeconds       Int                   @default(900) @map("timeout_seconds")
+  inputSnapshot        Json                  @map("input_snapshot")
+  baseCommit           String?               @map("base_commit") @db.VarChar(64)
   result               String?
-  changedFiles         Json             @default("[]") @map("changed_files")
-  diff                 String           @default("")
-  diffTruncated        Boolean          @default(false) @map("diff_truncated")
-  failureCode          String?          @map("failure_code") @db.VarChar(32)
-  failureMessage       String?          @map("failure_message") @db.VarChar(500)
-  retryAt              DateTime?        @map("retry_at") @db.Timestamptz(3)
-  cancelRequestedAt    DateTime?        @map("cancel_requested_at") @db.Timestamptz(3)
-  changesTree          String?          @map("changes_tree") @db.VarChar(64)
-  commitState          String?          @map("commit_state") @db.VarChar(16)
-  commitMessage        String?          @map("commit_message")
-  commitHash           String?          @map("commit_hash") @db.VarChar(64)
-  commitFailureCode    String?          @map("commit_failure_code") @db.VarChar(32)
-  commitFailureMessage String?          @map("commit_failure_message") @db.VarChar(500)
-  commitRequestedAt    DateTime?        @map("commit_requested_at") @db.Timestamptz(3)
-  commitFinishedAt     DateTime?        @map("commit_finished_at") @db.Timestamptz(3)
-  commitSuggestion     String?          @map("commit_suggestion")
-  suggestionPending    Boolean          @default(false) @map("suggestion_pending")
-  startedAt            DateTime?        @map("started_at") @db.Timestamptz(3)
-  finishedAt           DateTime?        @map("finished_at") @db.Timestamptz(3)
-  createdAt            DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt            DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  changedFiles         Json                  @default("[]") @map("changed_files")
+  diff                 String                @default("")
+  diffTruncated        Boolean               @default(false) @map("diff_truncated")
+  failureCode          String?               @map("failure_code") @db.VarChar(32)
+  failureMessage       String?               @map("failure_message") @db.VarChar(500)
+  retryAt              DateTime?             @map("retry_at") @db.Timestamptz(3)
+  cancelRequestedAt    DateTime?             @map("cancel_requested_at") @db.Timestamptz(3)
+  changesTree          String?               @map("changes_tree") @db.VarChar(64)
+  commitState          String?               @map("commit_state") @db.VarChar(16)
+  commitMessage        String?               @map("commit_message")
+  commitHash           String?               @map("commit_hash") @db.VarChar(64)
+  commitFailureCode    String?               @map("commit_failure_code") @db.VarChar(32)
+  commitFailureMessage String?               @map("commit_failure_message") @db.VarChar(500)
+  commitRequestedAt    DateTime?             @map("commit_requested_at") @db.Timestamptz(3)
+  commitFinishedAt     DateTime?             @map("commit_finished_at") @db.Timestamptz(3)
+  commitSuggestion     String?               @map("commit_suggestion")
+  suggestionPending    Boolean               @default(false) @map("suggestion_pending")
+  startedAt            DateTime?             @map("started_at") @db.Timestamptz(3)
+  finishedAt           DateTime?             @map("finished_at") @db.Timestamptz(3)
+  createdAt            DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
   events               ExecutionEvent[]
+  agents               AgentExecutionAgent[]
 
   // ADR-005: one execution runs at a time. By the lifecycle constraints,
   // "started and not finished" is exactly the status `starting` or `running`.
@@ -341,6 +343,27 @@ model AgentExecution {
   @@index([projectId])
   @@index([taskId])
   @@map("agent_executions")
+}
+
+// `agents` of an execution (contract §7.8, ADR-008): the profiles its main
+// agent may start, in the order of the request (`position` from 0). The name
+// is a copy made at creation. Rows go with their execution (CASCADE); a
+// profile that was added to one cannot be deleted (RESTRICT).
+// CHECK constraint in the migration SQL: position within AGENTS_MAX.
+model AgentExecutionAgent {
+  executionId      String         @map("execution_id") @db.Uuid
+  execution        AgentExecution @relation(fields: [executionId], references: [id], onDelete: Cascade)
+  position         Int            @db.SmallInt
+  agentProfileId   String         @map("agent_profile_id") @db.Uuid
+  agentProfile     AgentProfile   @relation(fields: [agentProfileId], references: [id], onDelete: Restrict)
+  agentProfileName String         @map("agent_profile_name") @db.VarChar(100)
+  canEdit          Boolean        @map("can_edit")
+
+  @@id([executionId, position])
+  @@unique([executionId, agentProfileId])
+  // The foreign key: RESTRICT checks.
+  @@index([agentProfileId])
+  @@map("agent_execution_agents")
 }
 
 // Events of an execution (architecture §8.1, contract §21), read in

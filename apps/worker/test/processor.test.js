@@ -117,6 +117,14 @@ describe.skipIf(!TEST_DATABASE_URL)('execution processor', () => {
     expect(JSON.stringify(record) + logs.join()).not.toContain('private@example');
   });
 
+  it('refuses a run with added agents, which it cannot start yet (ADR-008)', async () => {
+    const { inputSnapshot } = await fixtures.createExecution();
+    await fixtures.cleanUp();
+    const record = await run({}, { data: { inputSnapshot: { ...inputSnapshot, version: 2, agents: [] } } });
+    expect(record).toMatchObject({ status: 'failed', failureCode: 'agent_failed', failureMessage: expect.stringMatching(/another version/) });
+    expect(workspace.records()).toEqual([]);
+  });
+
   it('shows files the agent wrote that Git ignores', async () => {
     const record = await run({ scenario: 'ignoredFiles' });
     expect(record.changedFiles).toEqual([

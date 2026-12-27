@@ -58,6 +58,7 @@ function toCommitDto(record, now) {
 export function toExecutionDto(record, now) {
   return {
     ...toExecutionSummaryDto(record),
+    agents: record.agents.map(({ agentProfileId, agentProfileName, canEdit }) => ({ agentProfileId, agentProfileName, canEdit })),
     prompt: record.prompt,
     timeoutSeconds: record.timeoutSeconds,
     result: record.result,
@@ -69,18 +70,33 @@ export function toExecutionDto(record, now) {
 /** The payload fields each event type returns; anything else stored is left out. */
 const EVENT_FIELDS = Object.freeze({
   status_changed: ['status'],
-  message: ['text'],
-  tool_used: ['tool', 'path', 'succeeded'],
-  action_denied: ['tool', 'path'],
+  message: ['agentCall', 'text'],
+  tool_used: ['agentCall', 'tool', 'path', 'succeeded'],
+  action_denied: ['agentCall', 'tool', 'path'],
+  agent_started: ['agentCall', 'agentProfileId', 'text'],
+  agent_finished: ['agentCall', 'succeeded'],
 });
 
-/** Persistence record → execution event (contract §7.8). */
+/** Persistence record → execution event (contract §7.8). A step without a stored `agentCall` is one of the main agent. */
 export function toExecutionEventDto({ sequence, eventType, payload, createdAt }) {
   return {
     sequence,
     type: eventType,
     createdAt: createdAt.toISOString(),
-    ...Object.fromEntries(EVENT_FIELDS[eventType].map((field) => [field, payload[field]])),
+    ...Object.fromEntries(EVENT_FIELDS[eventType].map((field) => [field, payload[field] ?? null])),
+  };
+}
+
+/** What one agent is: its profile and the documents linked to it. */
+function toAgentSnapshot({ profile, documents }) {
+  return {
+    profile: {
+      name: profile.name,
+      role: profile.role,
+      instructions: profile.instructions,
+      capabilities: [...profile.capabilities],
+    },
+    knowledgeDocuments: documents.map(({ id, title, category, content }) => ({ id, title, category, content })),
   };
 }
 
@@ -88,19 +104,18 @@ export function toExecutionEventDto({ sequence, eventType, payload, createdAt })
  * What the agent will receive, copied when the execution is created
  * (ADR-005, decision 8): later edits of the records do not change a waiting
  * run. The prompt has a column of its own. Never returned by the API.
- * `version` lets the worker recognize the shape of older rows.
+ * `version` lets the worker recognize the shape of older rows. Added agents
+ * (ADR-008) make it version 2, so that a worker which does not know them
+ * refuses the run instead of starting it without them.
  */
-export function toInputSnapshot({ profile, project, documents, task }) {
+export function toInputSnapshot({ profile, project, documents, task, agents = [] }) {
   return {
-    version: 1,
-    profile: {
-      name: profile.name,
-      role: profile.role,
-      instructions: profile.instructions,
-      capabilities: [...profile.capabilities],
-    },
+    version: agents.length > 0 ? 2 : 1,
+    ...toAgentSnapshot({ profile, documents }),
     project: { name: project.name, instructions: project.instructions, localPath: project.localPath },
-    knowledgeDocuments: documents.map(({ id, title, category, content }) => ({ id, title, category, content })),
     task: task && { title: task.title, description: task.description },
+    ...(agents.length > 0 && {
+      agents: agents.map((agent) => ({ agentProfileId: agent.profile.id, canEdit: agent.canEdit, ...toAgentSnapshot(agent) })),
+    }),
   };
 }

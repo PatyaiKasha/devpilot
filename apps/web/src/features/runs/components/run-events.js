@@ -25,6 +25,10 @@ export function RunEvents({ events }) {
 function EventText({ event }) {
   if (event.type === 'message') return <p className={styles.text}>{visibleText(event.text)}</p>;
   if (event.type === 'status_changed') return <p className={styles.eventStatus}>{statusLabel(event.status)}</p>;
+  if (event.type === 'agent_started') return <p className={styles.text}>{visibleText(`Started an agent: ${event.text}`)}</p>;
+  if (event.type === 'agent_finished') {
+    return <p className={styles.eventStatus}>{event.succeeded ? 'The agent finished' : 'The agent stopped with an error'}</p>;
+  }
   const denied = event.type === 'action_denied';
   return (
     <p className={denied ? styles.denied : styles.eventTool}>
