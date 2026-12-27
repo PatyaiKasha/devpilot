@@ -14,7 +14,8 @@ import { createExecutionQueue } from '../src/execution/queue.js';
 import { INIT, ORCHESTRATOR_INIT } from './fake-claude.js';
 import { agentsFilesOf, createFixtures, createWorkspace, isAlive, silentLogger, TEST_DATABASE_URL, waitFor } from './helpers.js';
 
-const OWNER = '30bce500-0000-4000-8000-000000000003';
+// Its own owner: test files run in parallel and delete the records of theirs.
+const OWNER = '30bce500-0000-4000-8000-000000000004';
 
 /** Steps of the fake CLI: `agent_1` of `withAgents` can edit, `agent_2` is read only. */
 const EDITOR = ['start', 'c1', 'agent_1', 'Fix a.txt.'];
