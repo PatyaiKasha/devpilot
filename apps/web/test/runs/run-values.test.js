@@ -131,7 +131,7 @@ describe('run form values', () => {
 
   it('gives the contract payload, the time limit in seconds', () => {
     expect(validateRunForm({ ...values, timeoutMinutes: '20' })).toEqual({
-      input: { projectId: 'p', agentProfileId: 'a', taskId: null, prompt: 'Do it.', timeoutSeconds: 1200 },
+      input: { projectId: 'p', agentProfileId: 'a', taskId: null, prompt: 'Do it.', agents: [], timeoutSeconds: 1200 },
     });
   });
 

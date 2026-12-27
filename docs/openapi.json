@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "DevPilot API",
-    "version": "1.13.0",
+    "version": "1.14.0",
     "description": "Generated from the shared Zod schemas (@devpilot/contracts). The authoritative contract is docs/04-API_CONTRACTS.md. A local installation needs no token and answers 403 FORBIDDEN to a foreign Host or Origin (contract §11)."
   },
   "components": {
@@ -8712,7 +8712,7 @@
         "tags": [
           "Agent Executions"
         ],
-        "description": "Stores the request with a copy of what the agent will receive. Unknown references, an archived task and a task of another project return `422 INVALID_REFERENCE`, with one `details[]` entry each. A disabled profile returns `422 AGENT_PROFILE_DISABLED`, an archived project `422 PROJECT_ARCHIVED`, a project without `localPath` `422 PROJECT_PATH_REQUIRED`. The API only keeps the queue: a separate worker process runs the executions, oldest first, one at a time. While it is not running, they stay `queued`. One created more than 24 hours ago is not started and becomes `failed`.",
+        "description": "Stores the request with a copy of what the agents will receive. With `agents`, the main agent can start these profiles and cannot change files itself, and the default time limit is 1,800 seconds. Unknown references, an archived task and a task of another project return `422 INVALID_REFERENCE`, with one `details[]` entry each. A disabled profile returns `422 AGENT_PROFILE_DISABLED`, an archived project `422 PROJECT_ARCHIVED`, a project without `localPath` `422 PROJECT_PATH_REQUIRED`. The API only keeps the queue: a separate worker process runs the executions, oldest first, one at a time. While it is not running, they stay `queued`. One created more than 24 hours ago is not started and becomes `failed`.",
         "requestBody": {
           "required": true,
           "content": {
@@ -8745,8 +8745,29 @@
                     "minLength": 1,
                     "maxLength": 20000
                   },
+                  "agents": {
+                    "default": [],
+                    "maxItems": 6,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "agentProfileId": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "canEdit": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "agentProfileId",
+                        "canEdit"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
                   "timeoutSeconds": {
-                    "default": 900,
                     "type": "integer",
                     "minimum": 60,
                     "maximum": 3600

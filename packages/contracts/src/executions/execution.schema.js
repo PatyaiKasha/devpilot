@@ -19,6 +19,8 @@ export const EXECUTION_LIMITS = Object.freeze({
   TIMEOUT_SECONDS_MIN: 60,
   TIMEOUT_SECONDS_MAX: 3600,
   TIMEOUT_SECONDS_DEFAULT: 900,
+  /** Of a run with added agents. */
+  ORCHESTRATED_TIMEOUT_SECONDS_DEFAULT: 1800,
   EVENTS_PAGE_DEFAULT: 100,
   EVENTS_PAGE_MAX: 200,
   QUEUE_HOURS_MAX: 24,
@@ -279,21 +281,37 @@ export const executionSchema = z
     path: ['commit', 'state'],
   });
 
-/** The time limit of a run as sent by a client, without its default. */
-export const timeoutSecondsInputSchema = z
-  .number()
-  .int()
-  .min(EXECUTION_LIMITS.TIMEOUT_SECONDS_MIN)
-  .max(EXECUTION_LIMITS.TIMEOUT_SECONDS_MAX);
+/** The agents the main agent of a run may start, as sent by a client (ADR-008). */
+export const executionAgentsInputSchema = z
+  .array(z.strictObject({ agentProfileId: idSchema, canEdit: z.boolean() }))
+  .max(EXECUTION_LIMITS.AGENTS_MAX)
+  .superRefine(checkUniqueAgents);
 
-/** `POST /executions` body (contract §8.10). The service checks every reference. */
-export const createExecutionInputSchema = z.strictObject({
-  agentProfileId: idSchema,
-  projectId: idSchema,
-  taskId: idSchema.nullable().default(null),
-  prompt: requiredTextInputSchema(EXECUTION_LIMITS.PROMPT_MAX),
-  timeoutSeconds: timeoutSecondsInputSchema.default(EXECUTION_LIMITS.TIMEOUT_SECONDS_DEFAULT),
-});
+/**
+ * `POST /executions` body (contract §8.10). The service checks every
+ * reference. The default time limit is longer with added agents.
+ */
+export const createExecutionInputSchema = z
+  .strictObject({
+    agentProfileId: idSchema,
+    projectId: idSchema,
+    taskId: idSchema.nullable().default(null),
+    prompt: requiredTextInputSchema(EXECUTION_LIMITS.PROMPT_MAX),
+    agents: executionAgentsInputSchema.default([]),
+    timeoutSeconds: z.number().int().min(EXECUTION_LIMITS.TIMEOUT_SECONDS_MIN).max(EXECUTION_LIMITS.TIMEOUT_SECONDS_MAX).optional(),
+  })
+  .superRefine(({ agentProfileId, agents }, context) => {
+    const index = agents.findIndex((agent) => agent.agentProfileId === agentProfileId);
+    if (index !== -1) {
+      context.addIssue({ code: 'custom', path: ['agents', index, 'agentProfileId'], message: 'The agent of the run cannot start itself' });
+    }
+  })
+  .transform((input) => ({
+    ...input,
+    timeoutSeconds:
+      input.timeoutSeconds ??
+      EXECUTION_LIMITS[input.agents.length > 0 ? 'ORCHESTRATED_TIMEOUT_SECONDS_DEFAULT' : 'TIMEOUT_SECONDS_DEFAULT'],
+  }));
 
 /** `POST /executions/:executionId/commit` body (contract §8.10). Git refuses a NUL character in a message. */
 export const commitExecutionInputSchema = z.strictObject({

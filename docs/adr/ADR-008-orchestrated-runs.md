@@ -1,6 +1,6 @@
 # ADR-008 — Orchestrated runs: one agent starts others inside a run
 
-**Status:** Accepted, not built yet  
+**Status:** Accepted; the API and the worker are built (#231), the screens are not  
 **Date:** 27 December 2026  
 **Decided by:** project owner (issue #224, O-01…O-08)  
 **Recorded as:** D-026  

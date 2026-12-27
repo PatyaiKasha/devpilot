@@ -13,8 +13,6 @@ import { createDbClient } from '@devpilot/database';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createActor } from '../src/auth/actor.js';
-import { createExecutionRepository } from '../src/modules/executions/execution.repository.js';
-import { createExecutionService } from '../src/modules/executions/execution.service.js';
 
 import { createTestApp, TEST_DATABASE_URL } from './helpers.js';
 
@@ -242,28 +240,25 @@ describe.skipIf(!TEST_DATABASE_URL)('Agent Executions API', () => {
     });
 
     it('validates the body', async () => {
-      for (const bad of [{ prompt: '   ' }, { timeoutSeconds: 59 }, { status: 'running' }, { localPath: '/etc' }, { agents: [] }]) {
+      for (const bad of [{ prompt: '   ' }, { timeoutSeconds: 59 }, { status: 'running' }, { localPath: '/etc' }]) {
         expectError(await call('POST', '', input(bad)), 400, 'VALIDATION_ERROR');
       }
     });
   });
 
-  // The endpoint refuses `agents` until the worker can start them (contract
-  // §21), so these tests create the execution through the service.
   describe('added agents (ADR-008)', () => {
-    const create = (agents, overrides = {}) =>
-      createExecutionService({ repository: createExecutionRepository(db) }).createExecution(createActor(OWNER), {
-        ...input(overrides),
-        taskId: null,
-        timeoutSeconds: 1800,
-        agents,
-      });
+    const post = (agents, overrides = {}) => call('POST', '', input({ agents, ...overrides }));
+    const create = async (agents) => expectResponse(await post(agents), 201, executionResponseSchema).data;
     const add = ({ id }, canEdit = false) => ({ agentProfileId: id, canEdit });
 
-    it('the endpoint does not accept them yet', async () => {
-      const { details } = expectError(await call('POST', '', input({ agents: [add(await createProfile())] })), 400, 'VALIDATION_ERROR');
-      expect(JSON.stringify(details)).toContain('agents');
+    it('validates them, and gives the run more time', async () => {
+      const agent = add(await createProfile());
+      for (const agents of [[agent, agent], [add(profile)], [{ agentProfileId: agent.agentProfileId }]]) {
+        expectError(await post(agents), 400, 'VALIDATION_ERROR');
+      }
       expect(await count()).toBe(0);
+      expect(await create([agent])).toMatchObject({ status: 'queued', timeoutSeconds: 1800 });
+      expect(await create([])).toMatchObject({ agents: [], timeoutSeconds: 900 });
     });
 
     it('are returned in the order of the request, everywhere but in lists', async () => {
@@ -315,21 +310,19 @@ describe.skipIf(!TEST_DATABASE_URL)('Agent Executions API', () => {
     it('are reported by their place when they are unknown, with the other bad references', async () => {
       const foreign = await createProfile({ ownerId: OTHER_OWNER });
       const agents = [add(await createProfile()), add(foreign), add({ id: UNKNOWN_ID }), add({ id: 'not-a-uuid' })];
-      await expect(create(agents, { projectId: UNKNOWN_ID })).rejects.toMatchObject({
-        code: 'INVALID_REFERENCE',
-        details: [
-          { field: 'projectId', code: 'not_found' },
-          { field: 'agents.1.agentProfileId', code: 'not_found' },
-          { field: 'agents.2.agentProfileId', code: 'not_found' },
-          { field: 'agents.3.agentProfileId', code: 'not_found' },
-        ],
-      });
+      const { details } = expectError(await post(agents, { projectId: UNKNOWN_ID }), 422, 'INVALID_REFERENCE');
+      expect(details).toMatchObject([
+        { field: 'projectId', code: 'not_found' },
+        { field: 'agents.1.agentProfileId', code: 'not_found' },
+        { field: 'agents.2.agentProfileId', code: 'not_found' },
+        { field: 'agents.3.agentProfileId', code: 'not_found' },
+      ]);
       expect(await count()).toBe(0);
     });
 
     it('must be enabled', async () => {
       const agents = [add(await createProfile()), add(await createProfile({ isEnabled: false }))];
-      await expect(create(agents)).rejects.toMatchObject({ code: 'AGENT_PROFILE_DISABLED' });
+      expectError(await post(agents), 422, 'AGENT_PROFILE_DISABLED');
       expect(await count()).toBe(0);
     });
   });

@@ -8,6 +8,8 @@ import { EXECUTION_LIMITS, projectRelativePathSchema } from '@devpilot/contracts
 import { ExecutionFailure } from '../execution/failure.js';
 import { storableText } from '../system/text.js';
 
+import { START_TOOLS } from './claude-arguments.js';
+
 const TOOLS = Object.freeze({ Read: 'read', Grep: 'search', Glob: 'search', Edit: 'edit', Write: 'write' });
 const SIGN_IN_ERRORS = new Set(['authentication_failed', 'oauth_org_not_allowed']);
 
@@ -42,29 +44,98 @@ function projectPath(folder, value) {
   return result.success && storableText(relative, relative.length) === relative ? relative : null;
 }
 
-/** Follows one run. `folder` is the real path of the project folder. */
-export function createEventTranslator(folder) {
+const eventText = (text) => storableText(text, EXECUTION_LIMITS.EVENT_TEXT_MAX);
+const hasText = (value) => typeof value === 'string' && value.trim() !== '';
+
+/**
+ * Follows one run. `folder` is the real path of the project folder. With
+ * `agents` and `mainTools` (`orchestratorMode` in claude-arguments.js), the
+ * main agent can start others: then every step names the call it belongs to,
+ * and `violation` watches what the first message does not show (ADR-008).
+ */
+export function createEventTranslator(folder, { agents, mainTools } = {}) {
   const calls = new Map();
+  /** The starts of added agents by the ID of the tool call; steps of an agent name it as their parent. */
+  const agentCalls = new Map();
+  let violation = null;
   const denied = new Set();
   let lastText = null;
   let lastError = null;
   let rateLimit = null;
   let result = null;
 
+  const stopRun = (code, text) => {
+    violation ??= new ExecutionFailure(code, text);
+  };
+  function stopForUnknownAgent() {
+    stopRun('agent_failed', 'Claude Code started an agent that was not added, so the run was stopped.');
+    return [];
+  }
+
+  /** The call that `message` is a step of; null for the main agent, undefined for an agent that must not run. */
+  function callerOf(message) {
+    const parent = agents ? (message.parent_tool_use_id ?? null) : null;
+    return parent === null ? null : agentCalls.get(parent);
+  }
+
+  /** What every event of a step holds. Runs without added agents have no calls. */
+  const callOf = (caller) => (agents ? { agentCall: caller?.number ?? null } : {});
+
+  function onStart(id, name, input) {
+    if (agentCalls.size === EXECUTION_LIMITS.AGENT_CALLS_MAX) {
+      const limit = EXECUTION_LIMITS.AGENT_CALLS_MAX;
+      stopRun('agent_limit_reached', `The main agent tried to start agents more than ${limit} times, so the run was stopped.`);
+      return [];
+    }
+    const { agentProfileId, tools } = agents.get(name);
+    const call = { number: agentCalls.size + 1, name, tools, isIsolated: input.isolation !== undefined, hasFailed: false };
+    agentCalls.set(id, call);
+    const text = hasText(input.prompt) ? eventText(input.prompt) : 'No request.';
+    return [{ type: 'agent_started', payload: { agentCall: call.number, agentProfileId, text } }];
+  }
+
+  /**
+   * The end of a call. The last message of an agent comes only here, in the
+   * data for programs; the text for the main agent is framed by the CLI.
+   */
+  function onAgentEnd({ number, hasFailed }, block, message) {
+    const succeeded = block.is_error !== true && !hasFailed;
+    // The text of an error is the CLI's, and can hold account details.
+    const texts = succeeded ? objects(message.tool_use_result?.content).map(({ text }) => text) : [];
+    const report = texts.filter(hasText).join('\n\n');
+    return [
+      ...(report ? [{ type: 'message', payload: { agentCall: number, text: eventText(report) } }] : []),
+      { type: 'agent_finished', payload: { agentCall: number, succeeded } },
+    ];
+  }
+
   function onAssistant(message) {
+    const caller = callerOf(message);
+    if (caller === undefined) return stopForUnknownAgent();
     // An error of the API arrives as a message of the agent; it is not one.
-    lastError = typeof message.error === 'string' ? message.error : null;
-    if (lastError) return [];
+    const error = typeof message.error === 'string' ? message.error : null;
+    if (caller === null) lastError = error;
+    else caller.hasFailed = error !== null;
+    if (error) return [];
     const events = [];
     for (const block of objects(message.message?.content)) {
-      if (block.type === 'text' && typeof block.text === 'string' && block.text.trim() !== '') {
-        lastText = block.text;
-        events.push({ type: 'message', payload: { text: storableText(block.text, EXECUTION_LIMITS.EVENT_TEXT_MAX) } });
+      if (block.type === 'text' && hasText(block.text)) {
+        // The result of the run is a text of the main agent.
+        if (caller === null) lastText = block.text;
+        events.push({ type: 'message', payload: { ...callOf(caller), text: eventText(block.text) } });
       } else if (block.type === 'tool_use') {
         const input = isObject(block.input) ? block.input : {};
+        if (caller === null && START_TOOLS.includes(block.name) && agents?.has(input.subagent_type)) {
+          events.push(...onStart(block.id, input.subagent_type, input));
+          continue;
+        }
         calls.set(block.id, {
-          tool: Object.hasOwn(TOOLS, block.name) ? TOOLS[block.name] : 'other',
-          path: projectPath(folder, input.file_path ?? input.path),
+          isAllowed: !agents || (caller?.tools ?? mainTools).includes(block.name),
+          step: {
+            ...callOf(caller),
+            tool: Object.hasOwn(TOOLS, block.name) ? TOOLS[block.name] : 'other',
+            path: projectPath(folder, input.file_path ?? input.path),
+          },
         });
       }
     }
@@ -72,17 +143,33 @@ export function createEventTranslator(folder) {
   }
 
   function onUser(message) {
+    if (callerOf(message) === undefined) return stopForUnknownAgent();
     for (const meta of objects(message.tool_result_meta)) {
       if (meta.refused_by !== undefined || meta.permission_decision?.decision === 'reject') denied.add(meta.id);
     }
     return objects(message.message?.content).flatMap((block) => {
-      const call = block.type === 'tool_result' ? calls.get(block.tool_use_id) : undefined;
+      if (block.type !== 'tool_result') return [];
+      const agentCall = agentCalls.get(block.tool_use_id);
+      if (agentCall) return onAgentEnd(agentCall, block, message);
+      const call = calls.get(block.tool_use_id);
       if (!call) return [];
       calls.delete(block.tool_use_id);
-      return denied.has(block.tool_use_id)
-        ? [{ type: 'action_denied', payload: call }]
-        : [{ type: 'tool_used', payload: { ...call, succeeded: block.is_error !== true } }];
+      const { step, isAllowed } = call;
+      const succeeded = block.is_error !== true;
+      // The CLI does not mark the refusal of a tool or an agent that does not exist for the caller.
+      if (denied.has(block.tool_use_id) || (!isAllowed && !succeeded)) return [{ type: 'action_denied', payload: step }];
+      if (!isAllowed) stopRun('agent_failed', 'An agent used a tool that it must not have, so the run was stopped.');
+      return [{ type: 'tool_used', payload: { ...step, succeeded } }];
     });
+  }
+
+  /** The CLI announces the start of an agent before its first step. */
+  function onTaskStarted(message) {
+    const call = agentCalls.get(message.tool_use_id);
+    if (!call || message.subagent_type !== call.name) stopForUnknownAgent();
+    else if (call.isIsolated || message.is_backgrounded === true) {
+      stopRun('agent_failed', 'Claude Code started an agent in the background or in another folder, so the run was stopped.');
+    }
   }
 
   function resetTime() {
@@ -99,8 +186,12 @@ export function createEventTranslator(folder) {
       if (message.type === 'result') result = message;
       if (message.type === 'rate_limit_event' && isObject(message.rate_limit_info)) rateLimit = message.rate_limit_info;
       if (message.type === 'system' && message.subtype === 'permission_denied') denied.add(message.tool_use_id);
+      if (agents && message.type === 'system' && message.subtype === 'task_started') onTaskStarted(message);
       return [];
     },
+
+    /** Why the run must be stopped at once, or null. The events of the same message are valid. */
+    violation: () => violation,
 
     /** The agent's last message, or null. */
     lastMessage() {

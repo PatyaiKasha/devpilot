@@ -31,7 +31,7 @@ datasource db {
 // - status IN ('active', 'archived') (PROJECT_STATUSES);
 // - (status = 'archived') = (archived_at IS NOT NULL).
 // `localPath` is the folder on this computer where an agent execution works
-// (contract §21); the server checks it, the column does not.
+// (contract §7.8); the server checks it, the column does not.
 model Project {
   id                 String                @id @default(uuid()) @db.Uuid
   ownerId            String                @map("owner_id") @db.Uuid
@@ -261,7 +261,7 @@ model AgentProfileKnowledgeDocument {
   @@map("agent_profile_knowledge_documents")
 }
 
-// Agent executions (architecture §8.1, contract §21, ADR-005): one run of an
+// Agent executions (architecture §8.1, contract §7.8, ADR-005): one run of an
 // agent profile on a project, and the queue of the worker (oldest `queued`
 // row first). `agentProfileName` and `projectName` are copies made at
 // creation. `inputSnapshot` is what the agent received; the API never returns
@@ -278,7 +278,7 @@ model AgentProfileKnowledgeDocument {
 // CHECK constraints in the migration SQL:
 // - status IN EXECUTION_STATUSES, adapter IN EXECUTION_ADAPTERS,
 //   failure_code IN EXECUTION_FAILURE_CODES;
-// - the lifecycle rules of contract §21 (failure, retry_at, started_at,
+// - the lifecycle rules of contract §7.8 (failure, retry_at, started_at,
 //   finished_at and cancel_requested_at against the status);
 // - timeout_seconds within EXECUTION_LIMITS;
 // - commit_state, commit_failure_code: values, and the other commit_* columns
@@ -366,7 +366,7 @@ model AgentExecutionAgent {
   @@map("agent_execution_agents")
 }
 
-// Events of an execution (architecture §8.1, contract §21), read in
+// Events of an execution (architecture §8.1, contract §7.8), read in
 // `sequence` order. `payload` holds the fields of the event type; never file
 // contents, raw CLI output or the model's thinking. Rows go with their
 // execution (CASCADE).

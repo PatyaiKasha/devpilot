@@ -1,11 +1,13 @@
 // How Claude Code is started. Tested against the real CLI in
-// docs/research/claude-code-file-rules.md: change nothing here without
-// repeating that probe.
+// docs/research/claude-code-file-rules.md, and for a run with added agents in
+// docs/research/claude-code-orchestrator.md: change nothing here without
+// repeating these probes.
 
 /** The oldest version the file rules were tested with. */
 export const MIN_CLAUDE_VERSION = '2.1.355';
 
-export const AGENT_TOOLS = Object.freeze(['Read', 'Grep', 'Glob', 'Edit', 'Write']);
+const READ_TOOLS = Object.freeze(['Read', 'Grep', 'Glob']);
+export const AGENT_TOOLS = Object.freeze([...READ_TOOLS, 'Edit', 'Write']);
 export const PERMISSION_MODE = 'acceptEdits';
 
 /** Closed for reading and writing. A pattern without a slash matches at any depth. */
@@ -23,22 +25,73 @@ export const DENY_RULES = Object.freeze([
   ...READ_ONLY.map((pattern) => `Edit(${pattern})`),
 ]);
 
-export const CLAUDE_ARGUMENTS = Object.freeze([
+const argumentsWith = (tools, deny) => [
   '-p',
   '--output-format', 'stream-json', '--verbose',
   '--restricted',
-  '--tools', AGENT_TOOLS.join(','),
+  '--tools', tools.join(','),
   '--permission-mode', PERMISSION_MODE,
   '--permission-prompts', 'none',
   '--strict-mcp-config',
   '--disable-slash-commands',
   // Otherwise the CLI keeps a copy of everything the agent read, outside DevPilot.
   '--no-session-persistence',
-  '--settings', JSON.stringify({ permissions: { deny: DENY_RULES } }),
-]);
+  '--settings', JSON.stringify({ permissions: { deny } }),
+];
+
+export const CLAUDE_ARGUMENTS = Object.freeze(argumentsWith(AGENT_TOOLS, DENY_RULES));
 
 /** What `checkFirstMessage` compares the first message with, and the flags that lead to it. */
 export const AGENT_MODE = Object.freeze({ tools: AGENT_TOOLS, permissionMode: PERMISSION_MODE, args: CLAUDE_ARGUMENTS });
+
+const ORCHESTRATOR = 'orchestrator';
+/** The CLI calls the tool that starts an agent `Agent`, and `Task` in its first message. */
+export const START_TOOLS = Object.freeze(['Agent', 'Task']);
+
+/**
+ * What the main agent may not ask for when it starts another one: a Git
+ * worktree, whose changes would be missing in the diff, and another model.
+ */
+export const START_DENY_RULES = Object.freeze(['Agent(isolation:*)', 'Agent(model:*)']);
+
+/** The name of an added agent for the CLI. Never one from a profile: that could equal a built-in agent. */
+const agentName = (index) => `agent_${index + 1}`;
+const toolsOf = ({ canEdit }) => (canEdit ? AGENT_TOOLS : READ_TOOLS);
+
+/**
+ * The content of the file for `orchestratorMode`: the main agent and the added
+ * ones (ADR-008). `Agent(<names>)` works only here; in `--tools` it would
+ * remove the tool.
+ *
+ * @param {{ prompt: string, agents: { description: string, prompt: string, canEdit: boolean }[] }} input
+ *   `prompt`: the rules of the main agent
+ */
+export function agentDefinitions({ prompt, agents }) {
+  const names = agents.map((_agent, index) => agentName(index));
+  return {
+    [ORCHESTRATOR]: { description: 'Coordinates the other agents.', prompt, tools: [`Agent(${names.join(',')})`, ...READ_TOOLS] },
+    ...Object.fromEntries(
+      agents.map((agent, index) => [names[index], { description: agent.description, prompt: agent.prompt, tools: [...toolsOf(agent)] }]),
+    ),
+  };
+}
+
+/**
+ * A run whose main agent starts others. `agentsFile` holds `agentDefinitions`
+ * of the same `agents`, which `createEventTranslator` follows by their names.
+ *
+ * @param {string} agentsFile
+ * @param {{ agentProfileId: string, canEdit: boolean }[]} agents
+ */
+export const orchestratorMode = (agentsFile, agents) => ({
+  tools: ['Task', ...READ_TOOLS],
+  permissionMode: PERMISSION_MODE,
+  args: [...argumentsWith(['Agent', ...AGENT_TOOLS], [...DENY_RULES, ...START_DENY_RULES]), '--agent', ORCHESTRATOR, '--agents', agentsFile],
+  // Otherwise agents run in the background, and the run has several results.
+  env: { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1' },
+  mainTools: READ_TOOLS,
+  agents: new Map(agents.map((agent, index) => [agentName(index), { agentProfileId: agent.agentProfileId, tools: toolsOf(agent) }])),
+});
 
 const SUGGESTION_SYSTEM_PROMPT = [
   'You write one Git commit message for changes that were already made.',

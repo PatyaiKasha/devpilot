@@ -1,6 +1,6 @@
 # DevPilot — API Contracts
 
-**Version:** 1.13.0  
+**Version:** 1.14.0  
 **Status:** Proposed MVP contract baseline (authoritative)  
 **Date:** 27 December 2026  
 **Related documents:** `BACKEND_ARCHITECTURE.md`, `MVP_IMPLEMENTATION_PLAN.md`
@@ -31,7 +31,7 @@ Any contract change must update this document, shared schemas, backend implement
 - Knowledge: global and project-scoped Markdown documents.
 - Overview: read-only dashboard aggregation.
 - Search: search supported persisted records.
-- Agent Executions (after the MVP, ADR-005): queue, read and cancel runs, and commit their changes on request. A separate worker process does the work. Orchestrated runs, where an agent starts other agents (ADR-008), are accepted and described in §21; they stay excluded until they are implemented.
+- Agent Executions (after the MVP, ADR-005): queue, read and cancel runs, and commit their changes on request. A separate worker process does the work. In an orchestrated run the main agent starts other agents that were added to it (ADR-008).
 - GitHub data of a project (after the MVP, ADR-006): open pull requests, open issues and latest commits, read on request.
 - Import of a task from Jira (after the MVP, ADR-007): the values of one issue for the form of a new task, read on request.
 
@@ -463,7 +463,7 @@ An execution is one run of an agent profile on one project (ADR-005, D-016). The
 |---|---|---|
 | `agentProfileName`, `projectName` | string | Copies made at creation; later edits do not change them |
 | `taskId` | string/null | An active task of the same project, or a global task |
-| `agents` | array | The profiles the main agent may start, in the order of the request: `agentProfileId`, `agentProfileName` (a copy made at creation) and `canEdit`. At most 6. Always empty until executions can be created with them (§21) |
+| `agents` | array | The profiles the main agent may start, in the order of the request: `agentProfileId`, `agentProfileName` (a copy made at creation) and `canEdit`. At most 6 |
 | `model` | string/null | The model the CLI reported; null until it is known |
 | `prompt` | string | Required, trimmed, 1–20,000 chars |
 | `timeoutSeconds` | integer | 60–3,600, default 900. Counted from `startedAt` |
@@ -488,7 +488,7 @@ Lists return the same object without `agents`, `prompt`, `timeoutSeconds`, `resu
 | `working_tree_not_clean` | The folder has uncommitted changes |
 | `timed_out` | The time limit was reached |
 | `worker_stopped` | The worker stopped during the run |
-| `agent_limit_reached` | The main agent tried to start agents more than 10 times. Not in use yet (§21) |
+| `agent_limit_reached` | The main agent tried to start agents more than 10 times. The changes until then are kept |
 | `agent_failed` | Any other failure of the agent |
 
 These are values of a stored execution, not HTTP errors: reading a failed execution returns `200`.
@@ -537,8 +537,8 @@ An event is one visible step: `sequence` (integer from 1, ascending, gaps allowe
 | `message` | `agentCall`, `text`: what the agent wrote, 1–20,000 chars |
 | `tool_used` | `agentCall`, `tool`, `path`, `succeeded` |
 | `action_denied` | `agentCall`, `tool`, `path` |
-| `agent_started` | `agentCall`, `agentProfileId`, `text`: what the main agent asked for, 1–20,000 chars. Not in use yet (§21) |
-| `agent_finished` | `agentCall`, `succeeded`. Not in use yet (§21) |
+| `agent_started` | `agentCall`, `agentProfileId`, `text`: what the main agent asked for, 1–20,000 chars |
+| `agent_finished` | `agentCall`, `succeeded`. The report of the agent is the `message` before it |
 
 A start of an agent is a **call**, numbered from 1 to 10 within the execution. `agentCall` is the call a step belongs to, or null for the main agent. The number, and not only the profile, identifies it: one profile can be started several times, also at the same time. The steps of such calls can be mixed, and when an execution is stopped, a call may have no `agent_finished`.
 
@@ -832,7 +832,7 @@ Search result fields: `type`, `id`, `title`, nullable `excerpt`, frontend `url`,
 | Method and path | Request | Success |
 |---|---|---|
 | `GET /executions` | Query: pagination, `projectId`, `agentProfileId`, `taskId`, `status`, `sortBy=createdAt\|updatedAt` (default `createdAt`), `sortOrder` | 200 paginated Execution without long fields |
-| `POST /executions` | `agentProfileId`, `projectId`, `prompt`; optional `taskId`, `timeoutSeconds` | 201 Execution, `queued` |
+| `POST /executions` | `agentProfileId`, `projectId`, `prompt`; optional `taskId`, `timeoutSeconds`, `agents` | 201 Execution, `queued` |
 | `GET /executions/worker` | None | 200 `{ running }` |
 | `GET /executions/:executionId` | Path ID | 200 Execution |
 | `GET /executions/:executionId/events` | Query: `after` (default 0), `limit` 1–200 (default 100) | 200 `{ status, events, nextAfter, hasMore }` |
@@ -853,6 +853,27 @@ Search result fields: `type`, `id`, `title`, nullable `excerpt`, frontend `url`,
 - **Commit.** Allowed for every finished execution whose `commit.state` is `available` or `failed`, whatever its status. The API stores the request; the worker answers it between runs, before the next one. The client polls the execution while the state is `requested` or `suggestion.state` is `writing`. Before the end: `409 EXECUTION_NOT_FINISHED`; `unavailable`: `409 EXECUTION_NOT_COMMITTABLE`; `requested` or `committed`: `409 EXECUTION_ALREADY_COMMITTED`.
 - **What a commit contains.** All changes of the execution that Git does not ignore, exactly as they were when it ended, or nothing: if a file, the index or `HEAD` changed since then, the commit fails and the folder stays as it is. The author is the one in the Git settings of the project. Hooks, editors and signing programs do not run. The commit goes to the branch that is checked out, and nothing is pushed.
 - Executions cannot be edited or deleted in this version.
+
+#### Orchestrated runs
+
+The main agent of an execution can start other agent profiles that the owner added to it (ADR-008). Everything happens inside one execution: one status, one time limit, one diff and one commit. Without added agents an execution has one agent, as before.
+
+```json
+{
+  "agents": [
+    { "agentProfileId": "agent_02J...", "canEdit": true },
+    { "agentProfileId": "agent_03J...", "canEdit": false }
+  ]
+}
+```
+
+- **`agents`:** 0–6 items, default `[]`. Both fields of an item are required. A repeated profile, or the `agentProfileId` of the execution itself, returns `400 VALIDATION_ERROR`.
+- **`canEdit`:** `false` means that this agent can read and search but not change files. With at least one added agent the main agent cannot change files either. It limits an agent, not the execution: the report of a read-only agent can lead the main agent to have another one change a file.
+- **`timeoutSeconds`:** with added agents the default is 1,800. The limits stay 60–3,600, and the time counts for the whole execution.
+- **References.** An unknown profile returns `422 INVALID_REFERENCE` with the field `agents.<index>.agentProfileId` and the code `not_found`. A disabled one returns `422 AGENT_PROFILE_DISABLED`.
+- **Input.** The state of the added profiles and their linked knowledge documents is copied at creation, as for the main one. An added agent also gets the instructions of the project; the request and the task go to the main agent, which passes on what is needed.
+- **Refused steps.** The start of an agent that was not added is refused and appears as `action_denied` with the tool `other`; it has no number. A tool that an agent does not have is refused the same way. If such a step succeeds in spite of that, the execution is stopped with `agent_failed`.
+- **Lists.** `GET /executions?agentProfileId=` matches the main agent only.
 
 ## 9. Validation and PATCH semantics
 
@@ -1130,30 +1151,4 @@ G-01…G-15 were accepted by the project owner on 13 December 2026 (GitHub issue
 | 1.11.0 | 2026-12-26 | Additive: `DELETE /tasks/:taskId` (§8.2) deletes a task for good and keeps its executions, with the error code `TASK_IN_USE` (§10), accepted by the owner in issue #216 (D-025). It replaces the default "Archive only" for tasks (§17). |
 | 1.12.0 | 2026-12-27 | Additive: orchestrated runs (§21, not implemented yet), accepted by the owner in issue #224 (ADR-008, D-026). No change to existing fields or endpoints. |
 | 1.13.0 | 2026-12-27 | Additive: `agents` of an execution, `agentCall` of its events, the events `agent_started` and `agent_finished`, and the failure code `agent_limit_reached` are returned (§6, §7.8). Existing executions return `agents: []` and `agentCall: null`. Creating an execution with `agents` stays unimplemented (§21). Issue #229 (ADR-008, D-026). |
-
-## 21. Creating orchestrated runs (accepted, not implemented)
-
-> **Status:** accepted in ADR-008 (D-026, issue #224). The database, the service and the answers of the API are ready (§6, §7.8), but the worker cannot start added agents yet. Until it can, `POST /executions` refuses `agents` with `400 VALIDATION_ERROR`. The schema of the request is in `packages/contracts/src/executions/orchestration.schema.js`. The change that opens it moves this section to §8.10.
-
-The main agent of an execution can start other agent profiles that the owner added to it. Everything happens inside one execution: one status, one time limit, one diff and one commit. An execution without added agents works as described in §7.8.
-
-(Agent executions were described in this section before version 1.3.0. They are in §6, §7.8 and §8.10, and `localPath` is in §7.1.)
-
-`POST /executions` gets one more optional field:
-
-```json
-{
-  "agents": [
-    { "agentProfileId": "agent_02J...", "canEdit": true },
-    { "agentProfileId": "agent_03J...", "canEdit": false }
-  ]
-}
-```
-
-- **`agents`:** 0–6 items, default `[]`. Both fields of an item are required. A repeated profile, or the `agentProfileId` of the execution itself, returns `400 VALIDATION_ERROR`.
-- **`canEdit`:** `false` means that this agent can read and search but not change files. With at least one added agent the main agent cannot change files either.
-- **`timeoutSeconds`:** with added agents the default is 1,800. The limits stay 60–3,600, and the time counts for the whole execution.
-- **References.** An unknown profile returns `422 INVALID_REFERENCE` with the field `agents.<index>.agentProfileId` and the code `not_found`. A disabled one returns `422 AGENT_PROFILE_DISABLED`.
-- **Input.** The state of the added profiles and their linked knowledge documents is copied at creation, as for the main one.
-- **Refused starts.** The start of an agent that was not added is refused and appears as `action_denied` with the tool `other`.
-- **Lists.** `GET /executions?agentProfileId=` matches the main agent only.
+| 1.14.0 | 2026-12-27 | Additive: `POST /executions` accepts `agents`, as accepted in ADR-008 (D-026), and the worker runs such executions; §21 moved to §8.10. New there: which input an added agent gets, and that a forbidden step which succeeds stops the execution. Issue #231. |

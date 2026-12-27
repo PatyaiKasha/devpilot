@@ -36,7 +36,7 @@ const NOW = '2026-12-17T00:00:00.000Z';
 const byId = (records) => new Map(records.map((record) => [record.id, record]));
 
 describe('starter agent profiles', () => {
-  it('are the six ROADMAP S6 templates', () => {
+  it('are the six ROADMAP S6 templates and the orchestrator (ADR-008)', () => {
     expect(SAMPLE_AGENT_PROFILES.map((profile) => profile.name)).toEqual([
       'Architect',
       'Planner',
@@ -44,6 +44,7 @@ describe('starter agent profiles', () => {
       'Code Reviewer',
       'QA Engineer',
       'Researcher',
+      'Orchestrator',
     ]);
   });
 

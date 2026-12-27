@@ -11,7 +11,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 // Not part of the package's exports: only this test needs the API's side of the lock.
 import { createExecutionRepository } from '../../api/src/modules/executions/execution.repository.js';
 
-import { createFixtures, createWorkspace, git, isAlive, TEST_DATABASE_URL, waitFor } from './helpers.js';
+import { agentsFilesOf, createFixtures, createWorkspace, git, isAlive, TEST_DATABASE_URL, waitFor } from './helpers.js';
 
 const WORKER = fileURLToPath(new URL('../src/worker.js', import.meta.url));
 
@@ -141,6 +141,22 @@ describe.skipIf(!TEST_DATABASE_URL)('worker process', () => {
     const record = await fixtures.read(id);
     expect(record).toMatchObject({ status: 'failed', failureCode: 'worker_stopped' });
     expect(record.changedFiles).toHaveLength(2);
+  });
+
+  it('after a crash of an orchestrated run, no process and no file with the agents is left', async () => {
+    const { id } = await fixtures.createExecution({ isOrchestrated: true });
+    const crashed = startWorker({ scenario: 'orchestrateHang' });
+    await isRunning(id);
+    crashed.child.kill('SIGKILL');
+    await crashed.exited;
+    const left = workspace.records().find((entry) => entry.childPid);
+    expect(agentsFilesOf(id)).toHaveLength(1);
+
+    await isReady(startWorker({ scenario: 'silent' }));
+    expect(agentsFilesOf(id)).toEqual([]);
+    expect([left.pid, left.childPid].filter(isAlive)).toEqual([]);
+    const record = await fixtures.read(id);
+    expect(record).toMatchObject({ status: 'failed', failureCode: 'worker_stopped', changedFiles: [{ path: 'a.txt' }] });
   });
 
   it('after a crash during the call for a commit message, the run stays finished and the next one starts', async () => {
