@@ -327,7 +327,7 @@ test('a run with two other agents starts from the form', async ({ page, request 
   await page.getByRole('button', { name: 'Start run' }).click();
   await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}$/);
   await expect(statusOf(page), output).toHaveText('Completed', { timeout: 30_000 });
-  orchestrated = { url: page.url(), builder: builder.name, reviewer: reviewer.name };
+  orchestrated = { url: page.url(), lead: lead.name, builder: builder.name, reviewer: reviewer.name };
   expect(errors).toEqual([]);
 });
 
@@ -335,8 +335,8 @@ test('its page shows which agent did what', async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto(orchestrated.url);
   const events = page.getByRole('region', { name: 'Events' });
-  const builder = events.getByRole('group', { name: `1. ${orchestrated.builder}` });
-  const reviewer = events.getByRole('group', { name: `2. ${orchestrated.reviewer}` });
+  const builder = events.getByRole('group', { name: `1. ${orchestrated.lead} → ${orchestrated.builder}` });
+  const reviewer = events.getByRole('group', { name: `2. ${orchestrated.lead} → ${orchestrated.reviewer}` });
   await expect(builder).toContainText('Finished');
   await expect(builder).toContainText('Wrote team.txt');
   await expect(builder).toContainText('I wrote team.txt.');
@@ -344,6 +344,8 @@ test('its page shows which agent did what', async ({ page }) => {
   await expect(reviewer).toContainText('Look at <b>a.txt</b>.');
   await expect(reviewer).toContainText('Denied: read .env');
   await expect(reviewer).toContainText('It looks right.');
+  await expect(builder).toContainText(`Asked by ${orchestrated.lead}`);
+  await expect(events.getByRole('listitem').filter({ hasText: 'Two agents can do this.' })).toContainText(orchestrated.lead);
   const details = page.getByRole('complementary', { name: 'Details' });
   await expect(details.getByRole('listitem')).toHaveText([/builder.*Can edit$/, /reviewer.*Read only$/]);
   await expectAccessible(page);

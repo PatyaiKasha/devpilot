@@ -75,10 +75,10 @@ export function RunDetails({ runId }) {
           <Card id="run-events" title="Events">
             {run.agents.length > 0 ? (
               <p className={styles.muted}>
-                Each start of another agent is a group. The steps outside the groups are those of {run.agentProfileName}.
+                {run.agentProfileName} runs this work. Each start of another agent is a group with its steps and its report.
               </p>
             ) : null}
-            <RunEvents events={events} agents={run.agents} isFinal={final} />
+            <RunEvents events={events} agents={run.agents} mainAgent={run.agentProfileName} isFinal={final} />
           </Card>
         </div>
         <RunFacts run={run} />
