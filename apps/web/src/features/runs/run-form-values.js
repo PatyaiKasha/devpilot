@@ -6,7 +6,10 @@ import { createExecutionInputSchema, EXECUTION_LIMITS } from '@devpilot/contract
 
 import { ERROR_CODE_MESSAGES, isApiError } from '../../api/index.js';
 
-export const RUN_FIELDS = Object.freeze(['projectId', 'agentProfileId', 'taskId', 'prompt', 'timeoutMinutes']);
+import { sameAgents } from './run-agents.js';
+
+/** In the order of the form: the first one with an error gets the focus. */
+export const RUN_FIELDS = Object.freeze(['projectId', 'agentProfileId', 'agents', 'taskId', 'prompt', 'timeoutMinutes']);
 
 /** Form value of "nothing chosen". */
 export const NONE = '';
@@ -14,15 +17,33 @@ export const NONE = '';
 const MINUTES_MIN = EXECUTION_LIMITS.TIMEOUT_SECONDS_MIN / 60;
 const MINUTES_MAX = EXECUTION_LIMITS.TIMEOUT_SECONDS_MAX / 60;
 
-export function emptyRunFormValues({ projectId, agentProfileId, taskId } = {}) {
+/** The time limit that a run with these added agents starts with. */
+export function defaultMinutes(agents) {
+  const { TIMEOUT_SECONDS_DEFAULT, ORCHESTRATED_TIMEOUT_SECONDS_DEFAULT } = EXECUTION_LIMITS;
+  return String((agents.length > 0 ? ORCHESTRATED_TIMEOUT_SECONDS_DEFAULT : TIMEOUT_SECONDS_DEFAULT) / 60);
+}
+
+export function emptyRunFormValues({ projectId, agentProfileId, taskId, agents = [] } = {}) {
   return {
     projectId: projectId ?? NONE,
     agentProfileId: agentProfileId ?? NONE,
+    agents,
     taskId: taskId ?? NONE,
     prompt: '',
-    timeoutMinutes: String(EXECUTION_LIMITS.TIMEOUT_SECONDS_DEFAULT / 60),
+    timeoutMinutes: defaultMinutes(agents),
   };
 }
+
+/** Whether the owner entered anything that would be lost. */
+export function hasRunChanges(values, initialValues) {
+  return RUN_FIELDS.some((field) =>
+    field === 'agents' ? !sameAgents(values.agents, initialValues.agents) : values[field] !== initialValues[field],
+  );
+}
+
+/** The API does not say which of the profiles it is, so this blames none of them. */
+export const SOME_PROFILE_DISABLED =
+  'The agent profile of the run or one of the other agents is disabled. Enable it, or choose without it.';
 
 export const LOCAL_PATH_REQUIRED = 'This project has no local folder, so an agent cannot work in it.';
 
@@ -34,6 +55,9 @@ const FIELD_MESSAGES = {
   agentProfileId: {
     too_small: 'Choose an agent profile.',
     not_found: 'This profile no longer exists. Choose another one.',
+  },
+  agents: {
+    not_found: 'An added agent no longer exists. Untick it.',
   },
   taskId: {
     not_found: 'This task no longer exists. Choose another one, or none.',
@@ -53,7 +77,8 @@ const GENERIC_MESSAGE = 'This value is not valid.';
 export function fieldErrorsFrom(issues) {
   const errors = {};
   for (const issue of issues ?? []) {
-    const name = String(issue.path?.[0] ?? issue.field ?? '');
+    // `agents.0.agentProfileId` is about the field `agents`.
+    const name = String(issue.path?.[0] ?? issue.field ?? '').split('.', 1)[0];
     const field = name === 'timeoutSeconds' ? 'timeoutMinutes' : name;
     if (!RUN_FIELDS.includes(field) || errors[field]) continue;
     errors[field] = FIELD_MESSAGES[field][issue.code] ?? FIELD_MESSAGES[field].default ?? GENERIC_MESSAGE;
@@ -71,6 +96,7 @@ export function validateRunForm(values) {
   const parsed = createExecutionInputSchema.safeParse({
     projectId: values.projectId,
     agentProfileId: values.agentProfileId,
+    agents: values.agents,
     taskId: values.taskId === NONE ? null : values.taskId,
     prompt: values.prompt,
     timeoutSeconds: Number(values.timeoutMinutes) * 60,
@@ -86,8 +112,18 @@ const CODE_FIELDS = Object.freeze({
   AGENT_PROFILE_DISABLED: 'agentProfileId',
 });
 
-/** `{ field: message }` for a refused create, empty when the error is about no field. */
-export function submitFieldErrors(error) {
+/** The added agents (`agents` of the sent input) that the API does not know, as profile IDs. */
+export function refusedAgentIds(error, agents) {
+  if (!isApiError(error, 'INVALID_REFERENCE')) return [];
+  const indexes = (error.details ?? []).map(({ field }) => /^agents\.(\d+)\./.exec(field)?.[1]);
+  return agents.filter((_agent, index) => indexes.includes(String(index))).map((agent) => agent.agentProfileId);
+}
+
+/** `{ field: message }` for a refused create with these added agents, empty when the error is about no field. */
+export function submitFieldErrors(error, agents = []) {
+  if (agents.length > 0 && isApiError(error, 'AGENT_PROFILE_DISABLED')) {
+    return { agentProfileId: SOME_PROFILE_DISABLED, agents: SOME_PROFILE_DISABLED };
+  }
   if (isApiError(error, 'VALIDATION_ERROR', 'INVALID_REFERENCE')) return fieldErrorsFrom(error.details);
   const field = isApiError(error) ? CODE_FIELDS[error.code] : undefined;
   if (!field) return {};

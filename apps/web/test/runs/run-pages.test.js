@@ -302,6 +302,142 @@ describe('New run', () => {
     expect(router.push).not.toHaveBeenCalled();
   });
 
+  describe('with other agents', () => {
+    const group = () => screen.getByRole('group', { name: 'Other agents' });
+    const box = (name) => within(group()).getByRole('checkbox', { name });
+    const names = () => within(group()).getAllByRole('checkbox').map((item) => item.labels[0].textContent);
+    const minutes = () => screen.getByRole('textbox', { name: /^Time limit/ });
+    const before = () => screen.getByRole('region', { name: 'Before you start' }).textContent;
+    const start = () => screen.getByRole('button', { name: 'Start run' });
+    const sent = () => requestsTo('POST', '/executions').map((r) => r.body);
+
+    /** The form with `count` profiles, "P1" being the agent of the run. */
+    async function openForm(count, query = {}) {
+      const project = makeProject({ name: 'App', localPath: '/work/app' });
+      const profiles = Array.from({ length: count }, (_, index) => makeProfile({ name: `P${index + 1}`, role: `role ${index + 1}` }));
+      const off = makeProfile({ name: 'Off', isEnabled: false });
+      serve({ projects: [project], profiles: [...profiles, off] });
+      const queryOf = typeof query === 'function' ? query({ profiles, off }) : query;
+      renderPage(NewRunPage, { projectId: project.id, agentProfileId: profiles[0].id, ...queryOf });
+      const user = userEvent.setup();
+      await user.type(await screen.findByRole('textbox', { name: /^Request/ }), 'x');
+      return { user, profiles, off };
+    }
+
+    it('sends exactly the agents that were chosen, read only unless ticked', async () => {
+      const { user, profiles } = await openForm(4);
+      expect(names()).toEqual(['P2', 'P3', 'P4']);
+      expect(box('P2').getAttribute('aria-describedby')).toBeTruthy();
+      expect(within(group()).getByText('role 2')).toBeTruthy();
+      await user.click(box('P2'));
+      await user.click(box('P3'));
+      await user.click(box('P4'));
+      expect(box('Can edit files (P3)').checked).toBe(false);
+      await user.click(box('Can edit files (P3)'));
+      await user.click(box('P2'));
+      expect(names()).toEqual(['P2', 'P3', 'Can edit files (P3)', 'P4', 'Can edit files (P4)']);
+      await user.click(start());
+      await waitFor(() => expect(sent()).toHaveLength(1));
+      expect(sent()[0]).toMatchObject({
+        agentProfileId: profiles[0].id,
+        agents: [{ agentProfileId: profiles[2].id, canEdit: true }, { agentProfileId: profiles[3].id, canEdit: false }],
+        timeoutSeconds: 1800,
+      });
+    });
+
+    it('stops at six and says why', async () => {
+      const { user } = await openForm(8);
+      for (const name of ['P2', 'P3', 'P4', 'P5', 'P6']) await user.click(box(name));
+      expect(box('P8').disabled).toBe(false);
+      expect(screen.queryByText(/most a run can have/)).toBeNull();
+      await user.click(box('P7'));
+      expect([box('P7').disabled, box('P8').disabled]).toEqual([false, true]);
+      expect(within(group()).getByRole('status').textContent).toMatch(/6 agents are added, which is the most/);
+      await user.click(box('P2'));
+      expect(box('P8').disabled).toBe(false);
+    });
+
+    it('takes the agent of the run out of the others, and says so', async () => {
+      const { user } = await openForm(3);
+      await user.click(box('P2'));
+      await user.selectOptions(field(/^Agent profile/), 'P3');
+      expect(names()).toEqual(['P1', 'P2', 'Can edit files (P2)']);
+      expect(within(group()).getByRole('status').textContent).toBe('');
+      await user.selectOptions(field(/^Agent profile/), 'P2');
+      expect(names()).toEqual(['P1', 'P3']);
+      expect(within(group()).getByRole('status').textContent).toMatch(/P2 is now the agent of the run/);
+      expect(minutes().value).toBe('15');
+    });
+
+    it('changes the time limit with the first and the last agent, until the owner edits it', async () => {
+      const { user } = await openForm(3);
+      expect(minutes().value).toBe('15');
+      await user.click(box('P2'));
+      await user.click(box('P3'));
+      expect(minutes().value).toBe('30');
+      await user.click(box('P2'));
+      expect(minutes().value).toBe('30');
+      await user.click(box('P3'));
+      expect(minutes().value).toBe('15');
+      await user.clear(minutes());
+      await user.type(minutes(), '20');
+      await user.click(box('P2'));
+      expect(minutes().value).toBe('20');
+      await user.click(box('P2'));
+      expect(minutes().value).toBe('20');
+    });
+
+    it('says what such a run does, and that it changes nothing when nobody can edit', async () => {
+      const { user } = await openForm(3);
+      expect(before()).toMatch(/The agent changes files/);
+      await user.click(box('P2'));
+      expect(before()).toMatch(/cannot change files itself.*this run will change nothing.*plan limit/);
+      expect(before()).not.toMatch(/The agent changes files/);
+      await user.click(box('Can edit files (P2)'));
+      expect(before()).not.toMatch(/will change nothing|others can only read/);
+      await user.click(box('P3'));
+      expect(before()).toMatch(/others can only read.*limits an agent, not the run/);
+    });
+
+    it('marks the added agent that the API does not know, until it is unticked', async () => {
+      const { user } = await openForm(3);
+      await user.click(box('P2'));
+      await user.click(box('P3'));
+      api.failNext('POST', /^\/executions$/, {
+        status: 422, code: 'INVALID_REFERENCE', details: [{ field: 'agents.1.agentProfileId', code: 'not_found', message: 'x' }],
+      });
+      await user.click(start());
+      expect(await within(group()).findByText('An added agent no longer exists. Untick it.')).toBeTruthy();
+      expect([box('P2'), box('P3')].map((item) => item.getAttribute('aria-invalid'))).toEqual([null, 'true']);
+      await waitFor(() => expect(document.activeElement).toBe(box('P3')));
+      await user.click(box('P2'));
+      expect(box('P3').getAttribute('aria-invalid')).toBe('true');
+      await user.click(box('P3'));
+      expect(within(group()).queryByText(/no longer exists/)).toBeNull();
+    });
+
+    it('does not blame one profile when any of them can be the disabled one', async () => {
+      const { user } = await openForm(2);
+      await user.click(box('P2'));
+      api.failNext('POST', /^\/executions$/, { status: 422, code: 'AGENT_PROFILE_DISABLED' });
+      await user.click(start());
+      expect(await screen.findAllByText(/The agent profile of the run or one of the other agents is disabled/)).toHaveLength(2);
+      await user.click(box('P2'));
+      expect(screen.queryByText(/is disabled/)).toBeNull();
+    });
+
+    it('starts with the agents of the link, and says which kind was left out', async () => {
+      const { profiles } = await openForm(3, ({ profiles: [, second, third], off }) => ({
+        agents: `${second.id}:edit,${off.id}:read,${third.id}:read`,
+      }));
+      expect(profiles).toHaveLength(3);
+      expect([box('P2').checked, box('Can edit files (P2)').checked]).toEqual([true, true]);
+      expect([box('P3').checked, box('Can edit files (P3)').checked]).toEqual([true, false]);
+      expect(minutes().value).toBe('30');
+      expect(screen.getByText(/linked other agents are disabled or do not exist/)).toBeTruthy();
+    });
+  });
+
   it('says what is missing when no run can be started', async () => {
     serve({ projects: [makeProject()], profiles: [makeProfile({ isEnabled: false })] });
     renderPage(NewRunPage);
@@ -337,9 +473,6 @@ describe('Run page', () => {
       { type: 'tool_used', tool: 'edit', path: 'a', succeeded: true },
       { type: 'action_denied', tool: 'read', path: '.env' },
       { type: 'action_denied', tool: 'write', path: null },
-      { type: 'agent_started', agentCall: 1, agentProfileId: 'agent-2', text: 'Check it.' },
-      { type: 'agent_finished', agentCall: 1, succeeded: true },
-      { type: 'agent_finished', agentCall: 2, succeeded: false },
     ]);
     await tick();
     expect(status()).toBe('Running');
@@ -351,10 +484,11 @@ describe('Run page', () => {
       'Edited a',
       'Denied: read .env',
       'Denied: write (outside the project, or no single file)',
-      'Started an agent: Check it.',
-      'The agent finished',
-      'The agent stopped with an error',
     ]);
+    // A run with one agent has no groups and does not speak of others.
+    expect(events.queryByRole('group')).toBeNull();
+    expect(events.queryByText(/another agent/)).toBeNull();
+    expect(screen.queryByText('Other agents')).toBeNull();
     expect(requestsTo('GET', /\/diff$/)).toEqual([]);
 
     api.advance(run, { status: 'completed', result: 'Done.', changedFiles: [{ path: 'a', change: 'modified', ignored: false }] });
@@ -364,9 +498,92 @@ describe('Run page', () => {
     expect(screen.getByRole('region', { name: 'Diff' }).textContent).toContain('-old\n+new');
 
     // Each poll asked for what came after the last event, and there are no more of them.
-    expect(polls().map((r) => r.query.after)).toEqual(['0', '0', '8']);
+    expect(polls().map((r) => r.query.after)).toEqual(['0', '0', '5']);
     await tick(POLL_MS * 10);
     expect(polls()).toHaveLength(3);
+  });
+
+  describe('with other agents', () => {
+    const agents = [
+      { agentProfileId: 'agent-2', agentProfileName: 'Builder', canEdit: true },
+      { agentProfileId: 'agent-3', agentProfileName: 'Reviewer', canEdit: false },
+    ];
+    const started = (agentCall, agentProfileId, text) => ({ type: 'agent_started', agentCall, agentProfileId, text });
+    const group = (name) => screen.getByRole('group', { name });
+
+    it('shows which agent did what while the calls are mixed, and keeps a closed group closed', async () => {
+      withClock();
+      const run = makeRun({ status: 'running', agentProfileName: 'Lead', agents });
+      serve({ runs: [run], events: { [run.id]: [
+        { type: 'message', text: 'Planning.' },
+        started(1, 'agent-2', 'Fix <b>it</b>.'),
+        started(2, 'agent-3', 'Check it.'),
+        { type: 'tool_used', agentCall: 2, tool: 'read', path: 'a', succeeded: true },
+        { type: 'tool_used', agentCall: 1, tool: 'edit', path: 'a', succeeded: true },
+      ] } });
+      open(run);
+      await tick(0);
+      const builder = group('1. Builder');
+      expect(builder.textContent).toMatch(/Working.*Asked for.*Fix <b>it<\/b>\..*Edited a/);
+      expect(builder.textContent).not.toContain('Read a');
+      expect(group('2. Reviewer').textContent).toMatch(/Working.*Check it\..*Read a/);
+      expect(screen.getByText(/The steps outside the groups are those of Lead/)).toBeTruthy();
+      expect(screen.getByText(/The agents are working and can change files/)).toBeTruthy();
+
+      expect([builder.open, group('2. Reviewer').open]).toEqual([true, true]);
+      const summary = builder.querySelector('summary');
+      summary.focus();
+      fireEvent.click(summary);
+      expect(builder.open).toBe(false);
+
+      api.addEvents(run, [
+        { type: 'tool_used', agentCall: 1, tool: 'write', path: 'b', succeeded: true },
+        { type: 'message', agentCall: 1, text: 'Fixed.\u202E' },
+        { type: 'agent_finished', agentCall: 1, succeeded: true },
+        { type: 'agent_finished', agentCall: 2, succeeded: false },
+        started(3, 'agent-2', 'Once more.'),
+      ]);
+      await tick();
+      expect(group('1. Builder')).toBe(builder);
+      expect(builder.open).toBe(false);
+      expect(document.activeElement).toBe(summary);
+      expect(builder.textContent).toMatch(/Finished.*Report.*Fixed\.⟨U\+202E⟩/);
+      expect(group('2. Reviewer').textContent).toContain('Stopped with an error');
+      expect(group('3. Builder').textContent).toContain('Working');
+
+      api.advance(run, { status: 'completed' });
+      await tick();
+      expect(group('3. Builder').textContent).toContain('Ended with the run');
+      expect(screen.getByText(/The agents finished/)).toBeTruthy();
+    });
+
+    it('lists the agents, and passes them on to a new run', async () => {
+      const run = makeRun({ status: 'completed', agents });
+      serve({ runs: [run] });
+      open(run);
+      const link = await screen.findByRole('link', { name: 'New run like this' });
+      expect(new URL(link.href).searchParams.get('agents')).toBe('agent-2:edit,agent-3:read');
+      const details = screen.getByRole('complementary', { name: 'Details' });
+      expect(within(details).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Builder Can edit', 'Reviewer Read only']);
+      expect(within(details).getByRole('link', { name: 'Builder' }).getAttribute('href')).toBe('/agents/agent-2');
+    });
+
+    it('speaks of all agents when the run is cancelled', async () => {
+      withClock();
+      const run = makeRun({ status: 'running', agents: [agents[1]] });
+      serve({ runs: [run] });
+      open(run);
+      await tick(0);
+      expect(screen.getByText(/None of them can change files/)).toBeTruthy();
+      await press(screen.getByRole('button', { name: 'Cancel run' }));
+      const dialog = screen.getByRole('dialog', { name: 'Cancel this run?' });
+      expect(dialog.textContent).toContain('All agents are stopped.');
+      await press(within(dialog).getByRole('button', { name: 'Cancel run' }));
+      expect(screen.getByText(/The agents are being stopped/)).toBeTruthy();
+      api.advance(run, { status: 'cancelled' });
+      await tick();
+      expect(screen.getByText('The run was cancelled and the agents were stopped.')).toBeTruthy();
+    });
   });
 
   it('reads waiting events at once, also of a finished run', async () => {

@@ -12,8 +12,19 @@ import { useApiResource } from '../../../hooks/use-api-resource.js';
 import { useUnsavedChanges } from '../../../unsaved-changes/unsaved-changes-provider.js';
 import { isClosedStatus } from '../../tasks/task-display.js';
 import { listTasks } from '../../tasks/tasks-api.js';
-import { LOCAL_PATH_REQUIRED, NONE, RUN_FIELDS, submitFieldErrors, validateRunForm } from '../run-form-values.js';
+import {
+  defaultMinutes,
+  hasRunChanges,
+  LOCAL_PATH_REQUIRED,
+  NONE,
+  refusedAgentIds,
+  RUN_FIELDS,
+  SOME_PROFILE_DISABLED,
+  submitFieldErrors,
+  validateRunForm,
+} from '../run-form-values.js';
 
+import { AgentsPicker } from './agents-picker.js';
 import styles from './run-form.module.css';
 
 const count = new Intl.NumberFormat('en-US');
@@ -55,15 +66,18 @@ export function RunForm({ initialValues, projects, profiles, onSubmit, onCancel 
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState(null);
   const [pending, setPending] = useState(false);
+  const [refusedIds, setRefusedIds] = useState([]);
+  const [agentsNotice, setAgentsNotice] = useState(null);
+  // The time limit follows the agents until the owner edits it.
+  const [isTimeoutEdited, setIsTimeoutEdited] = useState(false);
 
-  const { projectId } = values;
+  const { projectId, agents } = values;
   const project = projects.find((item) => item.id === projectId);
   const missingFolder = project !== undefined && project.localPath === null;
   const tasks = useApiResource(projectId === NONE ? null : projectId, (signal) => loadTasks(projectId, signal));
 
-  const changed = RUN_FIELDS.some((field) => values[field] !== initialValues[field]);
   // Not while saving: the run opens before the form is gone.
-  useUnsavedChanges(changed && !pending);
+  useUnsavedChanges(hasRunChanges(values, initialValues) && !pending);
 
   // Focus the first invalid field once it is enabled again (fields are
   // disabled while the request is pending).
@@ -78,8 +92,41 @@ export function RunForm({ initialValues, projects, profiles, onSubmit, onCancel 
     focusRequest.current = RUN_FIELDS.find((field) => fieldErrors[field]) ?? null;
   }
 
+  /** `next`: the agents after the change, which may come with a change of the agent of the run. */
+  function changeAgents(next, { notice = null, ...others } = {}) {
+    setValues((current) => ({
+      ...current,
+      ...others,
+      agents: next,
+      ...(isTimeoutEdited ? {} : { timeoutMinutes: defaultMinutes(next) }),
+    }));
+    const stillRefused = refusedIds.filter((id) => next.some((agent) => agent.agentProfileId === id));
+    setRefusedIds(stillRefused);
+    setAgentsNotice(notice);
+    setErrors((current) => ({
+      ...current,
+      agents: stillRefused.length > 0 ? current.agents : undefined,
+      ...('agentProfileId' in others || current.agentProfileId === SOME_PROFILE_DISABLED ? { agentProfileId: undefined } : {}),
+      ...(isTimeoutEdited ? {} : { timeoutMinutes: undefined }),
+    }));
+  }
+
+  /** The agent of a run cannot start itself, so it leaves the other agents. */
+  function changeMainAgent(agentProfileId) {
+    const next = agents.filter((agent) => agent.agentProfileId !== agentProfileId);
+    const { name } = profiles.find((profile) => profile.id === agentProfileId) ?? {};
+    const notice =
+      next.length < agents.length ? `${name} is now the agent of the run, so it was taken out of the other agents.` : null;
+    changeAgents(next, { agentProfileId, notice });
+  }
+
   function handleChange(event) {
     const { name, value } = event.target;
+    if (name === 'agentProfileId') {
+      changeMainAgent(value);
+      return;
+    }
+    if (name === 'timeoutMinutes') setIsTimeoutEdited(true);
     // A task of the project that was chosen before does not fit another one.
     const task = name === 'projectId' ? tasks.data?.find((item) => item.id === values.taskId) : undefined;
     const dropTask = task !== undefined && task.projectId !== null;
@@ -104,7 +151,8 @@ export function RunForm({ initialValues, projects, profiles, onSubmit, onCancel 
     try {
       await onSubmit(input);
     } catch (error) {
-      const fieldErrors = submitFieldErrors(error);
+      const fieldErrors = submitFieldErrors(error, input.agents);
+      setRefusedIds(refusedAgentIds(error, input.agents));
       if (Object.keys(fieldErrors).length > 0) showFieldErrors(fieldErrors);
       else setSubmitError(error);
     } finally {
@@ -148,6 +196,17 @@ export function RunForm({ initialValues, projects, profiles, onSubmit, onCancel 
         </p>
       ) : null}
 
+      <AgentsPicker
+        name="agents"
+        profiles={profiles.filter((profile) => profile.id !== values.agentProfileId)}
+        value={agents}
+        onChange={(next) => changeAgents(next)}
+        disabled={pending}
+        error={errors.agents}
+        notice={agentsNotice}
+        refusedIds={refusedIds}
+      />
+
       <Select
         label="Task"
         placeholder={projectId === NONE ? 'Choose a project first' : 'No task'}
@@ -173,7 +232,11 @@ export function RunForm({ initialValues, projects, profiles, onSubmit, onCancel 
         inputMode="numeric"
         autoComplete="off"
         className={styles.short}
-        hint="1 to 60. The agent is stopped when it is reached."
+        hint={
+          agents.length > 0
+            ? '1 to 60, for all agents together. The run is stopped when it is reached.'
+            : '1 to 60. The agent is stopped when it is reached.'
+        }
         {...fieldProps('timeoutMinutes')}
       />
 
@@ -183,8 +246,14 @@ export function RunForm({ initialValues, projects, profiles, onSubmit, onCancel 
         </h2>
         <ul>
           <li>The project folder must have no uncommitted changes. Commit or stash them first.</li>
-          <li>The agent changes files in that folder at once, without asking. It cannot run commands.</li>
-          <li>What the agent reads is sent to Anthropic, the vendor of Claude Code.</li>
+          {agents.length > 0 ? (
+            <OrchestratedNotes agents={agents} />
+          ) : (
+            <>
+              <li>The agent changes files in that folder at once, without asking. It cannot run commands.</li>
+              <li>What the agent reads is sent to Anthropic, the vendor of Claude Code.</li>
+            </>
+          )}
           <li>
             After the run, review the changes. DevPilot commits them only when you ask for it on the page of the run, and
             never pushes or reverts.
@@ -205,5 +274,32 @@ export function RunForm({ initialValues, projects, profiles, onSubmit, onCancel 
         </Button>
       </div>
     </form>
+  );
+}
+
+/** What a run with added agents does (ADR-008). */
+function OrchestratedNotes({ agents }) {
+  return (
+    <>
+      <li>The agent of the run cannot change files itself. It gives work to the other agents and decides which of them to use.</li>
+      {agents.some((agent) => agent.canEdit) ? (
+        <>
+          <li>
+            The agents with “Can edit files” change files in that folder at once, without asking. No agent can run commands.
+          </li>
+          {agents.every((agent) => agent.canEdit) ? null : (
+            <li>
+              The others can only read. This limits an agent, not the run: its report can lead to another agent changing a file.
+            </li>
+          )}
+        </>
+      ) : (
+        <li>
+          <strong>No added agent can edit files, so this run will change nothing.</strong> No agent can run commands.
+        </li>
+      )}
+      <li>What the agents read is sent to Anthropic, the vendor of Claude Code.</li>
+      <li>Such a run uses more of your plan limit than a run of one agent.</li>
+    </>
   );
 }

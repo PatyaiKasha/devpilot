@@ -58,6 +58,11 @@ test.beforeAll(async ({ request }) => {
     projectIds: [project.id],
     knowledgeDocumentIds: [document.id],
   });
+  const helper = await createRecord(request, 'agent-profiles', {
+    name: longName('QA helper'),
+    role: longName('role', 80),
+    instructions: 'Help.',
+  });
 
   const q = encodeURIComponent(String(stamp));
   screens = {
@@ -74,6 +79,7 @@ test.beforeAll(async ({ request }) => {
     'new profile': ['/agents/new', 'Create profile'],
     'agent profile': [`/agents/${profile.id}`, document.title],
     'new run': [`/runs/new?projectId=${project.id}&agentProfileId=${profile.id}&taskId=${task.id}`, 'Start run'],
+    'new run with agents': [`/runs/new?agentProfileId=${profile.id}&agents=${helper.id}:edit`, 'Start run'],
     models: [`/models?providerId=${provider.id}`, model.name],
     'model panel': [`/models?modelId=${model.id}`, 'Edit model'],
     tools: [`/tools?q=${q}`, tool.name],
@@ -88,7 +94,7 @@ test.beforeAll(async ({ request }) => {
 
 const SCREEN_NAMES = [
   'overview', 'projects', 'new project', 'project', 'project tasks', 'project knowledge', 'project settings',
-  'tasks', 'task panel', 'agents', 'new profile', 'agent profile', 'new run', 'models', 'model panel', 'tools', 'tool panel',
+  'tasks', 'task panel', 'agents', 'new profile', 'agent profile', 'new run', 'new run with agents', 'models', 'model panel', 'tools', 'tool panel',
   'knowledge', 'new document', 'document', 'search', 'not found',
 ];
 

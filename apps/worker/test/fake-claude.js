@@ -181,9 +181,23 @@ const SCENARIOS = {
     write(RESULT);
   },
   silent() {},
-  /** For the E2E journey: what it does depends on the request; "wait" works until it is stopped. */
+  /** Two agents that work at the same time: `agent_1` writes a file, `agent_2` tries a closed one. */
+  orchestratedJourney() {
+    write(ORCHESTRATOR_INIT);
+    write(say('Two agents can do this.'));
+    STEPS.start('c1', 'agent_1', 'Write team.txt.');
+    STEPS.start('c2', 'agent_2', 'Look at <b>a.txt</b>.');
+    STEPS.tool('c2', 'Read', 'a.txt');
+    STEPS.tool('c1', 'Write', 'team.txt');
+    STEPS.tool('c2', 'Read', '.env', { isError: true, meta: { refused_by: 'rule' } });
+    STEPS.end('c1', 'I wrote team.txt.');
+    STEPS.end('c2', 'It looks right.');
+    write({ ...RESULT, result: 'Both agents are done.' });
+  },
+  /** For the E2E journey: what it does depends on the request and the agents; "wait" works until it is stopped. */
   journey(options, prompt) {
     if (prompt.includes('E2E: wait')) return SCENARIOS.hang(options);
+    if (process.argv.includes('--agents')) return SCENARIOS.orchestratedJourney();
     write(INIT);
     write(say('Working on <b>it</b>. <img src=x onerror="document.title=1">'));
     edit();

@@ -200,6 +200,41 @@ p.warning {
   color: var(--color-danger);
 }
 
+.call {
+  min-width: 0;
+}
+
+.call summary {
+  cursor: pointer;
+}
+
+.callTitle {
+  margin-right: var(--space-2);
+  font-weight: var(--font-weight-medium);
+}
+
+.callBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+  padding-left: var(--space-4);
+  border-left: 2px solid var(--color-border);
+}
+
+.callLabel {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.agents {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: 0;
+  list-style: none;
+}
+
 .meta {
   display: grid;
   grid-template-columns: max-content 1fr;

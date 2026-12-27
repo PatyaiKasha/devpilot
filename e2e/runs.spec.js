@@ -32,6 +32,8 @@ let output = '';
 let first;
 /** The address of the run that the folder with uncommitted changes refused. */
 let refusedUrl;
+/** The run with two other agents: its address and their names. */
+let orchestrated;
 
 /** The warning of the four places that wait for a worker (issue #196). */
 const workerWarning = (page) => page.getByText('The worker is not running');
@@ -302,5 +304,63 @@ test('after a commit by the owner a run starts, and is cancelled', async ({ page
   await expect(page.getByText('The run was cancelled and the agent was stopped.')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Changes' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Cancel run' })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('a run with two other agents starts from the form', async ({ page, request }) => {
+  const errors = collectErrors(page);
+  const stamp = Date.now();
+  // What the cancelled run left behind.
+  git(workspace.project, 'add', '.');
+  git(workspace.project, 'commit', '-qm', 'reviewed again', '--allow-empty');
+  const profileOf = (name) =>
+    createRecord(request, 'agent-profiles', { name: `E2E ${name} ${stamp}`, role: name, instructions: 'Work.' }, LOCAL_API);
+  const [lead, builder, reviewer] = [await profileOf('lead'), await profileOf('builder'), await profileOf('reviewer')];
+
+  await page.goto(`/runs/new?projectId=${first.projectId}&agentProfileId=${lead.id}`);
+  const agents = page.getByRole('group', { name: 'Other agents' });
+  await agents.getByRole('checkbox', { name: builder.name, exact: true }).check();
+  await agents.getByRole('checkbox', { name: `Can edit files (${builder.name})` }).check();
+  await agents.getByRole('checkbox', { name: reviewer.name, exact: true }).check();
+  await expect(page.getByRole('textbox', { name: 'Time limit in minutes' })).toHaveValue('30');
+  await page.getByRole('textbox', { name: 'Request' }).fill('E2E: work together.');
+  await page.getByRole('button', { name: 'Start run' }).click();
+  await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}$/);
+  await expect(statusOf(page), output).toHaveText('Completed', { timeout: 30_000 });
+  orchestrated = { url: page.url(), builder: builder.name, reviewer: reviewer.name };
+  expect(errors).toEqual([]);
+});
+
+test('its page shows which agent did what', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto(orchestrated.url);
+  const events = page.getByRole('region', { name: 'Events' });
+  const builder = events.getByRole('group', { name: `1. ${orchestrated.builder}` });
+  const reviewer = events.getByRole('group', { name: `2. ${orchestrated.reviewer}` });
+  await expect(builder).toContainText('Finished');
+  await expect(builder).toContainText('Wrote team.txt');
+  await expect(builder).toContainText('I wrote team.txt.');
+  await expect(builder).not.toContainText('a.txt.');
+  await expect(reviewer).toContainText('Look at <b>a.txt</b>.');
+  await expect(reviewer).toContainText('Denied: read .env');
+  await expect(reviewer).toContainText('It looks right.');
+  const details = page.getByRole('complementary', { name: 'Details' });
+  await expect(details.getByRole('listitem')).toHaveText([/builder.*Can edit$/, /reviewer.*Read only$/]);
+  await expectAccessible(page);
+
+  // By keyboard: a group closes, and its steps are out of the way.
+  await builder.locator('summary').focus();
+  await page.keyboard.press('Enter');
+  await expect(builder.getByText('I wrote team.txt.')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('"New run like this" brings the agents along', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto(orchestrated.url);
+  await page.getByRole('link', { name: 'New run like this' }).click();
+  const agents = page.getByRole('group', { name: 'Other agents' });
+  await expect(agents.getByRole('checkbox', { name: `Can edit files (${orchestrated.builder})` })).toBeChecked();
+  await expect(agents.getByRole('checkbox', { name: `Can edit files (${orchestrated.reviewer})` })).not.toBeChecked();
   expect(errors).toEqual([]);
 });
