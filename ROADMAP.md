@@ -31,7 +31,7 @@ Rules:
 2. A slice is not done until its **Definition of Done** (§5) holds.
 3. Seed data for a slice's entities is added in that slice.
 4. A slice may start only when its **decision gates** (§3) are closed.
-5. Deferred capabilities (workflows, providers' inference, sessions, live integrations) never appear as working UI in any slice. There are three exceptions after the MVP: agent executions, limited to ADR-005 and ADR-008 (files only, local installation; one agent of a run may start others that the owner added, so far through the API only), GitHub data on the project page, limited to ADR-006 (read-only, on request), and the import of a task from Jira, limited to ADR-007 (one issue, read-only, on request). (D-017, D-021, D-023, D-026)
+5. Deferred capabilities (workflows, providers' inference, sessions, live integrations) never appear as working UI in any slice. There are three exceptions after the MVP: agent executions, limited to ADR-005 and ADR-008 (files only, local installation; one agent of a run may start others that the owner added), GitHub data on the project page, limited to ADR-006 (read-only, on request), and the import of a task from Jira, limited to ADR-007 (one issue, read-only, on request). (D-017, D-021, D-023, D-026)
 
 ## 2. Overview
 
@@ -225,6 +225,6 @@ Goal: an empty but real system. The shell is navigable, the API answers with doc
 
 ## 7. After the MVP
 
-In order, and only after S8: execution foundation: worker, queue, one agent CLI adapter (Claude Code first), file access only (architecture Phase 7; D-015, D-016, D-017, ADR-004, ADR-005; built, with its screens under `/runs`, #182, commit on request, #187, D-018, and a suggested commit message, #210, D-022) → orchestrated runs: an agent that starts other agents inside one run (#224, D-026, ADR-008; the worker and the API are built, #231, the screens follow) → workflow templates and session records (MVP plan release 1.1) → GitHub read integration (1.2; its first part, a read-only panel on the project page, was built earlier, #207, D-021, ADR-006; the import of a task from Jira followed it, #205, D-023, ADR-007) → usage/analytics foundation (1.3) → workflow engine (Phase 8). Each one starts with a contract change and an ADR.
+In order, and only after S8: execution foundation: worker, queue, one agent CLI adapter (Claude Code first), file access only (architecture Phase 7; D-015, D-016, D-017, ADR-004, ADR-005; built, with its screens under `/runs`, #182, commit on request, #187, D-018, and a suggested commit message, #210, D-022) → orchestrated runs: an agent that starts other agents inside one run (#224, D-026, ADR-008; built, with its screens, #233) → workflow templates and session records (MVP plan release 1.1) → GitHub read integration (1.2; its first part, a read-only panel on the project page, was built earlier, #207, D-021, ADR-006; the import of a task from Jira followed it, #205, D-023, ADR-007) → usage/analytics foundation (1.3) → workflow engine (Phase 8). Each one starts with a contract change and an ADR.
 
 Estimates are added after DG-1…DG-3 and DG-6 are closed (MVP plan §3).

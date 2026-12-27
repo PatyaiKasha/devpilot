@@ -42,7 +42,12 @@ export function RunDetails({ runId }) {
         actions={
           final ? (
             <ButtonLink
-              href={newRunHref({ projectId: run.projectId, agentProfileId: run.agentProfileId, taskId: run.taskId })}
+              href={newRunHref({
+                projectId: run.projectId,
+                agentProfileId: run.agentProfileId,
+                taskId: run.taskId,
+                agents: run.agents,
+              })}
             >
               New run like this
             </ButtonLink>
@@ -68,7 +73,12 @@ export function RunDetails({ runId }) {
             </Card>
           ) : null}
           <Card id="run-events" title="Events">
-            <RunEvents events={events} />
+            {run.agents.length > 0 ? (
+              <p className={styles.muted}>
+                Each start of another agent is a group. The steps outside the groups are those of {run.agentProfileName}.
+              </p>
+            ) : null}
+            <RunEvents events={events} agents={run.agents} isFinal={final} />
           </Card>
         </div>
         <RunFacts run={run} />
@@ -157,7 +167,11 @@ function RunState({ run, final, pollError, onCancelled }) {
       <ConfirmationDialog
         open={confirming}
         title="Cancel this run?"
-        description="The agent is stopped. The files it has already changed stay as they are in the project folder."
+        description={
+          run.agents.length > 0
+            ? 'All agents are stopped. The files they have already changed stay as they are in the project folder.'
+            : 'The agent is stopped. The files it has already changed stay as they are in the project folder.'
+        }
         confirmLabel="Cancel run"
         cancelLabel="Keep running"
         tone="danger"
@@ -209,12 +223,32 @@ function StateText({ run }) {
       </div>
     );
   }
-  if (isCancelling(run)) return <p>The agent is being stopped. This can take a few seconds.</p>;
+  const hasAgents = run.agents.length > 0;
+  if (isCancelling(run)) return <p>{hasAgents ? 'The agents are' : 'The agent is'} being stopped. This can take a few seconds.</p>;
   if (run.status === 'queued') return <QueuedText />;
   if (run.status === 'cancelled') {
-    return <p>{run.startedAt === null ? 'The run was cancelled before it started.' : 'The run was cancelled and the agent was stopped.'}</p>;
+    if (run.startedAt === null) return <p>The run was cancelled before it started.</p>;
+    return <p>The run was cancelled and {hasAgents ? 'the agents were' : 'the agent was'} stopped.</p>;
   }
-  if (run.status === 'completed') return <p>The agent finished. This does not mean that its changes are correct.</p>;
+  if (run.status === 'completed') {
+    return (
+      <p>
+        {hasAgents
+          ? 'The agents finished. This does not mean that their changes are correct.'
+          : 'The agent finished. This does not mean that its changes are correct.'}
+      </p>
+    );
+  }
+  if (hasAgents) {
+    return (
+      <p>
+        {run.agents.some((agent) => agent.canEdit)
+          ? 'The agents are working and can change files in the project folder.'
+          : 'The agents are reading the project folder. None of them can change files.'}{' '}
+        Do not edit the files until the run has finished.
+      </p>
+    );
+  }
   return <p>The agent is changing files in the project folder. Do not edit them until it has finished.</p>;
 }
 
@@ -258,6 +292,21 @@ function RunFacts({ run }) {
         <dd>
           <Link href={profileHref({ id: run.agentProfileId })}>{run.agentProfileName}</Link>
         </dd>
+        {run.agents.length > 0 ? (
+          <>
+            <dt>Other agents</dt>
+            <dd>
+              <ul className={styles.agents}>
+                {run.agents.map((agent) => (
+                  <li key={agent.agentProfileId}>
+                    <Link href={profileHref({ id: agent.agentProfileId })}>{agent.agentProfileName}</Link>{' '}
+                    <span className={styles.muted}>{agent.canEdit ? 'Can edit' : 'Read only'}</span>
+                  </li>
+                ))}
+              </ul>
+            </dd>
+          </>
+        ) : null}
         <dt>Task</dt>
         <dd>
           {run.taskId ? (

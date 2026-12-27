@@ -87,6 +87,6 @@ Do not implement or simulate:
 - SSE/WebSockets;
 - multi-user collaboration or enterprise permissions.
 
-Agent executions were added after the MVP, limited to ADR-005 (files only, local installation); see D-015 to D-017. One agent of a run can start others that the owner added, so far through the API only (ADR-008, D-026). A read-only GitHub panel on the project page was added too, limited to ADR-006 (D-021), and then the import of a task from a Jira issue, limited to ADR-007 (D-023).
+Agent executions were added after the MVP, limited to ADR-005 (files only, local installation); see D-015 to D-017. One agent of a run can start others that the owner added (ADR-008, D-026). A read-only GitHub panel on the project page was added too, limited to ADR-006 (D-021), and then the import of a task from a Jira issue, limited to ADR-007 (D-023).
 
 An enabled Agent Profile is a saved configuration, not a running agent. AI Tools, Providers and Models are catalog/reference data in the MVP.

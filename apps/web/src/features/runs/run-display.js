@@ -2,6 +2,8 @@
 // the contract enums; only the words and tones live here.
 import { EXECUTION_LIMITS, EXECUTION_STATUSES, isFinalExecutionStatus } from '@devpilot/contracts';
 
+import { agentsParam } from './run-agents.js';
+
 const STATUS_DISPLAY = {
   queued: { label: 'Queued', tone: 'neutral' },
   starting: { label: 'Starting', tone: 'info' },
@@ -98,8 +100,9 @@ export function runHref(run) {
   return { pathname: '/runs/[executionId]', query: { executionId: run.id } };
 }
 
-/** The form of a new run with the given fields filled in: `{ projectId, agentProfileId, taskId }`. */
-export function newRunHref(fields = {}) {
+/** The form of a new run with the given fields filled in: `{ projectId, agentProfileId, taskId, agents }`. */
+export function newRunHref({ agents = [], ...ids } = {}) {
+  const fields = { ...ids, agents: agentsParam(agents) };
   return {
     pathname: '/runs/new',
     query: Object.fromEntries(Object.entries(fields).filter(([, value]) => typeof value === 'string' && value !== '')),

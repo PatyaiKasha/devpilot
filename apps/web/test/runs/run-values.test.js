@@ -14,7 +14,14 @@ import {
   runStatusDisplay,
   visibleText,
 } from '../../src/features/runs/run-display.js';
-import { emptyRunFormValues, submitFieldErrors, validateRunForm } from '../../src/features/runs/run-form-values.js';
+import { parseAgentsParam } from '../../src/features/runs/run-agents.js';
+import {
+  emptyRunFormValues,
+  hasRunChanges,
+  refusedAgentIds,
+  submitFieldErrors,
+  validateRunForm,
+} from '../../src/features/runs/run-form-values.js';
 import { clearFilters, hasFilters, parseListParams, toRouterQuery } from '../../src/features/runs/run-list-query.js';
 
 describe('runsLater', () => {
@@ -122,7 +129,37 @@ describe('run words', () => {
   });
 
   it('links to the form with only the given fields', () => {
-    expect(newRunHref({ projectId: null, taskId: 't1' })).toEqual({ pathname: '/runs/new', query: { taskId: 't1' } });
+    expect(newRunHref({ projectId: null, taskId: 't1', agents: [] })).toEqual({ pathname: '/runs/new', query: { taskId: 't1' } });
+  });
+});
+
+describe('the agents of a link', () => {
+  const profiles = ['main', 'a', 'b:c', 'd', 'e', 'f', 'g', 'h'].map((id) => ({ id }));
+  const parse = (value) => parseAgentsParam(value, { profiles, agentProfileId: 'main' });
+
+  it('come back as they were sent', () => {
+    const agents = [{ agentProfileId: 'b:c', canEdit: true }, { agentProfileId: 'a', canEdit: false }];
+    const { query } = newRunHref({ agents });
+    expect(query).toEqual({ agents: 'b:c:edit,a:read' });
+    expect(parse(query.agents)).toEqual({ agents, leftOut: false });
+    expect(parse(undefined)).toEqual({ agents: [], leftOut: false });
+  });
+
+  it.each([
+    ['an unknown profile', 'x:edit,a:read'],
+    ['the agent of the run', 'main:edit,a:read'],
+    ['a second time', 'a:read,a:edit'],
+    ['an unknown right', 'd:write,a:read'],
+    ['an inherited name as a right', 'd:toString,a:read'],
+    ['no right', 'd,a:read'],
+  ])('leave out %s, and say so', (_name, value) => {
+    expect(parse(value)).toEqual({ agents: [{ agentProfileId: 'a', canEdit: false }], leftOut: true });
+  });
+
+  it('end at six, and a repeated parameter gives none', () => {
+    const { agents, leftOut } = parse(['a', 'b:c', 'd', 'e', 'f', 'g', 'h'].map((id) => `${id}:read`).join(','));
+    expect([agents.length, leftOut]).toEqual([6, true]);
+    expect(parse(['a:read', 'd:read'])).toEqual({ agents: [], leftOut: true });
   });
 });
 
@@ -133,6 +170,29 @@ describe('run form values', () => {
     expect(validateRunForm({ ...values, timeoutMinutes: '20' })).toEqual({
       input: { projectId: 'p', agentProfileId: 'a', taskId: null, prompt: 'Do it.', agents: [], timeoutSeconds: 1200 },
     });
+  });
+
+  it('starts with a longer time limit when there are other agents', () => {
+    const agents = [{ agentProfileId: 'b', canEdit: true }];
+    const input = validateRunForm({ ...emptyRunFormValues({ projectId: 'p', agentProfileId: 'a', agents }), prompt: 'x' });
+    expect(input.input).toMatchObject({ agents, timeoutSeconds: 1800 });
+  });
+
+  it('sees a change of the agents, but not of their order', () => {
+    const [a, b] = ['a', 'b'].map((agentProfileId) => ({ agentProfileId, canEdit: false }));
+    const initial = emptyRunFormValues({ agents: [a, b] });
+    const changed = (agents) => hasRunChanges({ ...initial, agents }, initial);
+    expect(changed([{ ...b }, { ...a }])).toBe(false);
+    expect([changed([a]), changed([a, { ...b, canEdit: true }]), changed([a, { ...b, agentProfileId: 'c' }])]).toEqual([true, true, true]);
+    expect(hasRunChanges({ ...initial, prompt: 'x' }, initial)).toBe(true);
+  });
+
+  it('finds the added agents that the API refused', () => {
+    const agents = ['a', 'b', 'c'].map((agentProfileId) => ({ agentProfileId, canEdit: false }));
+    const details = [{ field: 'agents.2.agentProfileId', code: 'not_found' }, { field: 'taskId', code: 'archived' }];
+    const error = new ApiError({ status: 422, code: 'INVALID_REFERENCE', message: 'x', details, requestId: 'r' });
+    expect(refusedAgentIds(error, agents)).toEqual(['c']);
+    expect(submitFieldErrors(error, agents)).toEqual({ agents: expect.stringMatching(/no longer exists/), taskId: expect.any(String) });
   });
 
   it('names every field that is missing', () => {

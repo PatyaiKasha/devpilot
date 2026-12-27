@@ -11,6 +11,7 @@ import { useProjectChoices } from '../../features/projects/use-project-choices.j
 import { RunForm } from '../../features/runs/components/run-form.js';
 import { WorkerNotice } from '../../features/runs/components/worker-notice.js';
 import styles from '../../features/runs/components/run-page.module.css';
+import { parseAgentsParam } from '../../features/runs/run-agents.js';
 import { runHref } from '../../features/runs/run-display.js';
 import { emptyRunFormValues } from '../../features/runs/run-form-values.js';
 import { createRun } from '../../features/runs/runs-api.js';
@@ -18,8 +19,8 @@ import { useProfileChoices } from '../../features/runs/use-profile-choices.js';
 import { useWorkerState } from '../../features/runs/use-worker-state.js';
 
 /**
- * The form of a new run. `?projectId=`, `?agentProfileId=` and `?taskId=`
- * (links from a project, a profile, a task or an earlier run) fill it in.
+ * The form of a new run. `?projectId=`, `?agentProfileId=`, `?taskId=` and
+ * `?agents=` (links from a project, a profile, a task or an earlier run) fill it in.
  */
 export default function NewRunPage() {
   const router = useRouter();
@@ -101,6 +102,7 @@ function NewRun({ query, projects, profiles, onSubmit, onCancel }) {
   const linked = { projectId: queryId(query.projectId), agentProfileId: queryId(query.agentProfileId) };
   const project = activeProjects.find((item) => item.id === linked.projectId);
   const profile = enabledProfiles.find((item) => item.id === linked.agentProfileId);
+  const { agents, leftOut } = parseAgentsParam(query.agents, { profiles: enabledProfiles, agentProfileId: profile?.id });
   return (
     <>
       <WorkerNotice worker={worker} />
@@ -110,10 +112,14 @@ function NewRun({ query, projects, profiles, onSubmit, onCancel }) {
       {linked.agentProfileId && !profile ? (
         <p className={styles.notice}>The linked profile is disabled or does not exist. Choose another one, or enable it first.</p>
       ) : null}
+      {leftOut ? (
+        <p className={styles.notice}>Some of the linked other agents are disabled or do not exist. They were left out.</p>
+      ) : null}
       <RunForm
         initialValues={emptyRunFormValues({
           projectId: project?.id,
           agentProfileId: profile?.id,
+          agents,
           taskId: queryId(query.taskId),
         })}
         projects={activeProjects}
