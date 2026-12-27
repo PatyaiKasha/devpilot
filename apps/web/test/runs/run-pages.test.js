@@ -516,6 +516,7 @@ describe('Run page', () => {
       const run = makeRun({ status: 'running', agentProfileName: 'Lead', agents });
       serve({ runs: [run], events: { [run.id]: [
         { type: 'message', text: 'Planning.' },
+        { type: 'tool_used', tool: 'read', path: 'plan.md', succeeded: true },
         started(1, 'agent-2', 'Fix <b>it</b>.'),
         started(2, 'agent-3', 'Check it.'),
         { type: 'tool_used', agentCall: 2, tool: 'read', path: 'a', succeeded: true },
@@ -523,14 +524,17 @@ describe('Run page', () => {
       ] } });
       open(run);
       await tick(0);
-      const builder = group('1. Builder');
-      expect(builder.textContent).toMatch(/Working.*Asked for.*Fix <b>it<\/b>\..*Edited a/);
+      const builder = group('1. Lead → Builder');
+      expect(builder.textContent).toMatch(/Working.*Asked by Lead.*Fix <b>it<\/b>\..*Edited a/);
       expect(builder.textContent).not.toContain('Read a');
-      expect(group('2. Reviewer').textContent).toMatch(/Working.*Check it\..*Read a/);
-      expect(screen.getByText(/The steps outside the groups are those of Lead/)).toBeTruthy();
+      expect(group('2. Lead → Reviewer').textContent).toMatch(/Working.*Check it\..*Read a/);
+      // The steps of the main agent carry its name; a change of the status is nobody's step.
+      const steps = screen.getByRole('region', { name: 'Events' }).querySelectorAll('section > ol > li');
+      const outside = [...steps].filter((item) => !item.querySelector('details')).map((item) => item.lastChild.textContent);
+      expect(outside).toEqual(['LeadPlanning.', 'Lead: Read plan.md']);
       expect(screen.getByText(/The agents are working and can change files/)).toBeTruthy();
 
-      expect([builder.open, group('2. Reviewer').open]).toEqual([true, true]);
+      expect([builder.open, group('2. Lead → Reviewer').open]).toEqual([true, true]);
       const summary = builder.querySelector('summary');
       summary.focus();
       fireEvent.click(summary);
@@ -544,16 +548,17 @@ describe('Run page', () => {
         started(3, 'agent-2', 'Once more.'),
       ]);
       await tick();
-      expect(group('1. Builder')).toBe(builder);
+      expect(group('1. Lead → Builder')).toBe(builder);
       expect(builder.open).toBe(false);
       expect(document.activeElement).toBe(summary);
       expect(builder.textContent).toMatch(/Finished.*Report.*Fixed\.⟨U\+202E⟩/);
-      expect(group('2. Reviewer').textContent).toContain('Stopped with an error');
-      expect(group('3. Builder').textContent).toContain('Working');
+      expect(group('2. Lead → Reviewer').textContent).toContain('Stopped with an error');
+      expect(group('3. Lead → Builder').textContent).toContain('Working');
 
       api.advance(run, { status: 'completed' });
       await tick();
-      expect(group('3. Builder').textContent).toContain('Ended with the run');
+      expect(group('3. Lead → Builder').textContent).toContain('Ended with the run');
+      expect(screen.getByText('Completed', { selector: 'li > p' }).textContent).toBe('Completed');
       expect(screen.getByText(/The agents finished/)).toBeTruthy();
     });
 

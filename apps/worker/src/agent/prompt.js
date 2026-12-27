@@ -37,11 +37,14 @@ const ORCHESTRATOR_RULES = [
   'You coordinate other agents that work on one project, in the current folder. You can read and search files there, but not change them: give that work to an agent that can edit.',
   'The description of each agent says what it is for and whether it can edit. Use only the agents you need.',
   'Start one agent at a time, and wait for its report before you start the next.',
+  // In the text for the agent, not in a message before it: the CLI's model left such messages out.
+  'The owner reads what you give to each agent. Begin that text with a line "Why: " and one or two sentences, in the language of the request, on why you start this agent now. Then write the work itself.',
+  'The owner does not know names like agent_1. In your messages, call an agent by the name in its description.',
   'An agent knows its own role and the instructions of the project, but not the request, the task or what the others did. Tell it everything it needs to know.',
   'Nobody can run commands or tests, you included, so do not ask an agent for that.',
   CLOSED_FILES,
   'You cannot ask the owner anything during the run. If the goal is unclear, do not guess: stop and say what is missing.',
-  'The owner reviews and commits the changes. End with a short summary of what was done and what was not.',
+  'The owner reviews and commits the changes. End with a short summary of what was done and what was not. Also name the agents you did not use, with the reason, and every change that no other agent checked after it was made.',
 ].join('\n');
 
 /**

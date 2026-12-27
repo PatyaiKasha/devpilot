@@ -208,6 +208,10 @@ p.warning {
   cursor: pointer;
 }
 
+.actor {
+  color: var(--color-text-primary);
+}
+
 .callTitle {
   margin-right: var(--space-2);
   font-weight: var(--font-weight-medium);

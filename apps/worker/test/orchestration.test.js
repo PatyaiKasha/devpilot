@@ -116,6 +116,10 @@ describe.skipIf(!TEST_DATABASE_URL)('orchestrated runs', () => {
     for (const text of ['Check it.', 'Use ESM.', 'You cannot run commands', 'not change them']) expect(agents.agent_2.prompt).toContain(text);
     expect(agents.agent_2.prompt).not.toMatch(/Small steps|Short sentences|Build it/);
     expect(agents.orchestrator.prompt).toMatch(/one agent at a time[^]*say what is missing/);
+    // The owner sees the decisions of the main agent only when it writes them down.
+    expect(agents.orchestrator.prompt).toMatch(/Begin that text with a line "Why: "[^]*call an agent by the name in its description/);
+    expect(agents.orchestrator.prompt).toMatch(/agents you did not use, with the reason, and every change that no other agent checked/);
+    expect(agents.agent_1.prompt).not.toContain('Why: ');
   });
 
   it('keeps the steps of two agents apart that work at the same time', async () => {
