@@ -44,6 +44,7 @@ const execution = {
   projectId: 'prj_01J',
   projectName: 'DevPilot',
   taskId: null,
+  agents: [{ agentProfileId: 'agent_02J', agentProfileName: 'Developer', canEdit: true }],
   adapter: 'claude_code',
   model: 'claude-example',
   status: 'completed',
@@ -59,7 +60,7 @@ const execution = {
   createdAt: at(0),
   updatedAt: at(2),
 };
-const DETAIL_ONLY = ['prompt', 'timeoutSeconds', 'result', 'changedFiles', 'commit'];
+const DETAIL_ONLY = ['agents', 'prompt', 'timeoutSeconds', 'result', 'changedFiles', 'commit'];
 const summary = Object.fromEntries(Object.entries(execution).filter(([key]) => !DETAIL_ONLY.includes(key)));
 const failure = { code: 'timed_out', message: 'The time limit was reached.', retryAt: null };
 
@@ -80,7 +81,7 @@ describe('execution enums (contract §7.8)', () => {
     expect(EXECUTION_FAILURE_CODES).toEqual([
       'queue_expired',
       'cli_unavailable', 'not_signed_in', 'vendor_key_in_use', 'plan_limit_reached', 'project_path_unavailable',
-      'working_tree_not_clean', 'timed_out', 'worker_stopped', 'agent_failed',
+      'working_tree_not_clean', 'timed_out', 'worker_stopped', 'agent_limit_reached', 'agent_failed',
     ]);
   });
 
@@ -292,15 +293,33 @@ describe('list and events queries (contract §7.8)', () => {
   });
 });
 
+describe('agents of an execution (contract §7.8)', () => {
+  const agent = (id) => ({ agentProfileId: id, agentProfileName: 'Reviewer', canEdit: false });
+  const accepts = (agents) => ok(executionSchema, { ...execution, agents });
+
+  it('are 0 to 6 different profiles with a name and nothing else', () => {
+    const six = ['a', 'b', 'c', 'd', 'e', 'f'].map(agent);
+    expect(accepts([])).toBe(true);
+    expect(accepts(six)).toBe(true);
+    expect(accepts([...six, agent('g')])).toBe(false);
+    expect(accepts([agent('a'), agent('a')])).toBe(false);
+    expect(accepts([without(agent('a'), 'agentProfileName')])).toBe(false);
+    expect(accepts([without(agent('a'), 'canEdit')])).toBe(false);
+    expect(accepts([{ ...agent('a'), instructions: 'private' }])).toBe(false);
+  });
+});
+
 describe('execution events (contract §7.8)', () => {
   const event = (sequence, rest) => ({ sequence, createdAt: at(1), ...rest });
   const events = [
     event(1, { type: 'status_changed', status: 'running' }),
-    event(2, { type: 'message', text: 'Reading the README.' }),
-    event(3, { type: 'tool_used', tool: 'edit', path: 'README.md', succeeded: true }),
-    event(5, { type: 'action_denied', tool: 'read', path: null }),
+    event(2, { type: 'message', agentCall: null, text: 'Reading the README.' }),
+    event(3, { type: 'tool_used', agentCall: 1, tool: 'edit', path: 'README.md', succeeded: true }),
+    event(5, { type: 'action_denied', agentCall: 10, tool: 'read', path: null }),
+    event(6, { type: 'agent_started', agentCall: 1, agentProfileId: 'agent_02J', text: 'Fix the bug.' }),
+    event(7, { type: 'agent_finished', agentCall: 1, succeeded: true }),
   ];
-  const page = { status: 'running', events, nextAfter: 5, hasMore: false };
+  const page = { status: 'running', events, nextAfter: 7, hasMore: false };
 
   it('accepts one of each type, with gaps in the sequence', () => {
     expect(executionEventsPageSchema.parse(page)).toEqual(page);
@@ -319,6 +338,24 @@ describe('execution events (contract §7.8)', () => {
     ['sequence 0', { ...events[0], sequence: 0 }],
   ])('rejects %s', (_, value) => {
     expect(ok(executionEventSchema, value)).toBe(false);
+  });
+
+  it('says of every step which start of an agent it belongs to, or null', () => {
+    for (const step of [events[1], events[2], events[3]]) {
+      for (const agentCall of [null, 1, 10]) expect(ok(executionEventSchema, { ...step, agentCall })).toBe(true);
+      for (const agentCall of [undefined, 0, 11, 1.5, '1']) expect(ok(executionEventSchema, { ...step, agentCall })).toBe(false);
+    }
+    expect(ok(executionEventSchema, { ...events[0], agentCall: null })).toBe(false);
+  });
+
+  it('a start and an end of an agent have exactly their fields', () => {
+    for (const event of [events[4], events[5]]) {
+      expect(ok(executionEventSchema, { ...event, agentCall: null })).toBe(false);
+      expect(ok(executionEventSchema, { ...event, agentCall: 11 })).toBe(false);
+      expect(ok(executionEventSchema, { ...event, extra: 1 })).toBe(false);
+      for (const field of Object.keys(event)) expect(ok(executionEventSchema, without(event, field)), field).toBe(false);
+    }
+    for (const text of ['', 'x'.repeat(20_001)]) expect(ok(executionEventSchema, { ...events[4], text })).toBe(false);
   });
 
   it.each([

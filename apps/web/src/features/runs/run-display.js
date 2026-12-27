@@ -39,6 +39,7 @@ export const FAILURE_MESSAGES = Object.freeze({
   working_tree_not_clean: 'The project folder has uncommitted changes, so the agent was not started. Commit or stash them, then start a new run.',
   timed_out: 'The time limit was reached and the agent was stopped. Its changes so far are below.',
   worker_stopped: 'The worker stopped during the run. The changes that could be stored are below.',
+  agent_limit_reached: `The main agent tried to start other agents more than ${EXECUTION_LIMITS.AGENT_CALLS_MAX} times, so the run was stopped. The changes so far are below.`,
   agent_failed: 'The agent stopped with an error.',
 });
 

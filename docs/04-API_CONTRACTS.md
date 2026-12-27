@@ -1,6 +1,6 @@
 # DevPilot — API Contracts
 
-**Version:** 1.12.0  
+**Version:** 1.13.0  
 **Status:** Proposed MVP contract baseline (authoritative)  
 **Date:** 27 December 2026  
 **Related documents:** `BACKEND_ARCHITECTURE.md`, `MVP_IMPLEMENTATION_PLAN.md`
@@ -433,6 +433,7 @@ An execution is one run of an agent profile on one project (ADR-005, D-016). The
   "projectId": "prj_01J...",
   "projectName": "DevPilot",
   "taskId": null,
+  "agents": [],
   "adapter": "claude_code",
   "model": "claude-example",
   "status": "completed",
@@ -462,6 +463,7 @@ An execution is one run of an agent profile on one project (ADR-005, D-016). The
 |---|---|---|
 | `agentProfileName`, `projectName` | string | Copies made at creation; later edits do not change them |
 | `taskId` | string/null | An active task of the same project, or a global task |
+| `agents` | array | The profiles the main agent may start, in the order of the request: `agentProfileId`, `agentProfileName` (a copy made at creation) and `canEdit`. At most 6. Always empty until executions can be created with them (§21) |
 | `model` | string/null | The model the CLI reported; null until it is known |
 | `prompt` | string | Required, trimmed, 1–20,000 chars |
 | `timeoutSeconds` | integer | 60–3,600, default 900. Counted from `startedAt` |
@@ -473,7 +475,7 @@ An execution is one run of an agent profile on one project (ADR-005, D-016). The
 | `startedAt` | datetime/null | When the worker took the execution; null while `queued` |
 | `finishedAt` | datetime/null | Set exactly when the status is final |
 
-Lists return the same object without `prompt`, `timeoutSeconds`, `result`, `changedFiles` and `commit`. The project folder, the snapshot of the agent's input, account details and cost estimates are never returned.
+Lists return the same object without `agents`, `prompt`, `timeoutSeconds`, `result`, `changedFiles` and `commit`. The project folder, the snapshot of the agent's input, account details and cost estimates are never returned.
 
 | Failure code | Meaning |
 |---|---|
@@ -486,6 +488,7 @@ Lists return the same object without `prompt`, `timeoutSeconds`, `result`, `chan
 | `working_tree_not_clean` | The folder has uncommitted changes |
 | `timed_out` | The time limit was reached |
 | `worker_stopped` | The worker stopped during the run |
+| `agent_limit_reached` | The main agent tried to start agents more than 10 times. Not in use yet (§21) |
 | `agent_failed` | Any other failure of the agent |
 
 These are values of a stored execution, not HTTP errors: reading a failed execution returns `200`.
@@ -531,9 +534,13 @@ An event is one visible step: `sequence` (integer from 1, ascending, gaps allowe
 | `type` | Fields |
 |---|---|
 | `status_changed` | `status` |
-| `message` | `text`: what the agent wrote, 1–20,000 chars |
-| `tool_used` | `tool`, `path`, `succeeded` |
-| `action_denied` | `tool`, `path` |
+| `message` | `agentCall`, `text`: what the agent wrote, 1–20,000 chars |
+| `tool_used` | `agentCall`, `tool`, `path`, `succeeded` |
+| `action_denied` | `agentCall`, `tool`, `path` |
+| `agent_started` | `agentCall`, `agentProfileId`, `text`: what the main agent asked for, 1–20,000 chars. Not in use yet (§21) |
+| `agent_finished` | `agentCall`, `succeeded`. Not in use yet (§21) |
+
+A start of an agent is a **call**, numbered from 1 to 10 within the execution. `agentCall` is the call a step belongs to, or null for the main agent. The number, and not only the profile, identifies it: one profile can be started several times, also at the same time. The steps of such calls can be mixed, and when an execution is stopped, a call may have no `agent_finished`.
 
 `path` is relative to the project folder, and null when there is no single path or it is outside the project. File contents, raw CLI output and the model's thinking are never stored or returned as events.
 
@@ -1122,16 +1129,15 @@ G-01…G-15 were accepted by the project owner on 13 December 2026 (GitHub issue
 | 1.10.0 | 2026-12-26 | Additive: `GET /tasks/jira-import` (§7.11, §8.2) reads a Jira issue for the form of a new task, the task field `jiraUrl` (§7.2), and six error codes (§10), accepted by the owner in issue #205 (ADR-007, D-023). |
 | 1.11.0 | 2026-12-26 | Additive: `DELETE /tasks/:taskId` (§8.2) deletes a task for good and keeps its executions, with the error code `TASK_IN_USE` (§10), accepted by the owner in issue #216 (D-025). It replaces the default "Archive only" for tasks (§17). |
 | 1.12.0 | 2026-12-27 | Additive: orchestrated runs (§21, not implemented yet), accepted by the owner in issue #224 (ADR-008, D-026). No change to existing fields or endpoints. |
+| 1.13.0 | 2026-12-27 | Additive: `agents` of an execution, `agentCall` of its events, the events `agent_started` and `agent_finished`, and the failure code `agent_limit_reached` are returned (§6, §7.8). Existing executions return `agents: []` and `agentCall: null`. Creating an execution with `agents` stays unimplemented (§21). Issue #229 (ADR-008, D-026). |
 
-## 21. Orchestrated runs (accepted, not implemented)
+## 21. Creating orchestrated runs (accepted, not implemented)
 
-> **Status:** accepted in ADR-008 (D-026, issue #224). The shared schemas exist in `packages/contracts/src/executions/orchestration.schema.js`; no endpoint uses them, and `POST /executions` still refuses `agents`. When the API implements them, this section moves to §6, §7.8 and §8.10 in the same change.
+> **Status:** accepted in ADR-008 (D-026, issue #224). The database, the service and the answers of the API are ready (§6, §7.8), but the worker cannot start added agents yet. Until it can, `POST /executions` refuses `agents` with `400 VALIDATION_ERROR`. The schema of the request is in `packages/contracts/src/executions/orchestration.schema.js`. The change that opens it moves this section to §8.10.
 
 The main agent of an execution can start other agent profiles that the owner added to it. Everything happens inside one execution: one status, one time limit, one diff and one commit. An execution without added agents works as described in §7.8.
 
 (Agent executions were described in this section before version 1.3.0. They are in §6, §7.8 and §8.10, and `localPath` is in §7.1.)
-
-### Creating
 
 `POST /executions` gets one more optional field:
 
@@ -1149,25 +1155,5 @@ The main agent of an execution can start other agent profiles that the owner add
 - **`timeoutSeconds`:** with added agents the default is 1,800. The limits stay 60–3,600, and the time counts for the whole execution.
 - **References.** An unknown profile returns `422 INVALID_REFERENCE` with the field `agents.<index>.agentProfileId` and the code `not_found`. A disabled one returns `422 AGENT_PROFILE_DISABLED`.
 - **Input.** The state of the added profiles and their linked knowledge documents is copied at creation, as for the main one.
-
-### Execution
-
-| Field | Type | Rules |
-|---|---|---|
-| `agents` | array | The added agents in the order of the request: `agentProfileId`, `agentProfileName` (a copy made at creation) and `canEdit`. Empty for an execution without them. Not in lists |
-
-One more failure code: `agent_limit_reached`, when the main agent tried to start agents more than 10 times. The changes made until then stay and are shown.
-
-`GET /executions?agentProfileId=` matches the main agent only.
-
-### Events
-
-A start of an agent is a **call**, numbered from 1 within the execution. The number, and not only the profile, identifies it: one profile can be started several times, also at the same time.
-
-| `type` | Fields |
-|---|---|
-| `agent_started` | `agentCall`, `agentProfileId`, `text`: what the main agent asked for, 1–20,000 chars |
-| `agent_finished` | `agentCall`, `succeeded` |
-| `message`, `tool_used`, `action_denied` | As in §7.8, and `agentCall`: the call the step belongs to, or null for the main agent |
-
-`status_changed` stays as it is. The steps of calls that run at the same time can be mixed. When an execution is stopped, a call may have no `agent_finished`. The start of an agent that was not added is refused and appears as `action_denied` with the tool `other`.
+- **Refused starts.** The start of an agent that was not added is refused and appears as `action_denied` with the tool `other`.
+- **Lists.** `GET /executions?agentProfileId=` matches the main agent only.

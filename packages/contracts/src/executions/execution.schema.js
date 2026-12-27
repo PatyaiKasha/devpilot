@@ -24,6 +24,9 @@ export const EXECUTION_LIMITS = Object.freeze({
   QUEUE_HOURS_MAX: 24,
   COMMIT_MESSAGE_MAX: 10_000,
   COMMIT_SUGGESTION_MINUTES_MAX: 2,
+  /** Agents added to a run, and how often they may be started (ADR-008). */
+  AGENTS_MAX: 6,
+  AGENT_CALLS_MAX: 10,
 });
 
 /** Lifecycle of an execution, in order; the last three are final (contract §7.8). */
@@ -54,6 +57,7 @@ export const EXECUTION_FAILURE_CODES = Object.freeze([
   'working_tree_not_clean',
   'timed_out',
   'worker_stopped',
+  'agent_limit_reached',
   'agent_failed',
 ]);
 export const executionFailureCodeSchema = z.enum(EXECUTION_FAILURE_CODES);
@@ -153,6 +157,26 @@ export const commitSuggestionSchema = z
     path: ['message'],
   });
 
+/** Reports every item of `agents` that repeats the profile of an earlier one. */
+export function checkUniqueAgents(agents, context) {
+  const seen = new Set();
+  for (const [index, { agentProfileId }] of agents.entries()) {
+    if (seen.has(agentProfileId)) {
+      context.addIssue({ code: 'custom', path: [index, 'agentProfileId'], message: 'Each agent can be added once' });
+    }
+    seen.add(agentProfileId);
+  }
+}
+
+/**
+ * The agents that the main agent of a run may start (contract §7.8, ADR-008),
+ * in the order of the request. The names are copies made at creation.
+ */
+export const executionAgentsSchema = z
+  .array(z.strictObject({ agentProfileId: idSchema, agentProfileName: z.string().min(1), canEdit: z.boolean() }))
+  .max(EXECUTION_LIMITS.AGENTS_MAX)
+  .superRefine(checkUniqueAgents);
+
 const COMMIT_REQUESTED = ['requested', 'committed', 'failed'];
 const COMMIT_FINISHED = ['committed', 'failed'];
 
@@ -242,6 +266,7 @@ export const executionSummarySchema = z.strictObject(executionSummaryShape).supe
 export const executionSchema = z
   .strictObject({
     ...executionSummaryShape,
+    agents: executionAgentsSchema,
     prompt: z.string().min(1).max(EXECUTION_LIMITS.PROMPT_MAX),
     timeoutSeconds: z.number().int().min(EXECUTION_LIMITS.TIMEOUT_SECONDS_MIN).max(EXECUTION_LIMITS.TIMEOUT_SECONDS_MAX),
     result: z.string().max(EXECUTION_LIMITS.RESULT_MAX).nullable(),
@@ -254,18 +279,20 @@ export const executionSchema = z
     path: ['commit', 'state'],
   });
 
+/** The time limit of a run as sent by a client, without its default. */
+export const timeoutSecondsInputSchema = z
+  .number()
+  .int()
+  .min(EXECUTION_LIMITS.TIMEOUT_SECONDS_MIN)
+  .max(EXECUTION_LIMITS.TIMEOUT_SECONDS_MAX);
+
 /** `POST /executions` body (contract §8.10). The service checks every reference. */
 export const createExecutionInputSchema = z.strictObject({
   agentProfileId: idSchema,
   projectId: idSchema,
   taskId: idSchema.nullable().default(null),
   prompt: requiredTextInputSchema(EXECUTION_LIMITS.PROMPT_MAX),
-  timeoutSeconds: z
-    .number()
-    .int()
-    .min(EXECUTION_LIMITS.TIMEOUT_SECONDS_MIN)
-    .max(EXECUTION_LIMITS.TIMEOUT_SECONDS_MAX)
-    .default(EXECUTION_LIMITS.TIMEOUT_SECONDS_DEFAULT),
+  timeoutSeconds: timeoutSecondsInputSchema.default(EXECUTION_LIMITS.TIMEOUT_SECONDS_DEFAULT),
 });
 
 /** `POST /executions/:executionId/commit` body (contract §8.10). Git refuses a NUL character in a message. */
@@ -298,8 +325,14 @@ const eventShape = (type, shape) =>
     ...shape,
   });
 
+/** The number of a start of an agent within the run: one profile can be started twice, also at the same time. */
+const agentCallSchema = z.number().int().min(1).max(EXECUTION_LIMITS.AGENT_CALLS_MAX);
+/** Null for a step of the main agent. */
+const stepAgentCallSchema = agentCallSchema.nullable();
+
 /** Null when the action has no single path, or its path is outside the project. */
 const eventPathSchema = projectRelativePathSchema.nullable();
+const eventTextSchema = z.string().min(1).max(EXECUTION_LIMITS.EVENT_TEXT_MAX);
 
 /**
  * One visible step of an execution (contract §7.8), in DevPilot's own terms:
@@ -307,12 +340,21 @@ const eventPathSchema = projectRelativePathSchema.nullable();
  */
 export const executionEventSchema = z.discriminatedUnion('type', [
   eventShape('status_changed', { status: executionStatusSchema }),
-  eventShape('message', { text: z.string().min(1).max(EXECUTION_LIMITS.EVENT_TEXT_MAX) }),
-  eventShape('tool_used', { tool: executionToolSchema, path: eventPathSchema, succeeded: z.boolean() }),
-  eventShape('action_denied', { tool: executionToolSchema, path: eventPathSchema }),
+  eventShape('message', { agentCall: stepAgentCallSchema, text: eventTextSchema }),
+  eventShape('tool_used', { agentCall: stepAgentCallSchema, tool: executionToolSchema, path: eventPathSchema, succeeded: z.boolean() }),
+  eventShape('action_denied', { agentCall: stepAgentCallSchema, tool: executionToolSchema, path: eventPathSchema }),
+  eventShape('agent_started', { agentCall: agentCallSchema, agentProfileId: idSchema, text: eventTextSchema }),
+  eventShape('agent_finished', { agentCall: agentCallSchema, succeeded: z.boolean() }),
 ]);
 
-export const EXECUTION_EVENT_TYPES = Object.freeze(['status_changed', 'message', 'tool_used', 'action_denied']);
+export const EXECUTION_EVENT_TYPES = Object.freeze([
+  'status_changed',
+  'message',
+  'tool_used',
+  'action_denied',
+  'agent_started',
+  'agent_finished',
+]);
 
 /** `GET /executions/:executionId/events` query: events with a sequence above `after`. */
 export const listExecutionEventsQuerySchema = z.strictObject({

@@ -212,6 +212,42 @@ describe.skipIf(!url)('agent execution tables', () => {
     expect(await db.agentExecution.findUnique({ where: { id } })).toMatchObject({ taskId: null, prompt: expect.any(String) });
   });
 
+  describe('added agents', () => {
+    const createProfile = (name) =>
+      db.agentProfile.create({ data: { ownerId: OWNER_ID, name, role: 'developer', instructions: 'Work.' } });
+    const agent = (profile, position) => ({ position, agentProfileId: profile.id, agentProfileName: profile.name, canEdit: true });
+    const addTo = (execution, data) => db.agentExecutionAgent.create({ data: { executionId: execution.id, ...data } });
+
+    it('keep their place, and go with their execution', async () => {
+      const [first, second] = [await createProfile('A'), await createProfile('B')];
+      const { id } = await create({ agents: { create: [agent(first, 1), { ...agent(second, 0), canEdit: false }] } });
+      const rows = await db.agentExecutionAgent.findMany({ where: { executionId: id }, orderBy: { position: 'asc' } });
+      expect(rows).toMatchObject([{ agentProfileName: 'B', canEdit: false }, { agentProfileName: 'A', canEdit: true }]);
+
+      await db.agentExecution.delete({ where: { id } });
+      expect(await db.agentExecutionAgent.count({ where: { executionId: id } })).toBe(0);
+    });
+
+    it('are at most as many as the contract allows, each one once', async () => {
+      const [first, second] = [await createProfile('A'), await createProfile('B')];
+      const execution = await create();
+      await addTo(execution, agent(first, EXECUTION_LIMITS.AGENTS_MAX - 1));
+      for (const position of [-1, EXECUTION_LIMITS.AGENTS_MAX]) {
+        await expect(addTo(execution, agent(second, position))).rejects.toThrow(/position_check/);
+      }
+      await expect(addTo(execution, agent(first, 0))).rejects.toMatchObject({ code: 'P2002' });
+      await expect(addTo(execution, agent(second, EXECUTION_LIMITS.AGENTS_MAX - 1))).rejects.toMatchObject({ code: 'P2002' });
+      await expect(addTo(await create(), agent(first, 0))).resolves.toBeTruthy();
+    });
+
+    it('keep their profile (RESTRICT), which must exist', async () => {
+      const profile = await createProfile('A');
+      const execution = await create({ agents: { create: [agent(profile, 0)] } });
+      await expect(db.agentProfile.delete({ where: { id: profile.id } })).rejects.toThrow(/agent_execution_agents_agent_profile_id_fkey/);
+      await expect(addTo(execution, agent({ id: UNKNOWN_ID, name: 'C' }, 1))).rejects.toThrow(/agent_execution_agents_agent_profile_id_fkey/);
+    });
+  });
+
   describe('events', () => {
     const event = (executionId, sequence, data) => ({
       executionId, sequence, eventType: 'message', payload: { text: 'Hello' }, ...data,

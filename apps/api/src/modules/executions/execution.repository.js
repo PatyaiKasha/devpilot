@@ -9,6 +9,9 @@ const HIDDEN_IN_LISTS = Object.freeze({ ...HIDDEN, prompt: true, result: true, c
 /** The largest value of the `INTEGER` column `sequence`. */
 const MAX_SEQUENCE = 2_147_483_647;
 
+/** The added agents of an execution, in the order of the request. */
+const WITH_AGENTS = Object.freeze({ agents: { orderBy: { position: 'asc' } } });
+
 /** Reads and writes that run inside one transaction (`tx`). */
 function transactionRepository(tx) {
   /**
@@ -43,9 +46,13 @@ function transactionRepository(tx) {
       });
     },
 
-    /** Puts an execution in the queue: a row with the default status `queued`. */
-    create(ownerId, data) {
-      return tx.agentExecution.create({ data: { ...data, ownerId }, omit: HIDDEN });
+    /** Puts an execution in the queue: a row with the default status `queued`, and one for each added agent. */
+    create(ownerId, { agents, ...data }) {
+      return tx.agentExecution.create({
+        data: { ...data, ownerId, agents: { create: agents.map((agent, position) => ({ ...agent, position })) } },
+        omit: HIDDEN,
+        include: WITH_AGENTS,
+      });
     },
 
     /**
@@ -57,12 +64,12 @@ function transactionRepository(tx) {
         SELECT id FROM agent_executions
         WHERE id = ${id}::uuid AND owner_id = ${ownerId}::uuid
         FOR UPDATE`;
-      return rows.length === 0 ? null : tx.agentExecution.findFirst({ where: { id, ownerId }, omit: HIDDEN });
+      return rows.length === 0 ? null : tx.agentExecution.findFirst({ where: { id, ownerId }, omit: HIDDEN, include: WITH_AGENTS });
     },
 
     /** Updates an execution this transaction has locked (owner already checked). */
     update(id, data) {
-      return tx.agentExecution.update({ where: { id }, data, omit: HIDDEN });
+      return tx.agentExecution.update({ where: { id }, data, omit: HIDDEN, include: WITH_AGENTS });
     },
 
     /** Appends an event to an execution this transaction has locked, so sequences never collide. */
@@ -108,7 +115,7 @@ export function createExecutionRepository(db) {
     },
 
     findById(ownerId, id) {
-      return db.agentExecution.findFirst({ where: { id, ownerId }, omit: HIDDEN });
+      return db.agentExecution.findFirst({ where: { id, ownerId }, omit: HIDDEN, include: WITH_AGENTS });
     },
 
     findDiff(ownerId, id) {

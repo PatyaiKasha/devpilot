@@ -1008,7 +1008,9 @@ The table is also the queue: the worker takes the oldest `queued` row.
 The API creates rows, reads them and handles cancel requests; it locks the
 row (`FOR UPDATE`) before a cancel, and the worker must do the same before
 it changes a status. `input_snapshot` is `{ version, profile, project,
-knowledgeDocuments, task }`, written by the API at creation.
+knowledgeDocuments, task }`, written by the API at creation. With added
+agents (ADR-008) `version` is 2 instead of 1 and `agents` holds the profile
+and documents of each, so a worker that does not know them refuses the run.
 The API also stores commit requests (`commit_*`), and the worker answers
 them between runs. It writes `commit_hash` before the branch moves: after a
 crash the next worker looks for that commit and does not make a second one.
@@ -1021,13 +1023,27 @@ D-020). It looks in `pg_locks` for the lock of the worker and never takes
 it. There is no heartbeat.
 `CHECK` constraints enforce the lifecycle rules of contract §7.8.
 
+#### `agent_execution_agents` (post-MVP, ADR-008)
+
+  Column               Type           Notes
+  -------------------- -------------- --------------------------------------------------
+  execution_id         UUID           FK → agent_executions (`CASCADE`)
+  position             SMALLINT       0–5, the order of the request
+  agent_profile_id     UUID           FK → agent_profiles (`RESTRICT`)
+  agent_profile_name   VARCHAR(100)   Copy made at creation
+  can_edit             BOOLEAN        Whether this agent may change files
+
+Primary key `(execution_id, position)`; a profile at most once per
+execution. `POST /executions` does not accept agents until the worker can
+start them (contract §21).
+
 #### `execution_events` (post-MVP, ADR-005)
 
   Column         Type          Notes
   -------------- ------------- ---------------------------------------------------------------
   execution_id   UUID          FK → agent_executions (`CASCADE`)
   sequence       INTEGER       From 1, ascending
-  event_type     VARCHAR(32)   `status_changed` \| `message` \| `tool_used` \| `action_denied`
+  event_type     VARCHAR(32)   `status_changed` \| `message` \| `tool_used` \| `action_denied` \| `agent_started` \| `agent_finished`
   payload        JSONB         Object with the fields of the type
   created_at     TIMESTAMPTZ   Required
 
@@ -1055,6 +1071,7 @@ projects        1 ---- * agent_executions
 agent_profiles  1 ---- * agent_executions
 tasks           1 ---- * agent_executions           (nullable)
 agent_executions 1 --- * execution_events
+agent_executions * --- * agent_profiles              (agent_execution_agents)
 ```
 
 No relationship uses `ON DELETE CASCADE` toward user content. Only

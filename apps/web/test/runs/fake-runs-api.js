@@ -10,7 +10,7 @@ import { createFakeAgentProfilesApi } from '../agent-profiles/fake-agent-profile
 import { createFakeTasksApi } from '../tasks/fake-tasks-api.js';
 
 const PREFIX = '/api/v1';
-const LONG_FIELDS = new Set(['prompt', 'timeoutSeconds', 'result', 'changedFiles', 'commit']);
+const LONG_FIELDS = new Set(['agents', 'prompt', 'timeoutSeconds', 'result', 'changedFiles', 'commit']);
 
 /** The `commit` of a run in this state. */
 export function makeCommit(state = 'unavailable', overrides = {}) {
@@ -45,6 +45,7 @@ export function makeRun(overrides = {}) {
     adapter: 'claude_code',
     model: started ? 'claude-fake' : null,
     status,
+    agents: [],
     prompt: 'Fix the typos.',
     timeoutSeconds: 900,
     result: null,
@@ -81,7 +82,10 @@ export function createFakeRunsApi({ runs: initial = [], events = {}, diffs = {},
 
   function addEvents(run, list) {
     const known = log.get(run.id);
-    for (const event of list) known.push({ sequence: known.length + 1, createdAt: nextTimestamp(), ...event });
+    for (const event of list) {
+      const step = ['message', 'tool_used', 'action_denied'].includes(event.type) ? { agentCall: null } : {};
+      known.push({ sequence: known.length + 1, createdAt: nextTimestamp(), ...step, ...event });
+    }
   }
   for (const run of runs) addEvents(run, events[run.id] ?? []);
 

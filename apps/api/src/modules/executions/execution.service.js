@@ -43,6 +43,10 @@ export function createExecutionService({ repository, now = () => new Date() }) {
     const profile = await lock(repo.lockProfile, input.agentProfileId);
     const task = input.taskId === null ? null : await lock(repo.lockTask, input.taskId);
     const project = await lock(repo.lockProject, input.projectId);
+    const agents = [];
+    for (const { agentProfileId, canEdit } of input.agents ?? []) {
+      agents.push({ profile: await lock(repo.lockProfile, agentProfileId), canEdit });
+    }
 
     const details = [];
     const reject = (field, code, message) => details.push({ field, code, message });
@@ -55,12 +59,15 @@ export function createExecutionService({ repository, now = () => new Date() }) {
         reject('taskId', 'other_project', 'The task belongs to another project.');
       }
     }
+    for (const [index, agent] of agents.entries()) {
+      if (!agent.profile) reject(`agents.${index}.agentProfileId`, 'not_found', 'The agent profile does not exist.');
+    }
     if (details.length > 0) throw invalidReference(details);
 
-    if (!profile.isEnabled) throw agentProfileDisabled();
+    if ([profile, ...agents.map((agent) => agent.profile)].some(({ isEnabled }) => !isEnabled)) throw agentProfileDisabled();
     if (project.status !== 'active') throw projectArchived();
     if (project.localPath === null) throw projectPathRequired();
-    return { profile, project, task };
+    return { profile, project, task, agents };
   }
 
   return {
@@ -83,11 +90,15 @@ export function createExecutionService({ repository, now = () => new Date() }) {
       return { running: await repository.isWorkerRunning(actor.id) };
     },
 
-    /** Queues a run with a copy of everything the agent will receive. */
+    /**
+     * Queues a run with a copy of everything the agents will receive. The
+     * endpoint does not accept `agents` yet (contract §21).
+     */
     createExecution(actor, input) {
       return repository.transaction(async (repo) => {
-        const { profile, project, task } = await requireReferences(repo, actor, input);
+        const { profile, project, task, agents } = await requireReferences(repo, actor, input);
         const documents = await repo.linkedDocuments(actor.id, profile.id);
+        for (const agent of agents) agent.documents = await repo.linkedDocuments(actor.id, agent.profile.id);
         const execution = await repo.create(actor.id, {
           agentProfileId: profile.id,
           agentProfileName: profile.name,
@@ -96,7 +107,12 @@ export function createExecutionService({ repository, now = () => new Date() }) {
           taskId: task?.id ?? null,
           prompt: input.prompt,
           timeoutSeconds: input.timeoutSeconds,
-          inputSnapshot: toInputSnapshot({ profile, project, documents, task }),
+          inputSnapshot: toInputSnapshot({ profile, project, documents, task, agents }),
+          agents: agents.map((agent) => ({
+            agentProfileId: agent.profile.id,
+            agentProfileName: agent.profile.name,
+            canEdit: agent.canEdit,
+          })),
         });
         return toDto(execution);
       });
